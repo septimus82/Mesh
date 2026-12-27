@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from tests._env_writes import may_write_env, raw_env_writes
+from tests._sources import python_files, text
 
 pytestmark = pytest.mark.fast
 
@@ -111,15 +112,15 @@ def test_a_test_case_s_own_setup_and_teardown_are_covered() -> None:
 
 def test_no_test_writes_the_environment_bare() -> None:
     found, unused = {}, {name: set(lines) for name, (lines, _why) in ALLOWED.items() if lines is not None}
-    for path in sorted(TESTS.rglob("*.py")):
+    for path in python_files(TESTS):
         name = path.relative_to(TESTS).as_posix()
         allowed = ALLOWED[name][0] if name in ALLOWED else set()
         if allowed is None:
             continue
-        source = path.read_text(encoding="utf-8-sig")
-        text = source.splitlines()
+        source = text(path)
+        lines = source.splitlines()
         for line in _unscoped(source):
-            known = [entry for entry in allowed if entry in text[line - 1]]
+            known = [entry for entry in allowed if entry in lines[line - 1]]
             unused.get(name, set()).difference_update(known)
             if not known:
                 found.setdefault(name, []).append(line)

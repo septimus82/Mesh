@@ -31,6 +31,7 @@ import pytest
 import tests.test_dialogue_reopen_gpu as dialogue_gpu
 import tests.test_hd2d_lighting_controls_gpu as lighting_gpu
 from tests._env_writes import raw_env_writes
+from tests._sources import python_files, text
 
 pytestmark = pytest.mark.fast
 
@@ -433,10 +434,10 @@ def _raw_writes(source: str) -> list[int]:
 
 def _modules_writing_raw() -> dict[str, list[int]]:
     found, this_file = {}, Path(__file__).resolve()
-    for path in sorted(TESTS.rglob("*.py")):
+    for path in python_files(TESTS):
         if path == this_file:  # (this file spells the writes out, as text, for the checks below)
             continue
-        source = path.read_text(encoding="utf-8-sig")
+        source = text(path)
         if SETTINGS in source or BRIDGE in source:  # (only a file that names one can write it by name: parse those)
             found[path.relative_to(TESTS).as_posix()] = _raw_writes(source)
     return {name: lines for name, lines in found.items() if lines}

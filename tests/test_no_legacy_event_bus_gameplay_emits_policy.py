@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._sources import python_files, text
+
 ROOT = Path(__file__).resolve().parents[1]
 EVENTS_CATALOG_PATH = ROOT / "assets" / "data" / "events.json"
 KNOWN_EVENT_CONSTANT_MODULES = {"engine.combat_constants", "engine.constants"}
@@ -38,14 +40,14 @@ MESH_EVENT_BUS_IMPORT_ALLOWLIST: dict[str, tuple[tuple[str, ...], str]] = {
 
 def _iter_scoped_files() -> list[Path]:
     files: set[Path] = set()
-    files.update((ROOT / "engine").rglob("*.py"))
+    files.update(python_files(ROOT / "engine"))
     files.add(ROOT / "mesh_cli" / "episode.py")
     files.add(ROOT / "tooling" / "campaign_replay.py")
     return sorted(path for path in files if path.exists())
 
 
 def _read_source(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig")
+    return text(path)
 
 
 def _rel(path: Path) -> str:

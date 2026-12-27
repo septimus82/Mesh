@@ -11,6 +11,7 @@ import pytest
 
 from engine.constants import ENGINE_EVENTS
 from engine.tooling_runtime.event_validator import EventValidatorCore
+from tests._sources import python_files, text
 
 pytestmark = pytest.mark.fast
 
@@ -38,14 +39,14 @@ def test_the_list_holds_exactly_the_events_the_engine_sends() -> None:
     constants: dict[str, str] = {}
     literals: set[str] = set()
     named: set[str] = set()
-    for path in sorted(ENGINE.rglob("*.py")):
+    for path in python_files(ENGINE):
         if path.relative_to(ENGINE).as_posix().startswith(("editor", "studio", "tooling")):
             continue
-        text = path.read_text(encoding="utf-8")
-        spelled = unicodedata.normalize("NFKC", text)  # (as the parser reads names)
+        source = text(path)
+        spelled = unicodedata.normalize("NFKC", source)  # (as the parser reads names)
         if not any(name in spelled for name in ("emit", "MeshEvent", "EVENT")):
             continue  # (all that is read below spells one of them)
-        for node in ast.walk(ast.parse(text)):
+        for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                 constants.update({t.id: node.value.value for t in node.targets if isinstance(t, ast.Name)})
             if not isinstance(node, ast.Call):

@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 
 import tests._verify_all_audit as shared
+from tests._sources import python_files, text
 
 pytestmark = pytest.mark.fast
 
@@ -229,8 +230,8 @@ def test_no_test_runs_its_own_verify_all_of_this_checkout() -> None:
     """A new audit test asks for ``verify_all_audit_artifacts``; it doesn't run verify-all again. (The check reads the
     shape of the code: a run hidden behind a helper in another module is not seen.)"""
     found = set()
-    for path in sorted(TESTS.rglob("*.py")):
-        source = path.read_text(encoding="utf-8-sig")
+    for path in python_files(TESTS):
+        source = text(path)
         if "verify-all" not in source or path == Path(__file__):
             continue
         found |= {f"{path.relative_to(REPO_ROOT).as_posix()}::{name}" for name in _own_runs(source)}

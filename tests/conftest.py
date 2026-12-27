@@ -396,8 +396,10 @@ def _may_hold_fast_tests(path, seen: dict) -> bool:
     """Whether a test module can contain fast tests: it says "fast" somewhere (any case: marks, aliases, base classes),
     or it is one of the modules marked fast below. The full run checks this for every test (see the hook below)."""
     if path not in seen:
+        from tests._sources import text  # (the checks that read every test file ask for the same texts later)
+
         rel = path.as_posix()
-        seen[path] = any(part in rel for part in _FAST_TEST_NODEIDS) or b"fast" in path.read_bytes().lower()
+        seen[path] = any(part in rel for part in _FAST_TEST_NODEIDS) or "fast" in text(path).lower()
     return seen[path]
 
 

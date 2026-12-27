@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._sources import python_files, text
+
 pytestmark = [pytest.mark.fast]
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -90,13 +92,12 @@ def test_nothing_patches_through_a_scene_controller_shim() -> None:
     this = Path(__file__).name
     problems: list[str] = []
     for top in _SCANNED:
-        for path in (_ROOT / top).rglob("*.py"):
+        for path in python_files(_ROOT / top):
             if path.name == this:
                 continue
-            raw = path.read_bytes()  # (filter on bytes: decoding all ~3,500 files costs more than parsing the 108 that matter)
-            if b"engine.scene_controller" not in raw and b"import scene_controller" not in raw:
-                continue
-            source = raw.decode("utf-8-sig")
+            source = text(path)
+            if "engine.scene_controller" not in source and "import scene_controller" not in source:
+                continue  # (parse only the 108 of ~3,500 files that can matter)
             for item in _offences(source):
                 problems.append(f"{path.relative_to(_ROOT).as_posix()}: {item}")
     assert not problems, "patch engine.scene_controller_core instead:\n" + "\n".join(problems)

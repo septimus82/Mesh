@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from engine.player_identity import is_player_payload
+from tests._sources import python_files, text
 
 pytestmark = pytest.mark.fast
 
@@ -86,11 +87,11 @@ KNOWN: set[tuple[str, str]] = set()
 def test_no_layer_keeps_a_negated_player_rule_of_its_own() -> None:
     found = set()
     for top in ("engine", "mesh_cli", "mesh_net"):
-        for path in sorted((REPO / top).rglob("*.py")):
+        for path in python_files(REPO / top):
             rel = path.relative_to(REPO).as_posix()
             if rel in HOME:
                 continue
-            for line in path.read_text(encoding="utf-8").splitlines():
+            for line in text(path).splitlines():
                 if AD_HOC_NOT.search(line):
                     found.add((rel, line.strip()))
     assert found == KNOWN
