@@ -210,6 +210,13 @@ def test_the_build_prints_the_games_own_python_it_ships_and_what_it_warns_of(tmp
     assert (tmp_path / "bundle" / "local_settings.py").is_file()
 
 
+def test_the_build_names_the_python_under_assets_and_packs_too(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    game = _game(tmp_path / "game", "import assets.code.keys", {"assets/code/keys.py": "", "packs/mine/other.py": ""})
+    code, said = _export(game, tmp_path / "bundle", capsys)
+    assert code == 0, said
+    assert "the game's own Python files shipped: assets/code/keys.py, main.py, packs/mine/other.py" in said, said
+
+
 @pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
                     reason="real-GPU render test is opt-in (set MESH_GL_SMOKE=1 with a display/GL context)")
 def test_exported_games_with_their_own_python_start_in_a_hidden_silent_window(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

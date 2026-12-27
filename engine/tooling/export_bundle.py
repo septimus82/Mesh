@@ -1240,7 +1240,8 @@ def build_bundle(
 
     for warning in plan.warnings:
         print(f"[export-bundle] WARNING: {warning}")
-    code = sorted(f.rel_path for f in plan.files if f.category == "code" or f.rel_path == "main.py") if is_project(repo_root) else []
+    code = sorted(f.rel_path for f in plan.files if f.rel_path.endswith(".py") and not f.rel_path.startswith("engine/")
+                  ) if is_project(repo_root) else []  # (those of assets/ and packs/, which go whole, too)
     if code:  # (a private file, such as one with keys, can't be taken back once published)
         print(f"[export-bundle] the game's own Python files shipped: {', '.join(code)}")
     mods = repo_root / "mods"
