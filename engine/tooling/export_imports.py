@@ -15,7 +15,8 @@ A game whose ``main.py`` says ``import helpers`` runs only if ``helpers.py`` is 
   found is a printed warning naming file and line, and the export goes on: an import in a ``try`` that allows it,
   an ``if`` (version, platform, developer switches), ``with`` (``contextlib.suppress``), a function, a handler, a file
   reached only by such an import, a name that is found in ``assets/``, ``packs/``, ``scenes/`` or ``worlds/``
-  (shipped whole), or in a folder of the project when a file changes ``sys.path``. A project file found there is still shipped. Under ``if TYPE_CHECKING`` nothing is followed.
+  (shipped whole), or in a folder of the project when a file changes ``sys.path``.
+  A project file found there is still shipped. Under ``if TYPE_CHECKING`` nothing is followed.
 - ``from package import *`` ships the modules a literal ``__all__`` in the package's ``__init__.py`` names; any other
   ``__all__`` is a warning.
 - Never followed: a path out of the project (a link whose target is outside stops the export), and imports made by
