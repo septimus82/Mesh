@@ -14,7 +14,7 @@ A game whose ``main.py`` says ``import helpers`` runs only if ``helpers.py`` is 
   a ``try`` with no handler for ImportError) of ``main.py`` or of a file such imports reach. Anything else that is not
   found is a printed warning naming file and line, and the export goes on: an import in a ``try`` that allows it,
   an ``if`` (version, platform, developer switches), ``with`` (``contextlib.suppress``), a function, a handler, a file
-  reached only by such an import, a game that changes ``sys.path``, or a name that is found in ``assets/`` or ``packs/``
+  reached only by such an import, or a name that is found as Python in ``assets/`` or ``packs/``
   (shipped whole). A project file found there is still shipped. Under ``if TYPE_CHECKING`` nothing is followed.
 - ``from package import *`` ships the modules a literal ``__all__`` in the package's ``__init__.py`` names; any other
   ``__all__`` is a warning.
@@ -56,7 +56,6 @@ class _Walker:
         self.certain: set[str] = set()  # (files that certainly run: main.py and what its certain imports reach)
         self.errors: list[str] = []
         self.warnings: list[str] = []
-        self.path_changed: str | None = None  # (a file that changes sys.path: its imports may be found elsewhere)
         self._todo: list[str] = []
         self._names: dict[Path, set[str]] = {}
         self._path = [p for p in sys.path if Path(os.path.realpath(p or ".")) != self.real_root]
@@ -129,11 +128,10 @@ class _Walker:
 
     def _missing(self, said: str, why: str, certain: bool) -> None:
         """An import that can't be satisfied: a stop when it certainly runs, else a warning (the game may never run it)."""
-        if certain and not self.path_changed:
+        if certain:
             self._say(self.errors, f"{said} {why}")
         else:
-            note = f" (this file changes sys.path: {self.path_changed})" if self.path_changed else ""
-            self._say(self.warnings, f"{said} {why}; the export goes on, as it may not run{note}")
+            self._say(self.warnings, f"{said} {why}; the export goes on, as it may not run")
 
     def _import(self, node: ast.stmt, parts: list[str], rel: str, *, package: list[str], level: int, certain: bool,
                 names: Iterable[str] = ()) -> None:
@@ -202,9 +200,6 @@ class _Walker:
         except (OSError, SyntaxError, ValueError) as exc:  # (ValueError: a null byte)
             self._missing(rel, f"can't be read as Python: {exc}", certain)
             return
-        for node in ast.walk(tree):  # (sys.path.insert(...), site.addsitedir(...))
-            if isinstance(node, ast.Call) and (ast.unparse(node.func).startswith("sys.path.") or "addsitedir" in ast.unparse(node.func)):
-                self.path_changed = self.path_changed or f"{rel} line {node.lineno}"
         self._visit(tree.body, rel, rel.split("/")[:-1], certain)
 
     def _visit(self, body: Iterable[ast.AST], rel: str, package: list[str], certain: bool) -> None:

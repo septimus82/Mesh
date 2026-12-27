@@ -125,6 +125,8 @@ def test_a_star_import_ships_the_modules_all_names_and_warns_when_it_is_not_a_li
     ("import helpers", {"helpers.py": "def broken(:\n"}, "helpers.py can't be read as Python"),
     ("import helpers", {"helpers.py": "from . import sibling\n"}, "has no parent package"),
     ("import helpers", {"helpers.py": "import deeper_typo\n"}, "helpers.py line 1: `import deeper_typo`"),
+    ("import os, sys\nsys.path.insert(0, os.path.join('src'))\nimport brain", {"src/brain.py": ""}, "`import brain`"),  # (src/ isn't shipped)
+    ("import sys\ndef later():\n    sys.path.append('x')\nimport typo_zz", {}, "`import typo_zz`"),  # (a sys.path call changes nothing)
     ("from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    import helpers", {}, "`import helpers`"),  # (it runs)
     ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    import helpers", {}, "`import helpers`"),
 ])
