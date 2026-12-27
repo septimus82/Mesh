@@ -277,8 +277,10 @@ def project_player(root: Path) -> Dict[str, Any] | None:
 
     world_file = load_config_json(str(root / "config.json")).get("world_file")
     try:
-        world = json.loads((root / world_file).read_text(encoding="utf-8")) if isinstance(world_file, str) else None
-        scenes = world.get("scenes") if isinstance(world, dict) else None
+        if not isinstance(world_file, str):
+            return None
+        world: Any = json.loads((root / world_file).read_text(encoding="utf-8"))
+        scenes = world.get("scenes")
         if not isinstance(scenes, dict):
             return None
         key = world.get("start_scene") or world.get("initial_scene_key") or next(
@@ -297,7 +299,7 @@ def project_player(root: Path) -> Dict[str, Any] | None:
         return None
     if entity.get("prefab_id") == PLAYER_PREFAB:  # (a reference: where it starts, nothing else)
         return {**{k: entity[k] for k in ("id", "x", "y", "elevation") if k in entity}, "prefab_id": PLAYER_PREFAB}
-    return json.loads(json.dumps(entity))
+    return dict(json.loads(json.dumps(entity)))
 
 
 def generate_scene_data(path: str, template_name: str = "empty", extra_args: Dict[str, Any] | None = None) -> Dict[str, Any] | None:
