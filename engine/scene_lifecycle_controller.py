@@ -38,6 +38,7 @@ logger = get_logger(__name__)
 
 
 def _restore_camera(window: Any, pos: tuple[float, float], zoom: float | None) -> None:
+    window.camera_controller.arrival_at = None  # (put back on purpose: the room's first follow doesn't cut it)
     camera = window.camera
     if camera:
         move_to = getattr(camera, "move_to", None)

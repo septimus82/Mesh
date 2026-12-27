@@ -98,6 +98,8 @@ if TYPE_CHECKING:
 class CameraFollowBehaviour(Behaviour):
     """Smoothly follows the attached entity using the window camera."""
 
+    places_camera = True  # (the scene runs it as a room loads, so the first picture has the camera on the player)
+
     PARAM_DEFS = {
         "lerp_factor": ParamDef(float, default=5.0, description="How quickly the camera catches up to the entity"),
         "follow_strength": ParamDef(float, default=5.0, description="Alias for lerp_factor"),

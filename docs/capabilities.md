@@ -232,6 +232,9 @@ without a line here.
 - **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms. The player is the entity tagged
   `player` (any case, tag or tags), else the one with a `PlayerController`; in a multiplayer client, only this window's
   own avatar (`engine/player_identity.py`).
+  A 2D room's camera is on the player in the first picture after a room change (door, Continue, respawn, New Game: no
+  glide from where the last room left it; HD-2D rooms always did); moving the player inside the room, or a camera your
+  game's own code moved before the first follow, still glides.
 - **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
   `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors). In an HD-2D room with floors (a World:
   structures with colliders, sculpted ground or rivers) all of them, `EnemyAI`, `RangedEnemyAI`, `PatternAttacker` and

@@ -1,0 +1,152 @@
+"""The 2D camera on a room change, in a real hidden GameWindow with real room files and the production CameraFollow:
+
+* A new room's first follow puts the camera on the player at once (as HD-2D does), already in the first frame after
+  the room loads: before, it stayed where the last room left it and glided over, with the player out of the picture
+  for the first frames (up to 0.4 s in a wide room).
+* A cutscene's camera_focus / camera_pan holds the camera where it put it until the cutscene ends (as HD-2D does),
+  then the usual follow brings it back to the player.
+
+Unit level (no window): tests/test_camera_follow_shake.py, tests/test_camera_room_change_unit.py."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Iterator
+
+import pytest
+
+from engine import optional_arcade
+from tests._b01_arena import PIC, Arena, close_window, make_window
+
+pytestmark = [pytest.mark.integration,
+              pytest.mark.skipif(not optional_arcade.has_arcade(), reason="needs real arcade (a hidden window)")]
+
+DT = 1 / 60
+VIEW_W = 320  # the window's width: the camera shows 160 px either side of its centre
+WORLD = 3200
+
+
+def _hero(x: float, **follow: float) -> dict[str, Any]:
+    return {"id": "hero", "name": "Hero", "tag": "player", "x": x, "y": 100, "sprite": PIC,
+            "behaviours": ["CameraFollow"], "behaviour_config": {"CameraFollow": {"lerp_factor": 5.0, **follow}}}
+
+
+def _room(path: Path, *entities: dict[str, Any], settings: dict[str, Any] | None = None) -> Path:
+    path.write_text(json.dumps({"name": path.stem, "schema_version": 1, "version": 1, "layers": [],
+                                "settings": {"world_width": WORLD, "world_height": 400, **(settings or {})},
+                                "entities": list(entities)}), encoding="utf-8")
+    return path
+
+
+@pytest.fixture()
+def arena(tmp_path: Path) -> Iterator[Arena]:
+    window = make_window()
+    try:
+        yield Arena(window, tmp_path)
+    finally:
+        close_window(window)
+
+
+def _rooms(arena: Arena, **follow: float) -> tuple[Path, Path]:
+    """Room A (the player far to the east) and room B (far to the west), each as wide as 10 views."""
+    a = _room(arena.root / "a.json", _hero(3000, **follow))
+    b = _room(arena.root / "b.json", _hero(100, **follow))
+    arena.room = a
+    return a, b
+
+
+def _frame(arena: Arena, n: int = 1) -> None:
+    for _ in range(n):
+        arena.window.on_update(DT)
+
+
+def _gap(arena: Arena) -> float:
+    """How far (px) the camera's centre is from the player's."""
+    return abs(arena.window.get_camera_center()[0] - arena.by_id("hero").center_x)
+
+
+def _in_place(arena: Arena) -> None:
+    """The camera is where it follows to for the player in room B (clamped to the room's west edge), the player in view."""
+    assert arena.window.get_camera_center()[0] == pytest.approx(VIEW_W / 2), "the player is not in the picture"
+    assert _gap(arena) < VIEW_W / 2
+
+
+def _settled_in_a(arena: Arena) -> None:
+    arena.enter()
+    _frame(arena, 240)
+    assert _gap(arena) < 1.0 and arena.window.get_camera_center()[0] > 2800  # the camera is where room A's player is
+
+
+def test_a_door_puts_the_camera_on_the_player_in_the_first_frame(arena: Arena) -> None:
+    _a, b = _rooms(arena)
+    _settled_in_a(arena)
+    arena.window.request_scene_change(str(b))
+    _frame(arena)  # the frame that loads room B: the picture drawn next
+    assert arena.controller.current_scene_path.endswith("b.json")
+    _in_place(arena)
+
+
+def test_a_save_loaded_puts_the_camera_on_the_player_in_the_first_frame(arena: Arena) -> None:
+    _a, b = _rooms(arena)
+    arena.room = b
+    arena.enter()
+    _frame(arena, 5)
+    arena.save()
+    arena.room = _a
+    _settled_in_a(arena)
+    assert arena.manager.load_game("slot1")  # Continue: the load is queued, the next frame runs it
+    _frame(arena)
+    assert arena.by_id("hero").center_x == 100  # room B's hero, as saved
+    _in_place(arena)
+
+
+def test_a_new_rooms_follow_ignores_the_deadzone_and_max_speed(arena: Arena) -> None:
+    _a, b = _rooms(arena, deadzone_px=40.0, max_speed=50.0)
+    arena.enter()
+    arena.window.camera.position = (3000.0, 200.0)  # (a camera far from room B's player: slow and deadzoned to arrive)
+    arena.window.request_scene_change(str(b))
+    _frame(arena)
+    _in_place(arena)
+
+
+def test_the_follow_inside_a_room_still_glides(arena: Arena) -> None:
+    """A teleport within the room keeps today's behaviour: the camera glides, it does not cut."""
+    _a, _b = _rooms(arena)
+    _settled_in_a(arena)
+    hero = arena.by_id("hero")
+    hero.center_x -= 1000  # (a teleport)
+    _frame(arena)
+    assert 200 < _gap(arena) < 1000
+    _frame(arena, 240)
+    assert _gap(arena) < 1.0
+
+
+@pytest.mark.parametrize("route", ["immediate", "queued"])
+def test_a_hot_reload_keeps_the_camera_where_it_was(arena: Arena, route: str) -> None:
+    _a, _b = _rooms(arena)
+    _settled_in_a(arena)
+    arena.by_id("hero").center_x -= 2000  # (the camera is on its way to them)
+    _frame(arena, 3)
+    before = arena.window.get_camera_center()
+    assert 300 < _gap(arena) < 2000
+    if route == "immediate":
+        assert arena.controller.reload_scene()
+    else:
+        arena.window.request_scene_reload()
+        _frame(arena)
+    _frame(arena)
+    assert abs(arena.window.get_camera_center()[0] - before[0]) < 400, "cut to the player"
+
+
+def test_a_room_without_the_camera_follow_leaves_the_camera_to_the_game(arena: Arena) -> None:
+    """The game's own camera on room entry wins: nothing in the engine moves it if the player has no CameraFollow."""
+    _a, _b = _rooms(arena)
+    _settled_in_a(arena)
+    plain = {"id": "hero", "name": "Hero", "tag": "player", "x": 100, "y": 100, "sprite": PIC}
+    c = _room(arena.root / "c.json", plain)
+    arena.window.request_scene_change(str(c))
+    _frame(arena)
+    arena.window.camera.position = (777.0, 200.0)  # the game's own code
+    _frame(arena, 30)
+    assert arena.window.get_camera_center() == pytest.approx((777.0, 200.0))
