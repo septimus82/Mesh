@@ -102,8 +102,8 @@ def refresh_structures(window: Any) -> None:
 # only where a cutscene or a loaded save did). Not a boat, a bird or a lamp: those keep the height they are given.
 WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "FollowPath", "FollowTarget", "Patrol",
                      "PatrolChase", "PatrolPath", "PatternAttacker", "RangedEnemyAI", "Wander"))
-STILL_S = 0.25  # s: one that a game's script may be carrying is let be until nothing has moved it for this long
-SPOTS_A_FRAME = 120  # how many spots (World.search) are looked at in one frame, shared by all who wait
+STILL_S = 0.5  # s: one that a game's script may be carrying is let be until nothing has moved it for this long
+SPOTS_A_FRAME = 100  # how many spots (World.search) are looked at in one frame, shared by all who wait
 
 
 def put_down_the_moved(window: Any, dt: float) -> None:

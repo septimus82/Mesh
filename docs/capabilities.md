@@ -240,10 +240,13 @@ without a line here.
   empty rows under it and give the object `"feet": "frame"` (`set_entity_fields`): it stands on the ground, looks as if it
   hovers, and can be fought. One that can't stand where it is (placed, saved, or set down there by a cutscene or a
   script: in the air, in the ground, in a wall) is put on the floor under it, else on the nearest free spot (one buried in a
-  hill: beside it, at its own height), with a log line, on its first walk or a few frames after it is let go; `PatternAttacker`
-  after half a second. In water too deep for it, it stays until it walks out. In a running game one is put down a frame.
+  hill: beside it, at its own height), one log line each, whether it chases, waits or strolls: half a second after
+  the last thing that moved it, and not while a conversation shows or input is locked. While a cutscene runs it may hold
+  anybody in the air; when it is over they stand at once, those it moved on the floor at that very spot (up on a
+  terrace, not at its foot), and so does the player it moved, or a loaded player who can't stand (a game's own script may set the
+  player's height: that is left alone). In water too deep for it, one stays until it walks out.
   `NpcSchedule`'s next place is on the floor there. A cutscene's `move_entity` slides at the height it has, and so does a
-  `move_to` of something that isn't standing on dry floor as the step begins (a boat on its river).
+  `move_to` of something that lies on a river's or pond's water or hangs in the air as the step begins (a boat).
 
 ## Combat and progression
 

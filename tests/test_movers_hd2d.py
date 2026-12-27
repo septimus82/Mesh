@@ -612,11 +612,11 @@ def test_it_says_once_whom_it_put_where(world: World, said: pytest.LogCaptureFix
 
 
 def _stream(structures: list[dict[str, Any]] | None = None, models: dict[str, Model] | None = None,
-            depth: float = 1.1) -> World:
+            depth: float = 1.1, **look: Any) -> World:
     """A flat room with a stream along y 19 m, 4 m wide and ``depth`` m deep, its water 0.19 m under the ground."""
     scene: Any = {"entities": [], "settings": {"world_width": 1600, "world_height": 1200, "hd2d": {
         "ground": {"texture": "assets/textures/grass.png", "from": [0, 0], "to": [1600, 1200]}}}}
-    scene = ops.add_river(scene, "stream", [[4.0, 608.0, 128.0, -6.0], [800.0, 608.0, 128.0, -6.0], [1596.0, 608.0, 128.0, -6.0]])
+    scene = ops.add_river(scene, "stream", [[4.0, 608.0, 128.0, -6.0], [800.0, 608.0, 128.0, -6.0], [1596.0, 608.0, 128.0, -6.0]], **look)
     scene = ops.carve_river_bed(scene, "stream", depths=[depth] * 3)
     return World(parse_hd2d({**scene["settings"]["hd2d"], "structures": structures or []}), models or {})
 
@@ -640,6 +640,17 @@ def test_an_enemy_waiting_in_deep_water_stays_and_wades_out_to_fight(stream: Wor
         x, y, z = feet(chaser.entity)
         assert abs(y - 19) < 6.1 and (y == 19.0 or y < 19.0)
     assert feet(chaser.entity)[2] == pytest.approx(0.0, abs=0.05) and feet(chaser.entity)[1] < 17, "waded out"
+
+
+def test_one_with_a_corner_over_blocking_water_is_let_be() -> None:
+    """(It can't stand there by the player's rule, but it can walk away: nothing is wrong with it.)"""
+    room = _stream(passable="block")
+    y = next(16.0 + i / 50 for i in range(200) if room.stand(20.0, 16.0 + i / 50, 0.0, 0.3, 0.19) is None)
+    it = character(20, y, room.stand(20.0, y, 0.0, 0.0, 0.0, allow=1e9, block=1e9)[0])  # type: ignore[index]
+    window = room_of(room, it)
+    before = feet(it)
+    play(window, 60, EnemyAI(it, window, detect_radius=50))
+    assert feet(it) == before
 
 
 def test_a_boat_in_a_sequence_goes_down_the_river_and_a_guide_along_the_bank(stream: World) -> None:

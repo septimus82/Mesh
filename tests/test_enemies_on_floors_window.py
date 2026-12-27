@@ -95,7 +95,7 @@ def test_an_enemy_an_old_save_left_in_the_air_is_on_the_ground_when_play_goes_on
     _floors(arena.window)
     goblin = arena.by_id("Goblin")
     assert (goblin.center_x, goblin.mesh_entity_data["elevation"]) == (448, 64), "the save has it 2 m up over the grass"
-    for _ in range(8):
+    for _ in range(12):
         arena.window.on_update(0.05)
     assert (goblin.center_x, goblin.center_y, goblin.mesh_entity_data["elevation"]) == (448, 104, 0.0)
 
@@ -149,7 +149,7 @@ def test_an_enemy_a_condition_brings_back_in_the_air_goes_on_from_the_ground(are
     arena.window.on_update(0.05)
     goblin = arena.by_id("Goblin")
     goblin.center_x, goblin.center_y = 16 * 32, 8 * 32 + 8  # (a script sets it down as it comes back)
-    for _ in range(10):
+    for _ in range(14):
         arena.window.on_update(0.05)
     assert (goblin.center_x, goblin.center_y, goblin.mesh_entity_data["elevation"]) == (512, 264, 0.0)
 
