@@ -773,17 +773,16 @@ def _clear_for(scene: Doc, box: tuple[float, float, float, float], x: float, y: 
 
 
 def _can_walk_from(world: Any, x: float, y: float) -> bool:
-    """Whether a character's feet, centred at ``(x, y)`` m, can stand on the floor nearest the ground there and walk
-    half a metre in some direction from it (the room's own collision world)."""
+    """Whether a character's feet, centred at ``(x, y)`` m, can stand on some floor there (the ground, a terrace's top, a
+    deck) and walk half a metre in some direction from it (the room's own collision world)."""
     from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
 
-    heights = [h for h, _surface in world.heights_at(x, y)]
-    if not heights:
-        return False
-    z = min(heights, key=abs)
-    stood = world.stand(x, y, z, *NAV_HALF)
-    return stood is not None and any(world.stand(x + dx, y + dy, stood[0], *NAV_HALF) is not None
-                                     for dx, dy in ((0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5)))
+    for z in sorted((h for h, _surface in world.heights_at(x, y)), key=abs):  # (the ground, a terrace's top, a deck)
+        stood = world.stand(x, y, z, *NAV_HALF)
+        if stood is not None and any(world.stand(x + dx, y + dy, stood[0], *NAV_HALF) is not None
+                                     for dx, dy in ((0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5))):
+            return True
+    return False
 
 
 def _floor_arrival(world: Any, scene: Doc, player: Doc | None, at: tuple[float, float], elevation: float,

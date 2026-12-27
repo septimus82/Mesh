@@ -62,3 +62,43 @@ def test_a_door_given_a_height_but_no_arrival_spot_arrives_on_that_floor(tmp_pat
     assert (arrival["x"], arrival["y"], arrival["elevation"]) == (608.0, 384.0, 64.0)
     ground = next(e for e in flat["entities"] if e.get("tag") == "spawn_point")
     assert (ground["x"], ground["y"]) == (512.0, 288.0) and "elevation" not in ground, "no height: as before"
+
+
+def test_project_link_rooms_called_directly_finds_the_models_without_a_selected_project(tmp_path: Path) -> None:
+    """A script's ``Project.link_rooms`` (no ``in_project`` of its own) gives the same spot as Studio and the AI's tool."""
+    import json
+
+    from engine.project_scaffold import create_project
+    from engine.studio_project import Project
+
+    root = tmp_path / "game"
+    create_project(root, "Game", template_id="blank")
+    (root / "assets/models").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(COTTAGE, root / "assets/models/cottage.glb")
+    project = Project(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
+    other = project.add_room("Other")
+    first = project.start_key()
+
+    def house(scene: dict[str, Any]) -> dict[str, Any]:
+        scene = {**scene, "settings": {**scene.get("settings", {}), "hd2d": {
+            "ground": {"from": [0, 0], "to": [640, 640]},
+            "structures": [{"id": "c", "model": "assets/models/cottage.glb", "x": 10.0 * 32, "y": 5.0 * 32}]}}}
+        return scene
+
+    project.edit_scene(house, first)
+    project.link_rooms(first, (8.0 * 32, 10.0 * 32), other, (64.0, 64.0))  # (3 m below it: the house's north wall)
+    spot = next(e for e in project.scene(first)["entities"] if e.get("tag") == "spawn_point" and "arrival" in str(e.get("id")))
+    assert (spot["x"], spot["y"]) == (8.0 * 32, 13.0 * 32)
+
+
+def test_an_old_spot_on_top_of_a_terrace_stays_where_a_floor_holds_the_player(tmp_path: Path) -> None:
+    """The spot 3 m below a door at (10, 17.5) m is on the west platform's top, 2 m up: usable (the game lifts the player
+    onto it), so it stays; a spot is refused only where no floor there holds the player up and lets them walk away."""
+    (tmp_path / "assets/models").mkdir(parents=True)
+    shutil.copy2(COTTAGE.with_name("stone_crossing.glb"), tmp_path / "assets/models/stone_crossing.glb")
+    scene = {"name": "R", "schema_version": 1, "version": 1, "entities": [], "settings": {"hd2d": {
+        "ground": {"from": [0, 0], "to": [1024, 768]},
+        "structures": [{"id": "x", "model": "assets/models/stone_crossing.glb", "x": 512.0, "y": 384.0}]}}}
+    scene, _path, _skeleton = ops.add_map(scene, "scenes/r.json", width=32, height=24, ground=ops.STARTER_GRASS)
+    with ops.in_project(tmp_path):
+        assert ops._arrival_spot(scene, 10.0 * 32, 17.5 * 32) == (10.0 * 32, 14.5 * 32)
