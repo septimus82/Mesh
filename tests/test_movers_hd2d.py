@@ -28,6 +28,7 @@ from engine.behaviours.ranged_enemy_ai import RangedEnemyAI
 from engine.behaviours.sequence_player import SequencePlayer
 from engine.behaviours.wander import WanderBehaviour
 from engine.hd2d.glb import Collider, Model, load_glb
+from engine.hd2d.runtime import refresh_structures
 from engine.hd2d.settings import parse_hd2d
 from engine.hd2d.world import SPOTS_A_FRAME, World, elevation_of, same_level, walk
 from engine.pathfinding import NavGrid
@@ -259,6 +260,18 @@ def test_a_pattern_attacker_placed_partly_in_a_wall_gets_a_home_it_can_stand_on(
     assert goblin.mesh_velocity_x == goblin.mesh_velocity_y == 0.0, "and doesn't walk back into it"
 
 
+def test_a_pattern_attacker_set_down_elsewhere_keeps_its_home(world: World) -> None:
+    goblin = character(24, 3)
+    it = attacker(goblin, room_of(world, goblin))
+    it.update(DT)
+    home = it.home
+    goblin.center_x, goblin.center_y = at(16, 8)
+    goblin.mesh_entity_data["elevation"] = 2 * P
+    for _ in range(40):
+        it.update(DT)
+    assert it.home == home and stands(world, goblin) and feet(goblin)[0] > 16.2, "on its way home"
+
+
 def test_a_pattern_attacker_a_script_carries_through_the_air_is_left_to_it(world: World) -> None:
     hero, climber = character(10, 3, tag="player", name="hero"), character(18.2, 15, 0.5)
     it = attacker(climber, room_of(world, hero, climber))
@@ -437,11 +450,34 @@ def test_a_search_begins_anew_when_the_character_is_moved_meanwhile(world: World
             walk(window, it, 0.0, 0.0)
         assert not stands(world, it)
         _put(it, 28, 3)
-        world.spots = 5
-        walk(window, it, 0.0, 0.0)
+        it.mesh_entity_data["elevation"] = 3 * P
+        for _ in range(10):
+            world.spots = 5
+            walk(window, it, 0.0, 0.0)
     finally:
         world.spots = None
-    assert feet(it) == (28.0, 3.0, 0.0)
+    assert feet(it) == (28.0, 3.0, 0.0), "on the floor under it now, not by where it was"
+
+
+def test_the_game_loop_hands_out_each_frames_spots(world: World) -> None:
+    window = SimpleNamespace(hd2d_renderer=SimpleNamespace(gate_flags=()), hd2d_world=world)
+    try:
+        world.spots = 0
+        refresh_structures(window)
+        assert world.spots == SPOTS_A_FRAME
+    finally:
+        world.spots = None
+
+
+def test_the_walls_near_are_those_there_are_now() -> None:
+    box = Model(Path("w.glb"), [], [Collider("w", "wall", [], (4.0, 4.0, 0.0), (6.0, 6.0, 3.0))])
+    room = World(parse_hd2d({"ground": {"from": [0, 0], "to": [640, 640]}, "structures": [
+        {"id": "a", "model": "w.glb", "x": 0, "y": 0}, {"id": "b", "model": "w.glb", "x": 256, "y": 0}]}), {"w.glb": box})
+    assert [w.name for w in room._walls_in(3, 3, 5, 5)] == ["a/w"]
+    room.set_hidden(frozenset({"a"}))
+    assert room._walls_in(3, 3, 5, 5) == [] and [w.name for w in room._walls_in(12, 4, 13, 5)] == ["b/w"]
+    room.set_hidden(frozenset({"b"}))
+    assert [w.name for w in room._walls_in(3, 3, 5, 5)] == ["a/w"]
 
 
 def test_it_says_once_whom_it_put_where(world: World, caplog: pytest.LogCaptureFixture) -> None:
@@ -472,14 +508,18 @@ def test_it_says_once_whom_it_put_where(world: World, caplog: pytest.LogCaptureF
 # ------------------------------------------------------------------ water
 
 
-@pytest.fixture(scope="module")
-def stream() -> World:
+def _stream(structures: list[dict[str, Any]] | None = None, models: dict[str, Model] | None = None) -> World:
     """A flat room with a stream along y 19 m, 4 m wide and 1.1 m deep, its water 0.19 m under the ground."""
     scene: Any = {"entities": [], "settings": {"world_width": 1600, "world_height": 1200, "hd2d": {
         "ground": {"texture": "assets/textures/grass.png", "from": [0, 0], "to": [1600, 1200]}}}}
     scene = ops.add_river(scene, "stream", [[4.0, 608.0, 128.0, -6.0], [800.0, 608.0, 128.0, -6.0], [1596.0, 608.0, 128.0, -6.0]])
     scene = ops.carve_river_bed(scene, "stream", depths=[1.1] * 3)
-    return World(parse_hd2d(scene["settings"]["hd2d"]), {})
+    return World(parse_hd2d({**scene["settings"]["hd2d"], "structures": structures or []}), models or {})
+
+
+@pytest.fixture(scope="module")
+def stream() -> World:
+    return _stream()
 
 
 def test_an_enemy_waiting_in_deep_water_stays_and_wades_out_to_fight(stream: World) -> None:
@@ -513,6 +553,21 @@ def test_a_boat_in_a_sequence_goes_down_the_river_and_a_guide_along_the_bank(str
     assert feet(guide)[1] < 18.5, "the guide stops where it gets too deep"
     walk(room_of(stream, guide), guide, 0.0, -3.0)
     assert not getattr(guide, "mesh_hd2d_floats", False)
+
+
+def test_what_floats_and_what_stands(stream: World, world: World) -> None:
+    """In the shallows by the bank the bed is within a step under a boat; a character on a bridge stands dry over the water."""
+    level = -6 / P
+    y = next(18.9 - i / 20 for i in range(60) if level - 0.3 < min(h for h, _s in stream.heights_at(20.0, 18.9 - i / 20)))
+    assert stream.floats(character(20, y, level)) and stream.floats(character(20, 19, level))
+    assert not stream.floats(character(20, 13))
+    assert stream.floats(character(20, 13, 2.0)), "what hangs in the air is carried as it is"
+    assert not world.floats(character(16, 12, 2.0))
+    deck = Model(Path("d.glb"), [], [Collider("d", "floor", [((9.0, 16.0, 1.0), (11.0, 16.0, 1.0), (11.0, 22.0, 1.0)),
+                                                              ((9.0, 16.0, 1.0), (11.0, 22.0, 1.0), (9.0, 22.0, 1.0))],
+                                              (9.0, 16.0, 1.0), (11.0, 22.0, 1.0))])
+    crossing = _stream([{"id": "d", "model": "d.glb", "x": 0, "y": 0}], {"d.glb": deck})
+    assert not crossing.floats(character(10, 19, 1.0)) and crossing.floats(character(14, 19, level))
 
 
 # ------------------------------------------------------------------ strolls, schedules, jumps

@@ -451,7 +451,7 @@ class World:
         self.step, self.body, self.deep = body_sizes(self.scale)
         self.over = self.step  # m: the wall it steps over (``unstick`` alone tells it from the step)
         self.spots: int | None = None  # how many spots ``seat`` may still look at this frame; None: nothing counts frames
-        self._walls_index: tuple[tuple[int, int], dict[tuple[int, int], list[Wall]]] | None = None
+        self._walls_index: tuple[list[Wall], int, dict[tuple[int, int], list[Wall]]] | None = None
         self.surfaces: list[Surface] = []
         self.walls: list[Wall] = []
         for st in settings.structures:
@@ -719,16 +719,16 @@ class World:
     def _walls_in(self, x0: float, y0: float, x1: float, y1: float) -> list[Wall]:
         """The walls whose box may touch this one (m), from an index made when first asked (for the searches, which ask
         about many spots)."""
-        found, key = self._walls_index, (id(self.walls), len(self.walls))
-        if found is None or found[0] != key:
+        found = self._walls_index
+        if found is None or found[0] is not self.walls or found[1] != len(self.walls):
             index: dict[tuple[int, int], list[Wall]] = {}
             for w in self.walls:
                 for a in range(math.floor(w.lo[0] / 4.0), math.floor(w.hi[0] / 4.0) + 1):
                     for b in range(math.floor(w.lo[1] / 4.0), math.floor(w.hi[1] / 4.0) + 1):
                         index.setdefault((a, b), []).append(w)
-            found = self._walls_index = (key, index)
+            found = self._walls_index = (self.walls, len(self.walls), index)
         return list({id(w): w for a in range(math.floor(x0 / 4.0), math.floor(x1 / 4.0) + 1)
-                     for b in range(math.floor(y0 / 4.0), math.floor(y1 / 4.0) + 1) for w in found[1].get((a, b), ())}.values())
+                     for b in range(math.floor(y0 / 4.0), math.floor(y1 / 4.0) + 1) for w in found[2].get((a, b), ())}.values())
 
     def update_terrain(self, terrain: Terrain, chunks: Iterable[tuple[int, int]] = ()) -> None:
         """The ground was sculpted: its heights are read as they are now (``chunks``: what changed; nothing is
