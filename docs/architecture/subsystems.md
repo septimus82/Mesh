@@ -563,7 +563,8 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   controller buttons are in two tables: `engine.input_hints._GAMEPAD_HINTS` (labels) and
   `engine.input_controller._GAMEPAD_BUTTON_ACTIONS` (routing).
 - **Do not:** bind a key after checking one system only: the dispatcher's branches and the router's tables shadow each
-  other (`tests/test_hotkey_layer_collisions_contract.py`).
+  other (`tests/test_hotkey_layer_collisions_contract.py`). Nor write a key into a text, or test it in a panel, without
+  `engine.input_hints.key_text` / `is_key_of`: the player may have changed it (Settings, Controls).
 
 ## HD-2D renderer (`hd2d`)
 

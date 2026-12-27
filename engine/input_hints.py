@@ -26,11 +26,39 @@ _DEFAULT_KEYBOARD_HINTS: dict[str, str] = {
 
 _KEYBOARD_HINTS: dict[str, str] = {}
 
+# The keys the player chose (Settings, Controls: engine.settings.SavedKeys), as {action: key code}. A text or a panel
+# with a key written into it asks here, and is as written while the player changed nothing.
+_OWN_KEYS: dict[str, int] = {}
+
+
+def set_own_keys(keys: dict[str, int]) -> None:
+    _OWN_KEYS.clear()
+    _OWN_KEYS.update(keys)
+
+
+def own_keys() -> dict[str, int]:
+    return dict(_OWN_KEYS)
+
+
+def key_text(action: str, written: str) -> str:
+    """The player's own key for ``action`` in words, else ``written``."""
+    if action not in _OWN_KEYS:
+        return written
+    from engine.input_runtime.bindings import key_words  # noqa: PLC0415
+
+    return key_words(_OWN_KEYS[action]) or written
+
+
+def is_key_of(action: str, key: int, *written: int) -> bool:
+    """Whether ``key`` is the player's own key for ``action``, or one of ``written`` while it is unchanged."""
+    return key == _OWN_KEYS[action] if action in _OWN_KEYS else key in written
+
 
 @on_project_changed
 def clear_keyboard_hints() -> None:
     """Another project binds its own keys (an action it leaves unbound showed the last project's key: #719)."""
     _KEYBOARD_HINTS.clear()
+    _OWN_KEYS.clear()
 
 
 def _format_key_label(label: str) -> str:
@@ -64,7 +92,7 @@ def get_action_hint(action: str, input_source: str) -> str:
     source = str(input_source or "").strip().lower()
     if source == "gamepad":
         return _GAMEPAD_HINTS.get(action, "")
-    hint = _KEYBOARD_HINTS.get(action)
+    hint = key_text(action, _KEYBOARD_HINTS.get(action, ""))
     if hint:
         return hint
     return _DEFAULT_KEYBOARD_HINTS.get(action, "")

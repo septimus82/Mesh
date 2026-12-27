@@ -19,7 +19,7 @@ pytestmark = [pytest.mark.integration,  # (real hidden windows: the gpu lane run
 
 START = "packs/core_regions/scenes/start.json"
 MENU = {"version": 1, "music_volume": 0.8, "sfx_volume": 0.6}
-ROW = "Keys: back to the game's own"
+ROW = "Back to the game's own keys"
 
 
 @pytest.fixture(name="start")
@@ -60,19 +60,21 @@ def _keys(window: Any, action: str = "interact") -> list[int]:
     return keys
 
 
-def _settings_page(window: Any) -> Any:
-    """Esc, Settings: the page as drawn."""
+def _settings_page(window: Any, page: str = "controls") -> Any:
+    """Esc, Settings, and there Controls (where the row for saved keys is): the page as drawn."""
     menu = window.pause_menu
     if not menu.visible:
         window.on_key_press(optional_arcade.arcade.key.ESCAPE, 0)
     menu.state = "main"
     menu._activate_action("pause.main.settings")
+    if page == "controls":
+        menu._activate_action("pause.settings.controls")
     window.on_draw()
     return menu
 
 
 def _labels(menu: Any) -> list[str]:
-    return [label for _key, label, _kind in menu._SETTINGS_ROWS]
+    return [label for _key, label, _kind in (menu._controls if menu.state == "controls" else menu._SETTINGS_ROWS)]
 
 
 @pytest.mark.parametrize("old", [None, {"keybinds": {}, "music_volume": 0.2, "sfx_volume": 0.1}])
@@ -82,9 +84,10 @@ def test_the_pause_menus_volumes_are_the_ones_heard_after_a_start(start: Any, tm
         (tmp_path / "old.json").write_text(json.dumps(old), encoding="utf-8")
     window = start()
     assert (window.audio.music_volume, window.audio.sfx_volume) == (0.8, 0.6), "heard"
-    menu = _settings_page(window)
+    menu = _settings_page(window, "settings")
     assert [round(menu._settings_widgets[key].value, 3) for key in ("music_volume", "sfx_volume")] == [0.8, 0.6], "shown"
-    assert "Back" in _labels(menu) and ROW not in _labels(menu), "no saved keys: the page as it always was"
+    assert _labels(menu)[-2:] == ["Controls", "Back"]
+    assert ROW not in _labels(_settings_page(window)), "no saved keys: nothing to put back"
     if old is not None:
         assert json.loads((tmp_path / "old.json").read_text(encoding="utf-8")) == old, "the old file is left alone"
 
@@ -105,7 +108,7 @@ def test_saved_keys_count_until_the_player_puts_the_games_own_back(start: Any, t
     window.on_key_press(key.ENTER, 0)
     window.on_draw()
     assert _keys(window) == own and _keys(window, "interact_next") == own_next and key.W in _keys(window, "move_up"), "at once"
-    assert ROW not in _labels(menu) and menu.visible and menu.state == "settings", "nothing left to put back"
+    assert ROW not in _labels(menu) and menu.visible and menu.state == "controls", "nothing left to put back"
     assert json.loads((tmp_path / "old.json").read_text(encoding="utf-8")) == {**old, "keybinds": {}}
     again = start()
     assert _keys(again) == own and ROW not in _labels(_settings_page(again)), "and at the next start"
@@ -129,6 +132,6 @@ def test_keys_that_cant_be_removed_from_the_file_keep_their_row(start: Any, tmp_
 
     monkeypatch.setattr("engine.settings._write_json_atomic", refuse)
     menu = _settings_page(window)
-    menu._activate_action("pause.settings.saved_keys")
+    menu._activate_action("pause.controls.own_keys")
     assert key.E in _keys(window), "the game's own for now"
     assert ROW in _labels(menu) and any("not" in text.lower() for text in window.player_hud.active_toasts()), "and said"

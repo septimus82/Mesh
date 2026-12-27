@@ -20,6 +20,7 @@ from .common import truncate_text_to_width
 
 if TYPE_CHECKING:  # pragma: no cover
     from ..game import GameWindow
+    from .pause_menu import PauseMenu
 
 logger = get_logger(__name__)
 
@@ -146,11 +147,13 @@ def get_menu_legend(input_source: str) -> str:
 
 
 class MainMenuOverlay(SettingsMenu):
+    controls_page: PauseMenu | None = None  # (init_ui_dispatcher sets it: the pause menu, for its Controls page)
+
     def __init__(self, window: "GameWindow") -> None:
         super().__init__(window)
         self.visible = False
         self._selection_index = 0
-        self.state = "main"  # project_browser, main, settings
+        self.state = "main"  # project_browser, main, settings, controls
         self._settings_index = 0
         self._project_index = 0
         self._create_name: str = ""
@@ -520,6 +523,8 @@ class MainMenuOverlay(SettingsMenu):
             return False
 
         self._cache_valid = False
+        if self._open_page() is not None:
+            return False  # (the page's: it is asked next)
 
         if self.state == "project_browser":
             project_items = self._project_items()
@@ -934,9 +939,20 @@ class MainMenuOverlay(SettingsMenu):
             return choice_text(self.window, settings, key)
         return ""
 
+    def _settings_rows(self) -> tuple[tuple[str, str, str], ...]:
+        page = self.controls_page
+        return settings_rows(self.window, controls=page is not None and page.saved_keys is not None)
+
+    def _open_page(self) -> PauseMenu | None:
+        """The pause menu's Controls page while it is open over this screen; once it is closed, this is Settings again."""
+        page = self.controls_page if self.state == "controls" else None
+        if page is not None and not (page.visible and page.over_title):
+            self.state, page = "settings", None
+        return page
+
     def _draw_settings_cards(self) -> None:
         self._draw_card_menu(
-            rows=[(label, self._settings_value_text(key, kind)) for key, label, kind in settings_rows(self.window)],
+            rows=[(label, self._settings_value_text(key, kind)) for key, label, kind in self._settings_rows()],
             selected_index=self._settings_index,
             subtitle="Settings",
             footer="Enter/A: Toggle   Left/Right: Adjust   Esc/B: Back",
@@ -997,6 +1013,10 @@ class MainMenuOverlay(SettingsMenu):
             height=self.window.height,
             color=(8, 10, 14, 255),
         )
+        page = self._open_page()
+        if page is not None:
+            page.draw()  # (above this screen)
+            return
         if self.state == "project_browser":
             self._draw_project_browser()
             return
@@ -1051,6 +1071,9 @@ class MainMenuOverlay(SettingsMenu):
 
     def update(self, dt: float) -> None:  # noqa: ARG002
         if not self.visible:
+            return
+        if self.state == "controls":
+            self._open_page()  # (the press that closed it is not one for the settings)
             return
         manager = self.window.input
         if manager is None:
@@ -1188,10 +1211,10 @@ class MainMenuOverlay(SettingsMenu):
     def _handle_settings_action(self, action: str, *, large_step: bool = False) -> bool:
         action = str(action)
         if action == "up":
-            self._settings_index = (self._settings_index - 1) % len(settings_rows(self.window))
+            self._settings_index = (self._settings_index - 1) % len(self._settings_rows())
             return True
         if action == "down":
-            self._settings_index = (self._settings_index + 1) % len(settings_rows(self.window))
+            self._settings_index = (self._settings_index + 1) % len(self._settings_rows())
             return True
         if action in ("left", "right"):
             delta = 0.1 if large_step else 0.05
@@ -1207,7 +1230,7 @@ class MainMenuOverlay(SettingsMenu):
         return False
 
     def _adjust_setting(self, delta: float) -> bool:
-        key, _label, kind = settings_rows(self.window)[self._settings_index]
+        key, _label, kind = self._settings_rows()[self._settings_index]
         settings = self._runtime_settings()
         if kind == "choice":
             cycle_choice(self.window, settings, key, -1 if delta < 0 else 1)
@@ -1223,7 +1246,7 @@ class MainMenuOverlay(SettingsMenu):
         return True
 
     def _confirm_setting(self) -> bool:
-        key, _label, kind = settings_rows(self.window)[self._settings_index]
+        key, _label, kind = self._settings_rows()[self._settings_index]
         settings = self._runtime_settings()
         if kind == "choice":
             cycle_choice(self.window, settings, key, 1)
@@ -1233,6 +1256,10 @@ class MainMenuOverlay(SettingsMenu):
             current = bool(getattr(settings, key, False))
             setattr(settings, key, not current)
             self._apply_runtime_settings()
+            return True
+        if key == "controls" and self.controls_page is not None:
+            self.state = "controls"
+            self.controls_page.open_controls()
             return True
         if kind == "action" and key == "back":
             self.state = "main"

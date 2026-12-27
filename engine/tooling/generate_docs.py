@@ -165,6 +165,11 @@ def _write_input_doc(path: Path, bindings: dict[str, dict[str, Any]]) -> None:
         "",
         "For the canonical, player-facing keybind contract, see `docs/INPUT_BINDS.md`.",
         "",
+        "A player's own keys (Settings, Controls) win over it: `engine.settings.SavedKeys`, "
+        "kept in `artifacts/settings.json` (an exported game: `keys.json` in its player's own folder). "
+        "The page lists `engine.input_runtime.bindings.PLAYER_ACTIONS` as far as the game gives them a key; `taken_keys` "
+        "there says which keys no action can have.",
+        "",
         "Engine fallback defaults are bound via `InputManager.bind_default_actions(arcade)` when config bindings are absent.",
         "",
         "| Action | Default Key Name |",
