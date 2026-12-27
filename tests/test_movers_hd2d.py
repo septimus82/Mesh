@@ -434,6 +434,7 @@ def test_one_set_down_twice_at_the_very_same_place_is_put_down_twice(world: Worl
 def test_a_conversation_or_a_locked_input_stops_the_clock(world: World) -> None:
     it = character(16, 8, 3.0)
     window = room_of(world, it)
+    play(window, 3, each=lambda: elevation_of(it) == 3.0)
     window.is_dialogue_active = lambda: True
     play(window, 60, each=lambda: elevation_of(it) == 3.0)
     window.is_dialogue_active = None
@@ -447,9 +448,11 @@ def test_ones_own_sequence_may_hold_it_and_lets_go_of_it_at_its_end(world: World
     window = room_of(world, it)
     scene = SequencePlayer(it, window, steps=[{"type": "wait", "duration": 1.0}], lock_player_input=False)
     it.mesh_behaviours_runtime.append(_playing(scene))
-    play(window, 29, scene, each=lambda: elevation_of(it) == 3.0)
+    play(window, 27, scene, each=lambda: elevation_of(it) == 3.0)
+    it.center_x += 4  # (it carries it on until the end)
+    play(window, 2, scene, each=lambda: elevation_of(it) == 3.0)
     play(window, 4, scene)
-    assert elevation_of(it) == 0.0
+    assert elevation_of(it) == 0.0, "at once"
 
 
 def test_only_who_walks_is_put_down(world: World) -> None:
