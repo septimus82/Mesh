@@ -1160,7 +1160,7 @@ class Studio(InspectorMixin, SoundMixin):
                     key = self.project.add_room(label)
                 if door_at is not None:
                     # Inside the new room's wall border, with its arrival spot beside the player.
-                    self.project.link_rooms(origin, door_at[:2], key, (256.0, 224.0),
+                    self.project.link_rooms(origin, (door_at[0], door_at[1]), key, (256.0, 224.0),
                                             elevation_a=(*door_at[2:], 0.0)[0])
         except ops.OpError as err:  # (the kit is written at once, not undone: said, as on success)
             self.pending_door_at = door_at

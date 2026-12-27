@@ -794,13 +794,13 @@ class Hd2dView:
         gy = _snap(at[1] / PIXELS_PER_METRE, self.snap) * PIXELS_PER_METRE
         renderer.set_preview(self.placing, gx, gy, rotation=self.placing_turn, scale=self.placing_scale)
 
-    def _feet_below_centre(self, entity: dict[str, Any] | None = None) -> float:
+    def _feet_below_centre(self, definition: dict[str, Any] | None = None) -> float:
         """How far (px) below its centre an object's feet are: what a floor holds up. A character's are the
         bottom of its frame (an "auto" footprint collider, ``engine.physics_runtime.footprint``); other objects
-        stand on their centre. ``entity``: its definition; None, the armed object's."""
+        stand on their centre. ``definition``: its entity definition; None, the armed object's."""
         from engine.physics_runtime import footprint  # noqa: PLC0415
 
-        raw = entity if entity is not None else (self.studio.place_prefab or {}).get("entity")
+        raw = definition if definition is not None else (self.studio.place_prefab or {}).get("entity")
         entity: dict[str, Any] = raw if isinstance(raw, dict) else {}
         components = entity.get("components")
         collider = components.get("collider") if isinstance(components, dict) else None
