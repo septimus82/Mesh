@@ -36,6 +36,7 @@ class CutsceneController:
 
     def __init__(self, window: BehaviourWindow) -> None:
         self.window = window
+        self._held: Any = None  # the camera controller a camera step holds in a 2D room (CameraController.hold)
         self.hd2d: Any = None  # an HD-2D room's renderer, for its camera (the tick gives it each frame), or None
         self.cutscenes: dict[str, Cutscene] = {}
         self.active: Optional[Cutscene] = None
@@ -347,9 +348,8 @@ class CutsceneController:
         CameraController.hold.)"""
         if self.hd2d is not None:
             self.hd2d.look = None
-        cam = getattr(self.window, "camera_controller", None)
-        if cam is not None:
-            cam.hold = None
+        if self._held is not None:
+            self._held.hold, self._held = None, None
 
     def _set_camera_position(self, x: float, y: float) -> None:
         cam = self.window.camera_controller
@@ -357,7 +357,7 @@ class CutsceneController:
             return
         camera = cam.camera
         if self.hd2d is None:
-            cam.hold = (x, y)  # (a 2D room's follow doesn't pull it back, until the cutscene ends)
+            cam.hold, self._held = (x, y), cam  # (a 2D room's follow doesn't pull it back, until the cutscene ends)
         mover = getattr(camera, "move_to", None)
         if callable(mover):
             try:
