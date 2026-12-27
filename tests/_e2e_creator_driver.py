@@ -24,6 +24,7 @@ import sys
 import traceback
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 MODE, GAME, HIDDEN = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 if MODE.startswith("export"):
@@ -606,9 +607,9 @@ GameWindow.run = drive  # type: ignore[method-assign]
 try:
     if MODE.startswith("edit:"):
         os.chdir(GAME)
-        os.environ["MESH_STUDIO_NO_AI_BRIDGE"] = "1"
         sys.argv = ["mesh", "edit"]
-        runpy.run_module("mesh_cli", run_name="__main__")
+        with patch.dict(os.environ, MESH_STUDIO_NO_AI_BRIDGE="1"):
+            runpy.run_module("mesh_cli", run_name="__main__")
     else:
         runpy.run_path(str(GAME / "main.py"), run_name="__main__")
 except SystemExit:
