@@ -72,6 +72,7 @@ if TYPE_CHECKING:
 class QuestProgressOnEvent(Behaviour):
     """Bridges arbitrary events into the quest runtime."""
 
+    VISIT_FIELDS = ("_fired",)
     PARAM_DEFS = {
         "quest_id": ParamDef(str, default="", description="Quest identifier that should be updated"),
         "action": ParamDef(str, default="complete_stage", description="Action to perform"),

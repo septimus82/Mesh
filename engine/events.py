@@ -283,15 +283,23 @@ class MeshEventBus:
         wildcard_listeners = list(self._wildcard_subscribers)
 
         for callback in listeners + wildcard_listeners:
-            try:
-                callback(event)
-            except Exception as exc:  # noqa: BLE001  # REASON: subscriber callback failures should be logged without aborting delivery to other listeners
-                logger.error(
-                    "[Mesh][EventBus] ERROR delivering '%s' to %s: %s",
-                    event.type,
-                    callback,
-                    exc,
-                )
+            self.deliver(callback, event)
+
+    def deliver(self, callback: EventCallback, event: MeshEvent) -> None:
+        """Hand ``event`` to one listener; its error is logged and reaches nobody else."""
+        try:
+            callback(event)
+        except Exception as exc:  # noqa: BLE001  # REASON: subscriber callback failures should be logged without aborting delivery to other listeners
+            logger.error(
+                "[Mesh][EventBus] ERROR delivering '%s' to %s: %s",
+                event.type,
+                callback,
+                exc,
+            )
+
+    def listeners(self, event_type: str) -> tuple[EventCallback, ...]:
+        """Who listens to ``event_type`` now (without the wildcards)."""
+        return tuple(self._subscribers.get(event_type, ()))
 
     def get_subscriber_snapshot(self) -> dict[str, Any]:
         """Return a summary of subscriber counts for introspection."""

@@ -323,6 +323,9 @@ class PrefabManager:
         raw_entity = prefab_def.get("entity", {})
         entity_data = raw_entity.copy()
         self._copy_shape_fields(entity_data, raw_entity)
+        for gate in ("require_flags", "forbid_flags"):  # (#951: written beside ``entity``, or in it, which counts first)
+            if gate in prefab_def:
+                entity_data.setdefault(gate, list(prefab_def[gate]))
 
         # Merge tags from base
         tags = set(prefab_def.get("tags", []))

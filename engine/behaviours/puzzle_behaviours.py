@@ -211,6 +211,7 @@ class DoorLock(Behaviour):
     def _open(self) -> None:
         """Let the player through and show "Picture when open". Solidity is membership of the scene controller's
         solid list (what the movers collide with); the door never relocks."""
+        setattr(self.entity, "mesh_wall_waits", False)  # (not waiting for the player to step off any more)
         solids = getattr(self.window.scene_controller, "solid_sprites", None)
         if isinstance(solids, optional_arcade.arcade.SpriteList) and self.entity in solids:
             solids.remove(self.entity)

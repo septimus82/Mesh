@@ -2,7 +2,7 @@
 
 D1's disposable project (``d1_debug_scenario.build``), with:
 - a Cellar Door in the starter room, used with the interact key, kept out of the room by its ``require_flags``
-  ``["has_key"]`` (a room leaves such an object out while the flag is off when it loads);
+  ``["has_key"]`` (such an object is in the room only while the flag is on);
 - a Notice board just left of it (closer to a player coming from the left: chosen first);
 - the Guide's "I'll light it." also giving ``has_key``, and a choice "Where is the cellar?" that needs
   ``agreed_to_help`` (a dialogue condition).
@@ -13,8 +13,8 @@ placing it (the debugger is what's tested, not walking) and talks with the game'
     1. Editing: not_playing.
     2. Playing, no key: the door isn't in the room, its flag keeps it out, has_key is False, and the Guide's choice
        sets it. The Guide's "Where is the cellar?" needs agreed_to_help.
-    3. After talking to the Guide: has_key is True, the door is still not in the room (the room loaded first: a
-       possible cause, not a fact), and "Where is the cellar?" can now be picked.
+    3. After talking to the Guide: has_key is True, the door is in the room (too far away yet), and "Where is the
+       cellar?" can now be picked.
     4. Out to the Cellar and back: the door is in the room.
     5. From far away: too far. Left of the Notice, facing right: the Notice is chosen instead (it is nearer).
        Right of the door, facing left: available. Pressing interact then really takes the player to the Cellar.
@@ -119,7 +119,7 @@ def run(out: Path, *, keep: bool = False) -> dict[str, Any]:
         report["2_guide"] = ask("start_guide_320_128_0_0", "the Guide's conversation")
         report["3_talk"] = d1._talk(d, "I'll light it.")
         d.advance(10)
-        report["3_key_not_reloaded"] = ask("cellar_door", "has_key now, the room loaded before")
+        report["3_key_same_visit"] = ask("cellar_door", "has_key now, in the same visit")
         report["3_guide"] = ask("start_guide_320_128_0_0", "the Guide again")
         report["4_through"] = d1._through_door(d)
         player = d.game.player()

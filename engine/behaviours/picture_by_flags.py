@@ -64,3 +64,8 @@ class PictureByFlags(Behaviour):
             texture = assets.get_texture(wanted) if assets is not None else None
         if texture is not None:
             self.entity.texture = texture
+
+    def on_destroy(self) -> None:
+        """Its own picture again, for the behaviours an object that comes back is given anew."""
+        if self._showing is not None and self._own_texture is not None:
+            self.entity.texture = self._own_texture

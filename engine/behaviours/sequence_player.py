@@ -92,6 +92,7 @@ class SequencePlayer(Behaviour):
 
     _MIN_LINE_DURATION = 0.2
 
+    VISIT_FIELDS = ("_pending_auto", "_has_started")
     PARAM_DEFS = {
         "steps": ParamDef(list, default=[], description="Ordered list of step dictionaries"),
         "auto_start": ParamDef(bool, default=False, description="Automatically begin once after the scene loads"),
@@ -183,6 +184,11 @@ class SequencePlayer(Behaviour):
         completed = handler(step, dt)
         if completed:
             self._advance_step()
+
+    @property
+    def talking(self) -> bool:
+        """Its scene is playing."""
+        return self._active
 
     def on_event(self, event: MeshEvent) -> None:  # noqa: D401
         if self.start_event and event.type == self.start_event:

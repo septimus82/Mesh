@@ -612,6 +612,13 @@ class LightManager:
             return
         self._rebuild_layer()
 
+    def show_scene_occluders(self, casts: list[dict[str, Any]], shown: bool) -> None:
+        """These shadow casters came into the room, or left it (an object with a condition); the others stay."""
+        points = [cast["points"] for cast in casts]
+        after = [o for o in self._static_occluders if o.get("points") not in points] + (casts if shown else [])
+        if len(after) != len(self._static_occluders):
+            self.configure_scene_occluders(after)
+
     def get_lighting_snapshot(self) -> dict[str, Any]:
         """Return a deterministic snapshot of the current lighting configuration."""
         return _lighting_snapshot.build_lighting_snapshot(self)

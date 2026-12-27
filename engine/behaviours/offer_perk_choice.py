@@ -151,6 +151,11 @@ class OfferPerkChoice(Behaviour):
                 if not advanced and not box.is_active_for(self._owner_id):
                     self._active = False
 
+    @property
+    def talking(self) -> bool:
+        """Its offer is on screen."""
+        return self._active
+
     def on_destroy(self) -> None:
         if self._active:
             self._close_dialogue()

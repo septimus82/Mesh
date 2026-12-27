@@ -656,6 +656,12 @@ def unresolved_entry(record: dict[str, Any], reason: str, scene_path: str, first
     return {"first_seen": first_seen, "reason": reason, "record": record, "scene_path": scene_path}
 
 
+def identity(record: dict[str, Any]) -> tuple[str, str]:
+    """What tells the record's object: ("id", its id), or ("name", its name) for one without an id."""
+    mesh_id = str(record.get("mesh_id") or "")
+    return (KEYING_ID, mesh_id) if mesh_id else (KEYING_NAME, str(record.get("entity_id") or ""))
+
+
 def _entry_key(entry: dict[str, Any]) -> tuple[str, str]:
     record = entry.get("record")
     return (str(entry.get("scene_path") or ""), _record_digest(record if isinstance(record, dict) else {}))
@@ -690,6 +696,12 @@ def held_unresolved(controller: Any) -> list[dict[str, Any]]:
     return []
 
 
+def conditions_answer(controller: Any, ask: str) -> Any:
+    """What the room's objects with a condition (engine.scene_runtime.live_conditions) answer ``ask``; None: it has none."""
+    watch = getattr(controller, "live_conditions", None)
+    return getattr(watch, ask)() if watch is not None else None
+
+
 def serialize_saved_entities(
     scene_controller: Any,
     *,
@@ -708,7 +720,7 @@ def serialize_saved_entities(
         "entities": records,
         "counters": by_keying,
         "scene_path": str(room or ""),
-        "unresolved": held_unresolved(scene_controller),
+        "unresolved": merge_unresolved(held_unresolved(scene_controller), conditions_answer(scene_controller, "saved") or []),
     }
 
 
@@ -786,7 +798,7 @@ def _bind_group(
     return pairs, [(it, "position") for it in unbound], []
 
 
-def _same_room(a: str, b: str) -> bool:
+def same_room(a: str, b: str) -> bool:
     from engine.scene_runtime.room_memory import room_key  # noqa: PLC0415
 
     return room_key(a) == room_key(b) or os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
@@ -816,6 +828,7 @@ def apply_entities_ex(
     first_seen: str = "",
     strict_binding: bool | None = None,
     log: bool = True,
+    waiting: frozenset[tuple[str, str]] = frozenset(),
 ) -> EntityApplyResult:
     """Apply saved entity records to the scene by identity, never by guess.
 
@@ -826,13 +839,14 @@ def apply_entities_ex(
     every later save carries; ``carried`` entries from earlier saves are retried against the sprites that received no
     record in this call. ``scene_path`` (the room the records belong to) with ``current_room``: records of another room
     are skipped. ``strict_binding``: report unprovable records as errors (default: when ``strict``). ``log=False``: no
-    stderr lines (the diagnostics are still returned).
+    stderr lines (the diagnostics are still returned). ``waiting``: the ``identity`` of objects their condition keeps out now:
+    their records wait for them, which is nothing to report.
     """
     warn = functools.partial(_warn_binding, log=log)
     result = EntityApplyResult(unresolved=merge_unresolved(carried or []))
     sprites = list(getattr(scene_controller, "all_sprites", []))
     room = str(scene_path or "")
-    if scene_path and current_room and not _same_room(scene_path, current_room):
+    if scene_path and current_room and not same_room(scene_path, current_room):
         warn(diagnostics, DiagnosticLevel.WARN, "save.restore.entities_wrong_room",
                       f"Saved entities belong to room '{scene_path}', not '{current_room}'; not applied here.",
                       source, "/saved_entities/scene_path", {"records": len(saved_entities or []), "room": current_room},
@@ -852,6 +866,9 @@ def apply_entities_ex(
         where = positions.get(sprite_id)  # (an id the save's snapshot doesn't have was added since: nothing to contradict)
         return where is None or any(_near(item[1].x, item[1].y, px, py) for px, py in where)
 
+    # Without an id, gone as the save was made: a living one's record under the same name is another's, one the game made.
+    away = {key for entry in carried or [] if entry.get("reason") == "condition"
+            for key in [identity(entry["record"])] if key[0] == KEYING_NAME}
     claimed: set[int] = set()
     by_id: dict[str, list[Any]] = {}
     by_name: dict[str, list[Any]] = {}
@@ -887,6 +904,9 @@ def apply_entities_ex(
                                              check=snapshot_check if legacy else None)
         claimed.update(id(s) for s in group_sprites)  # these sprites had their record(s) in this load
         for item in absent:
+            if (space, key) in waiting and (space, key) not in away:
+                result.unresolved = merge_unresolved(result.unresolved, [unresolved_entry(item[0], "condition", room, first_seen)])
+                continue
             result.missing += 1
             # not applied, so unmatched: kept (reported as missing, carried in every save) until it binds or is edited out
             result.unresolved = merge_unresolved(result.unresolved, [unresolved_entry(item[0], "entity_missing", room, first_seen)])
@@ -934,7 +954,7 @@ def apply_entities_ex(
         entry_of: dict[int, dict[str, Any]] = {}
         for entry in merge_unresolved(carried):
             owner = str(entry.get("scene_path") or "")
-            if owner and room and not _same_room(owner, room):
+            if owner and room and not same_room(owner, room):
                 continue  # another room's record: stays in result.unresolved (carried forward), never bound here
             item, space, legacy = _classify(entry["record"])
             entry_of[id(item[0])] = entry
@@ -960,10 +980,11 @@ def apply_entities_ex(
                       source, "/saved_entities/entities",
                       {"applied": result.applied, "missing": result.missing, "unbound": result.unbound},
                       "They stay in the save as unresolved records.")
-    if result.unresolved:
+    lost = [e for e in result.unresolved if identity(e["record"]) not in waiting]
+    if lost:
         warn(diagnostics, DiagnosticLevel.WARN, "save.restore.entities_unresolved",
-                      f"{len(result.unresolved)} unresolved entity record(s) are carried in every save.",
-                      source, "/saved_entities/unresolved", {"count": len(result.unresolved)},
+                      f"{len(lost)} unresolved entity record(s) are carried in every save.",
+                      source, "/saved_entities/unresolved", {"count": len(lost)},
                       "Fix the scene so they bind, or edit the save.")
     return result
 
@@ -1031,7 +1052,10 @@ def apply_pending_saved_entities(controller: Any, pending: PendingSavedEntities)
     diagnostics: list[Diagnostic] = []
     result = apply_entities_ex(
         controller, pending.records, diagnostics=diagnostics, source=pending.source, scene_path=pending.scene_path,
-        snapshot=pending.snapshot, carried=pending.carried, first_seen=pending.first_seen, strict_binding=False)
+        snapshot=pending.snapshot, carried=pending.carried, first_seen=pending.first_seen, strict_binding=False,
+        waiting=conditions_answer(controller, "keys") or frozenset())
+    if getattr(controller, "live_conditions", None) is not None:
+        result.unresolved = controller.live_conditions.take(result.unresolved)
     hold_unresolved(controller, result.unresolved)
     if pending.on_done is not None:
         pending.on_done(result, diagnostics)

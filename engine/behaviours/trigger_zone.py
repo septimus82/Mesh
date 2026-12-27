@@ -69,6 +69,7 @@ class TriggerZoneBehaviour(Behaviour):
     room (spawned, or sharing an id) has no facts: it fires once per room load, with a warning.
     """
 
+    VISIT_FIELDS = ("_triggered",)
     FACT_FIELDS = ("fired",)
 
     PARAM_DEFS = {

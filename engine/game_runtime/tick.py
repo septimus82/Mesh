@@ -185,6 +185,9 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
         advance_light(hd2d, delta_time)  # a light set_hd2d_light is easing (E33): on the game clock, so not while paused
         refresh_structures(window)  # a flag changed (or a save loaded): structures with a show_when appear or go
         shake_hd2d_camera(window, hd2d, delta_time)
+    conditions = getattr(window.scene_controller, "live_conditions", None)
+    if conditions is not None:
+        conditions.refresh()  # a flag changed: the objects with a condition on it come or go (after the floors they stand on)
     scene_particles.refresh(window)  # a flag changed (or a save loaded): its rain, snow or leaves with a show_when go or come
     scene_particles.follow_clock(window)  # its rain, snow or leaves at the room's clock (2D or HD-2D)
     surface_fx.follow_clock(window)  # its footprints and dust age by it (and fade)
