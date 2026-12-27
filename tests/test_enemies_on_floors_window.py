@@ -199,7 +199,7 @@ def _to(who: str, x: float, y: float, seconds: float) -> dict[str, Any]:
     return {"type": "move_entity", "entity": who, "x": x * 32, "y": y * 32 + 18, "duration": seconds}
 
 
-FLYERS = {"Goblin": {"EnemyAI": CHASE}, "Pal": {"FollowTarget": {"follow_target": "Nobody here", "follow_speed": 60}},
+FLYERS = {"Goblin": {"EnemyAI": CHASE}, "Pal": {"FollowTarget": {"follow_target": "Player", "follow_speed": 60}},
           "Shield": {"PatternAttacker": {"patterns": []}}, "Stroller": {"Wander": {"idle_time_min": 30, "idle_time_max": 30}}}
 
 
@@ -249,3 +249,19 @@ def test_a_save_made_while_the_player_was_stuck_in_the_air_loads_on_the_ground(v
     assert _height(player) == 0.0 and player.center_x == 640
     game.hold(game.arcade.key.D, 20)
     assert player.center_x > 650
+
+
+def test_a_script_that_lifts_the_player_soon_after_a_load_keeps_them_up(village: Any) -> None:
+    from engine.scene_lifecycle_controller import handle_pending_scene_load
+
+    game = village(player=(20, 34, 0))
+    game.step(5)
+    assert game.window.save_manager.save_game("ride") and game.window.save_manager.load_game("ride")
+    handle_pending_scene_load(game.window.scene_controller)
+    player = game.player()
+    game.hold(game.arcade.key.D, 90)  # (they walk without a stop)
+    assert player.center_x > 700
+    player.mesh_entity_data["elevation"] = 32.0  # (a ladder, a ride)
+    for _ in range(90):
+        game.step(1)
+        assert _height(player) == 1.0

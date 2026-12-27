@@ -138,7 +138,10 @@ def put_down_the_moved(window: BehaviourWindow) -> None:
     world.at_once, world.frame = False, world.frame + 1
     player, waiting = find_player_sprite(controller), []
     for sprite in list(controller.all_sprites):
-        carried = getattr(sprite, "mesh_hd2d_carried", False)  # (by a cutscene, or a loaded player)
+        # (True: by a cutscene; a loaded player who can't stand: where they were, so not once a script has moved them)
+        carried = getattr(sprite, "mesh_hd2d_carried", False)
+        if carried and carried is not True and carried != place_of(sprite):
+            carried = sprite.mesh_hd2d_carried = False
         if not (carried if sprite is player else not WALKERS.isdisjoint(getattr(sprite, "mesh_behaviours", None) or ())):
             continue
         at = place_of(sprite), world.hidden
@@ -194,6 +197,17 @@ def _say_put_down(window: BehaviourWindow, sprite: Any, before: tuple[float, flo
         tell = getattr(behaviour, "put_down", None)
         if callable(tell):
             tell(now[0] - before[0], now[1] - before[1])
+
+
+def note_loaded_player(world: Any, player: Any) -> None:
+    """A save was loaded with the player where they can't stand (a cutscene had left them off any floor): they are put on
+    one (``put_down_the_moved``), unless something moves them first. One who stands is not noted: a game's script that
+    lifts them later is left alone."""
+    if world is None or player is None or world.stands(player):
+        return
+    from engine.hd2d.world import place_of  # noqa: PLC0415  (built only for HD-2D rooms)
+
+    player.mesh_hd2d_carried = place_of(player)
 
 
 def settle_loaded_player(world: Any, player: Any, solids: Any = ()) -> None:
