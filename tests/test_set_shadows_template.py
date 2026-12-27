@@ -64,3 +64,31 @@ def test_a_ground_edit_does_not_copy_the_templates_lamp_settings_into_the_room()
     manager._resolved_cache.clear()
     out = ops.find_entity(ops.set_shadows(_scene("lantern"), "e", ground=True), "e")
     assert out["shadow_enabled"] is True and "cast_shadow" not in out, out
+
+
+# ------------------------------------------------------------------- what the game reads back, for every combination
+TEMPLATE_CAST = [None, {"enabled": False}, {"enabled": True}, {"enabled": False, "height": 40.0}, {"enabled": True, "height": 40.0},
+                 {"height": 40.0}]
+OWN_CAST = [None, {"enabled": False}, {"enabled": True}, {"height": 60.0}, {"enabled": False, "height": 60.0},
+            {"enabled": True, "strength": 0.5}]
+EDITS = [{"cast": True}, {"cast": False}, {"cast": True, "height": 60}, {"cast": False, "strength": 0.5},
+         {"height": 70}, {"ground": True}, {"ground": False}]
+
+
+@pytest.mark.parametrize("tag", ["npc", "prop"])
+@pytest.mark.parametrize("hd2d", [True, False])
+def test_the_game_reads_back_what_was_asked_whatever_else_is_stored(hd2d: bool, tag: str) -> None:
+    manager = prefabs.get_prefab_manager()
+    for template in TEMPLATE_CAST:
+        manager._prefabs["t"] = {"id": "t", "entity": {"name": "T", "tag": tag, **({} if template is None else {"cast_shadow": template})}}
+        manager._resolved_cache.clear()
+        for own in OWN_CAST:
+            scene = {**(HD2D if hd2d else {"settings": {}}), "entities": [
+                {"id": "e", "name": "Copy", "x": 0, "y": 0, "prefab_id": "t", **({} if own is None else {"cast_shadow": own})}]}
+            before = ops.casts_shadow(_seen(scene), scene)
+            for edit in EDITS:
+                out = ops.set_shadows(scene, "e", **edit)
+                want = edit["cast"] if "cast" in edit else before
+                assert ops.casts_shadow(_seen(out), out) is want, (hd2d, tag, template, own, edit)
+                if "ground" in edit:
+                    assert ops.has_ground_shadow(_seen(out)) is edit["ground"], (template, own, edit)

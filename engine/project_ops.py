@@ -1227,6 +1227,7 @@ def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any =
         if ground is not None and bool(ground) != has_ground_shadow(with_prefab(entity)):
             entity["shadow_enabled"] = bool(ground)  # only what differs from what it has without its own value is stored
     lamp_edit = any(arg is not _UNSET for arg in (cast, height, strength, length))  # (else its template's is not copied in)
+    wanted = bool(cast) if cast is not _UNSET else casts_shadow(with_prefab(entity), out)  # (what the game must read back)
     value = (with_prefab(entity) if lamp_edit else entity).get("cast_shadow")  # (an edit starts from what it has now)
     settings: Doc = dict(value) if isinstance(value, dict) else ({"enabled": value} if isinstance(value, bool) else {})
     if cast is not _UNSET:
@@ -1243,10 +1244,11 @@ def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any =
     for key, default in (("height", None), ("strength", 0.85), ("length", 1.0)):
         if key in settings and settings[key] == default:
             settings.pop(key)
+    entity.pop("cast_shadow", None)
     if settings:
         entity["cast_shadow"] = settings
-    else:
-        entity.pop("cast_shadow", None)
+    if casts_shadow(with_prefab(entity), out) != wanted:  # (an own value replaces its template's whole: say it)
+        entity["cast_shadow"] = {**settings, "enabled": wanted}
     return _checked(scene, out)
 
 
