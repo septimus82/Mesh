@@ -249,8 +249,8 @@ Run quality checks
 ### Arguments
 | Flag | Name | Type | Required | Default | Help |
 |---|---|---|---|---|---|
-| `--world` | `world` | `str` | No | `worlds/main_world.json` | World file to validate |
-| `--full` | `full` | `bool` | No | `False` | Run full test suite |
+| `--world` | `world` | `str` | No | - | World file to validate (default: the one config.json names) |
+| `--full` | `full` | `bool` | No | `False` | Run Mesh's own full gate (its tests, ruff, mypy, generated docs): for Mesh's own repository, not a game's folder |
 | `--replay-trace` | `replay_trace` | `str` | No | - | Optional trace file to replay |
 | `--frozen` | `frozen` | `bool` | No | `False` | Fail if content packs do not match content.lock.json |
 

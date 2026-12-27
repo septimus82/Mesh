@@ -699,7 +699,8 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   world's start room, else `config.json`'s `start_scene`: T2a-3; a dangling `start_scene` no longer fails an export whose
   world is fine). Exports ship the whole engine, the legacy editor's files included, though no exported game loads them (TD4-L-c). What `config.json` reaches is walked
   once, by `engine.tooling.export_bundle._GameContent.walk`, which plan, build and release share (through
-  `compute_export_plan`). Door targets have several readers: `engine.tooling.export_bundle._door_targets` is the only
+  `compute_export_plan`). The game's own Python files are the ones `main.py` imports, found by
+  `engine.tooling.export_imports.game_python` (read from the source, not run). Door targets have several readers: `engine.tooling.export_bundle._door_targets` is the only
   one that knows every door shape (SceneExit, prefab doors, `scene`/`target` keys, `params`, the entity's own fields);
   `engine.validators.transition_validator` (`cli_verify`) resolves through the current project's content roots and
   misses those shapes.
