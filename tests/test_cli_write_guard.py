@@ -140,6 +140,8 @@ def test_dry_runs_and_readers_still_work_while_studio_has_the_project(root: Path
 
 @pytest.mark.parametrize("name", sorted(FAMILIES))
 def test_command_still_works_with_no_owner_and_lets_the_project_go(root: Path, name: str) -> None:
+    if name == "new-behaviour":  # (it writes into Mesh's own engine/behaviours; in a game it now fails, G3 item 25)
+        (root / "engine" / "behaviours").mkdir(parents=True)
     before = _files(root)
     result = _mesh(root, *FAMILIES[name])
     assert result.returncode == 0, result.stdout[-1500:]
