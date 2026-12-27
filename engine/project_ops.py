@@ -256,6 +256,9 @@ def ensure_entity_ids(scene: Doc, scene_key: str) -> Doc:
     return out
 
 
+ELEVATION_LIMITS = (-4000, 4000)  # px an object may stand above (or, in a hollow, below) the room's ground: one limit for every place
+
+
 def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, elevation: float = 0.0) -> tuple[Doc, str]:
     """A new object of a project object type (prefab), at ``(x, y)``; returns its id. In an HD-2D room
     ``elevation`` (px) puts it on a floor that far up (a platform 2 m up is 64): it stands on that floor."""
@@ -264,15 +267,17 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
     entity_id = unique_entity_id(out, make_entity_id(scene_key, prefab_id, x, y))
     entity = build_prefab_entity_definition(prefab, prefab_id, x, y, out, entity_id=entity_id)
     if elevation:
-        height = _number(elevation, "The height (elevation)", 0, 4000)
+        height = _number(elevation, "The height (elevation)", *ELEVATION_LIMITS)
         if height:
             entity["elevation"] = round(height, 2)
     out.setdefault("entities", []).append(entity)
     return _checked(scene, out), entity_id
 
 
-def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float) -> tuple[Doc, str]:
-    """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name."""
+def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
+                 elevation: float | None = None) -> tuple[Doc, str]:
+    """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name. ``elevation`` (px; an
+    HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own."""
     if is_player_payload(entity):
         raise OpError("A room has one player; the player can't be copied.")
     if entity.get("spawn_id") or entity.get("tag") == "spawn_point":
@@ -284,6 +289,10 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float) ->
     while name in names:
         name, n = f"{base} {n}", n + 1
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
+    if elevation is not None:
+        pasted.pop("elevation", None)
+        if elevation:
+            pasted["elevation"] = round(_number(elevation, "The height (elevation)", *ELEVATION_LIMITS), 2)
     pasted["id"] = unique_entity_id(out, make_entity_id(scene_key, slug(base), x, y))
     out.setdefault("entities", []).append(pasted)
     return _checked(scene, out), pasted["id"]
@@ -605,20 +614,23 @@ def new_room(world: Doc, label: str, scenes_dir: str, player_template: Doc | Non
 def link_rooms(
     scene_a: Doc, key_a: str, label_a: str, at_a: tuple[float, float],
     scene_b: Doc, key_b: str, label_b: str, at_b: tuple[float, float],
-    player: Doc | None = None,
+    player: Doc | None = None, elevation_a: float = 0.0, arrival_a: tuple[float, float] | None = None,
 ) -> tuple[Doc, Doc]:
     """Add a walk-in door in each room leading to the other, each with an arrival spot beside it where ``player``
-    (the game's player definition; by default each room's own player object) stands clear of walls."""
+    (the game's player definition; by default each room's own player object) stands clear of walls. ``elevation_a``
+    (px; an HD-2D room): the floor the first door and its arrival spot stand on; ``arrival_a``: where whoever
+    comes back arrives there instead of the usual spot (Studio asks the floor for one)."""
     if key_a == key_b:
         raise OpError("A door has to lead to a different room.")
     out_a, out_b = copy.deepcopy(scene_a), copy.deepcopy(scene_b)
-    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=f"from_{key_b}", player=player)
+    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=f"from_{key_b}", player=player,
+              elevation=elevation_a, arrival=arrival_a)
     _add_door(out_b, key_b, at_b, to_key=key_a, to_label=label_a, arrive_as=f"from_{key_a}", player=player)
     return _checked(scene_a, out_a), _checked(scene_b, out_b)
 
 
 def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_label: str, arrive_as: str,
-              player: Doc | None = None) -> None:
+              player: Doc | None = None, elevation: float = 0.0, arrival: tuple[float, float] | None = None) -> None:
     x, y = float(at[0]), float(at[1])
     spawn_into_target = f"from_{key}"
     door = {
@@ -640,15 +652,18 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
         },
     }
     scene.setdefault("entities", []).append(door)
-    ax, ay = _arrival_spot(scene, x, y, player)
-    scene["entities"].append({
+    ax, ay = arrival if arrival is not None else _arrival_spot(scene, x, y, player)
+    spot = {
         "id": unique_entity_id(scene, make_entity_id(key, f"arrival_{to_key}", ax, ay)),
         "name": f"Arrival from {to_label}",
         "tag": "spawn_point",
         "spawn_id": arrive_as,
         "x": ax,
         "y": ay,
-    })
+    }
+    if elevation:  # (a floor above the ground: the door stands on it, and so does whoever arrives)
+        door["elevation"] = spot["elevation"] = round(_number(elevation, "The height (elevation)", *ELEVATION_LIMITS), 2)
+    scene["entities"].append(spot)
 
 
 def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> tuple[float, float]:
@@ -1204,15 +1219,17 @@ def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any =
     ``height`` (px; None: from the picture), ``strength`` (0-1, how much of a lamp's light it blocks) and
     ``length`` (a multiplier) tune the shadow from lamps. Settings left at their defaults are not stored.
     """
+    from engine.prefabs import with_prefab  # noqa: PLC0415
+
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
     if ground is not _UNSET:
-        from engine.sprite_shadow_model import ground_shadow_default  # noqa: PLC0415
-
         entity.pop("shadow_enabled", None)
-        if ground is not None and bool(ground) != ground_shadow_default(entity):
-            entity["shadow_enabled"] = bool(ground)  # only what differs from the default is stored
-    value = entity.get("cast_shadow")
+        if ground is not None and bool(ground) != has_ground_shadow(with_prefab(entity)):
+            entity["shadow_enabled"] = bool(ground)  # only what differs from what it has without its own value is stored
+    lamp_edit = any(arg is not _UNSET for arg in (cast, height, strength, length))  # (else its template's is not copied in)
+    wanted = bool(cast) if cast is not _UNSET else casts_shadow(with_prefab(entity), out)  # (what the game must read back)
+    value = (with_prefab(entity) if lamp_edit else entity).get("cast_shadow")  # (an edit starts from what it has now)
     settings: Doc = dict(value) if isinstance(value, dict) else ({"enabled": value} if isinstance(value, bool) else {})
     if cast is not _UNSET:
         settings["enabled"] = bool(cast)
@@ -1222,16 +1239,17 @@ def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any =
         settings["strength"] = round(_number(strength, "The strength", 0, 1), 2)
     if length is not _UNSET:
         settings["length"] = round(_number(length, "The length", 0.2, 3), 2)
-    default_cast = casts_shadow({"tag": entity.get("tag")}, out)
+    default_cast = casts_shadow(with_prefab({k: v for k, v in entity.items() if k != "cast_shadow"}), out)
     if settings.get("enabled") == default_cast:
         settings.pop("enabled")
     for key, default in (("height", None), ("strength", 0.85), ("length", 1.0)):
         if key in settings and settings[key] == default:
             settings.pop(key)
+    entity.pop("cast_shadow", None)
     if settings:
         entity["cast_shadow"] = settings
-    else:
-        entity.pop("cast_shadow", None)
+    if casts_shadow(with_prefab(entity), out) != wanted:  # (an own value replaces its template's whole: say it)
+        entity["cast_shadow"] = {**settings, "enabled": wanted}
     return _checked(scene, out)
 
 

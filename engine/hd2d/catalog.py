@@ -210,6 +210,29 @@ def _source_path(source: str | Path) -> Path:
     return Path(str(source).strip().strip('"'))
 
 
+def _source_ref(base: Path, path: Path) -> str:
+    """How the catalogue names the file a model came from: relative to the project when it is inside, ``~/...`` under
+    the person's own folder, else as it is. (The project folder goes to others; the maker's own path is not theirs.)"""
+    resolved = path.resolve()
+    for folder, prefix in ((base, ""), (Path.home(), "~/")):
+        try:
+            return prefix + resolved.relative_to(folder.resolve()).as_posix()
+        except ValueError:
+            continue
+    return str(resolved)
+
+
+def source_path(root: str | Path, source: dict[str, Any]) -> str:
+    """The file a catalogue entry's ``source`` says the model came from, as a path to open here: the project's folder
+    or the person's own is put back in front. An older catalogue's full path is returned as it is. "" if none."""
+    stored = str(source.get("file") or "")
+    if stored.startswith("~/"):
+        return str(Path(stored).expanduser())
+    if stored and not Path(stored).is_absolute():
+        return str(Path(root) / stored)
+    return stored
+
+
 def inspect_source(root: str | Path, source: str | Path, *, name: str = "", pixels: str = "sharp") -> Inspection:
     """Check a .glb before importing it: readable by Mesh's reader, what it holds, what it would be called."""
     base, path = Path(root), _source_path(source)
@@ -367,7 +390,7 @@ def import_model(root: str | Path, source: str | Path, *, name: str = "", catego
     entry = {"id": asset_id, "model": rel, "name": (name or found.source.stem.replace("_", " ").title()).strip(),
              "category": category.strip(), "preview": preview, "scale": 1.0, "rotation": 0.0, "pixels": pixels,
              **_entry_facts(found.report), "notes": notes.strip(), "license": license.strip(),
-             "source": {"file": str(found.source), "sha256": _sha(original), "imported": _now(),
+             "source": {"file": _source_ref(base, found.source), "sha256": _sha(original), "imported": _now(),
                         **({"sharpened": found.sharpened} if found.sharpened and pixels == "sharp" else {})}}
     doc["models"] = [*doc["models"], entry]
     writes = {preview: _preview_bytes(found.model), CATALOG: _catalog_bytes(doc)}
@@ -511,7 +534,7 @@ def plan_reimport(root: str | Path, ref: str, source: str | Path | None = None, 
     asset = find(base, ref)
     if asset is None:
         raise CatalogError(f"There is no model '{ref}' in this project.")
-    src = source if source is not None and str(source).strip() else asset.source.get("file", "")
+    src = source if source is not None and str(source).strip() else source_path(base, asset.source)
     found = inspect_source(base, src, name=asset.id, pixels=asset.pixels)
     plan = Reimport(asset, found)
     if not found.ok or found.model is None:
@@ -561,7 +584,7 @@ def reimport_model(root: str | Path, ref: str, source: str | Path | None = None,
         doc["models"].append(entry)
     preview = str(entry["preview"]) if isinstance(entry.get("preview"), str) else f"{PREVIEWS_DIR}/{asset.id}.png"
     entry.update({"preview": preview, **_entry_facts(found.report),
-                  "source": {"file": str(found.source), "sha256": _sha(original), "imported": _now(),
+                  "source": {"file": _source_ref(base, found.source), "sha256": _sha(original), "imported": _now(),
                              **({"sharpened": found.sharpened} if found.sharpened and asset.pixels == "sharp" else {})}})
     _commit(base, {rel: data, _check_destination(base, preview): _preview_bytes(found.model), CATALOG: _catalog_bytes(doc)})
     plan.asset = find(base, asset.id) or asset
