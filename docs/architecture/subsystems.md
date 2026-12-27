@@ -414,7 +414,9 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
 - **Conditions while playing (#951, #653):** `controller.live_conditions` (`engine.scene_runtime.live_conditions`) holds the
   room's objects with `require_flags` / `forbid_flags`; the tick asks it once a frame, after the room's update. The rule is
   the loader's (`engine.scene_entity_gating`). An object it takes out has really left the room: a new part that holds on
-  to room objects needs no check of its own, but must let go in `on_destroy`.
+  to room objects needs no check of its own, but must let go in `on_destroy`. A behaviour that hides its object or changes
+  its picture by a flag gives the object's own look back there too: the object comes back with new behaviours, which take
+  what they find for its own. One that keeps it out of `solid_sprites` for now says so (`holds_wall`, "Show when").
 - **Two copies of the room (TD4-PS):** `loaded_scene_data` is the scene the game builds and changes: every object
   filled in from its prefab, defaults added. `get_authored_scene_payload()` is the room as its file has it, plus the
   edits of the room tools, and is what a room save writes; after loading a save it is still the room, not the save.

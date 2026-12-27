@@ -192,6 +192,131 @@ def test_it_comes_back_as_it_went_and_as_authored_after_the_room_was_left(play: 
     assert (play.by_id("wolf").center_x, hp_of(play.by_id("wolf"))) == (200, 20)
 
 
+# --- whose look and wall it is ------------------------------------------------------------------------------------------
+
+def _shown_by(flag: str) -> dict[str, Any]:
+    return {"ConditionalActivator": {"require_flags": [flag]}}
+
+
+def test_a_solid_one_that_show_when_hides_is_no_wall(play: Play) -> None:
+    play.start(thing("gate", "ConditionalActivator", config=_shown_by("shown"), solid=True, forbid_flags=["gone"]))
+    gate, solids = play.by_id("gate"), play.controller.solid_sprites
+
+    def there() -> tuple[bool, bool]:
+        return gate.visible, gate in solids
+
+    play.frame(2)
+    assert there() == (False, False)
+    play.flag("gone")
+    for frames in (1, 2):
+        play.flag("gone", False, frames)
+        assert play.ids() == ["gate"] and there() == (False, False)
+    play.flag("shown")
+    assert there() == (True, True)
+    for value in (True, False):
+        play.flag("gone", value)
+    assert there() == (True, True)
+
+
+def test_one_hidden_by_show_when_as_it_went_is_seen_and_a_wall_once_show_when_allows(play: Play) -> None:
+    play.start(thing("gate", "ConditionalActivator", config=_shown_by("shown"), solid=True, forbid_flags=["gone"]))
+    gate = play.by_id("gate")
+    play.flag("gone")
+    play.window.set_flag("shown", True)
+    play.flag("gone", False, frames=2)
+    assert play.by_id("gate") is gate and (gate.visible, gate.alpha) == (True, 255) and gate in play.controller.solid_sprites
+
+
+def test_one_the_game_itself_hid_comes_back_hidden(play: Play) -> None:
+    play.start(thing("gate", "ConditionalActivator", config={"ConditionalActivator": {"forbid_flags": ["never"]}}, forbid_flags=["gone"]))
+    gate = play.by_id("gate")
+    gate.visible = False
+    for value in (True, False):
+        play.flag("gone", value)
+    assert play.by_id("gate") is gate and not gate.visible
+
+
+def test_the_shipped_barrier_whose_show_when_reads_its_own_condition_comes_back_whole(play: Play) -> None:
+    play.controller.load_scene("scenes/side_room_01.json")
+    play.frame(2)
+    barrier = play.by_id("side_room_01_barrier_184_184_0_0")
+    look = (barrier.visible, barrier.alpha, barrier in play.controller.solid_sprites)
+    assert look[:2] == (True, 255)
+    play.flag("demo.side_key_used", frames=2)
+    assert not barrier.sprite_lists
+    play.flag("demo.side_key_used", False, frames=2)
+    assert play.by_id("side_room_01_barrier_184_184_0_0") is barrier
+    assert (barrier.visible, barrier.alpha, barrier in play.controller.solid_sprites) == look
+
+
+def test_show_when_does_not_make_a_wall_of_one_the_player_stands_in(play: Play) -> None:
+    play.start(thing("gate", "ConditionalActivator", config=_shown_by("shown"), x=52, solid=True, require_flags=["shut"]))
+    solids = play.controller.solid_sprites
+    play.window.set_flag("shown", True)
+    play.flag("shut", frames=3)
+    gate = play.by_id("gate")
+    assert gate.visible and gate not in solids
+    play.flag("shown", False)
+    play.by_id("hero").center_x = 400
+    play.frame(2)
+    assert gate not in solids  # (hidden while it waited: not given back)
+    play.flag("shown")
+    assert gate in solids
+
+
+def test_an_opened_door_stays_open(play: Play) -> None:
+    play.start(thing("door", "DoorLock", config={"DoorLock": {"unlock_event": "lever"}}, solid=True, forbid_flags=["gone"]))
+    door, solids = play.by_id("door"), play.controller.solid_sprites
+    assert door in solids
+    play.window.event_bus.emit("lever")
+    for value in (True, False):
+        play.flag("gone", value)
+        assert door not in solids
+    play.start(thing("door", "DoorLock", config={"DoorLock": {"unlock_event": "lever"}}, solid=True, forbid_flags=["gone"]))
+    assert play.by_id("door") not in play.controller.solid_sprites
+
+
+def test_a_door_opened_while_the_player_stands_in_it_is_no_wall_once_they_step_off(play: Play) -> None:
+    play.start(thing("door", "DoorLock", config={"DoorLock": {"unlock_event": "lever"}}, x=52, solid=True, require_flags=["shut"]))
+    play.flag("shut")
+    play.window.event_bus.emit("lever")
+    play.by_id("hero").center_x = 400
+    play.window.scene_controller.live_conditions.refresh()  # (before its own next step takes it out again)
+    assert play.by_id("door") not in play.controller.solid_sprites
+
+
+def test_its_own_picture_is_still_its_own_after_another_was_shown(play: Play) -> None:
+    other = "assets/sprites/starter_sign.png"
+    play.start(thing("grave", "PictureByFlags", forbid_flags=["gone"],
+                     config={"PictureByFlags": {"pictures": [{"sprite": other, "require_flags": ["dug"]}]}}))
+    grave = play.by_id("grave")
+    own = grave.texture
+    play.flag("dug")
+    dug = grave.texture
+    assert dug is not own
+    for value in (True, False):
+        play.flag("gone", value)
+    assert play.by_id("grave") is grave and grave.texture is dug
+    play.flag("dug", False)
+    assert grave.texture is own
+
+
+def test_one_that_went_at_night_is_seen_by_day(play: Play) -> None:
+    clock = play.window.day_night
+    play.start()
+    clock.set_hour(12.0)
+    play.start(thing("stall", "ConditionalActivator", "TimeOfDayGate", forbid_flags=["gone"],
+                     config={"ConditionalActivator": {"forbid_flags": ["never"]}}))
+    stall = play.by_id("stall")
+    clock.set_hour(23.0)
+    play.frame()
+    assert not stall.visible
+    play.flag("gone")
+    clock.set_hour(12.0)
+    play.flag("gone", False, frames=2)
+    assert (stall.visible, stall.alpha) == (True, 255)
+
+
 def test_a_defeated_one_does_not_come_back(play: Play) -> None:
     play.start(foe(forbid_flags=["hide"]))
     play.by_id("wolf").mesh_behaviours_runtime[0].apply_damage(99)
@@ -325,6 +450,102 @@ def test_one_that_appears_later_has_its_own_start_once(play: Play) -> None:
     assert play.window.get_counter("by_bus") == 1 and len(queued) == 1 and not box.is_active()
 
 
+def test_one_that_comes_as_the_room_starts_has_its_start_once(play: Play) -> None:
+    config = {"SetGameStateOnEvent": {"event_type": "scene_loaded", "inc_counters": {"by_bus": 1}},
+              "ListenForEvent": {"event_type": "scene_loaded", "forward_as": "by_queue", "once": False}}
+    queued = play.heard("by_queue")
+    play.start(thing("early", "SetGameStateOnEvent", config=_sets("on", True)), thing("late", *config, config=config, require_flags=["on"]))
+    play.frame(3)
+    assert play.ids() == ["early", "late"] and play.window.get_counter("by_bus") == 1 and len(queued) == 1
+
+
+def test_one_that_goes_before_the_start_reached_it_has_it_when_it_is_back(play: Play) -> None:
+    config = {"SetGameStateOnEvent": {"event_type": "scene_loaded", "inc_counters": {"by_bus": 1}},
+              "ListenForEvent": {"event_type": "scene_loaded", "forward_as": "by_queue", "once": False}}
+    queued = play.heard("by_queue")
+    play.start(thing("late", *config, config=config, forbid_flags=["on"]), thing("early", "SetGameStateOnEvent", config=_sets("on", True)))
+    assert play.ids() == ["early"] and queued == []
+    for value in (False, True, False):
+        play.flag("on", value, frames=2)
+    assert play.ids() == ["early", "late"] and play.window.get_counter("by_bus") == 1 and len(queued) == 1
+
+
+def test_an_error_in_ones_start_is_logged_and_the_others_come(play: Play, monkeypatch: pytest.MonkeyPatch,
+                                                              capsys: pytest.CaptureFixture[str]) -> None:
+    from engine.behaviours.listen_for_event import ListenForEvent
+    from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
+
+    def broken(*_: Any) -> None:
+        raise ValueError("a behaviour's mistake")
+
+    config = {"ListenForEvent": {"event_type": "scene_loaded", "forward_as": "by_queue"}, **_sets("two", True)}
+    play.start(thing("a_broken", *config, config=config, require_flags=["on"]), thing("b_fine", require_flags=["on"]))
+    monkeypatch.setattr(ListenForEvent, "on_event", broken)
+    monkeypatch.setattr(SetGameStateOnEvent, "on_event", broken)
+    monkeypatch.setattr(play.window, "strict_mode", False)
+    play.flag("on")
+    assert play.ids() == ["a_broken", "b_fine"]
+    assert "a behaviour's mistake" in capsys.readouterr().out
+
+
+# --- another room is on its way -----------------------------------------------------------------------------------------
+
+def _new_game(play: Play) -> None:
+    from engine.game_state_controller import reset_session
+    from engine.scene_runtime.transitions import mark_new_game_fade
+
+    reset_session(play.window)
+    play.window.request_scene_change(str(play.room))
+    mark_new_game_fade(play.controller)
+
+
+def _load(play: Play) -> None:
+    assert play.manager.load_game("slot1")
+
+
+def _respawn(play: Play) -> None:
+    play.window.engine_config.defeat_mode, play.window.engine_config.respawn_room = "respawn", str(play.room)
+    play.by_id("hero").mesh_behaviours_runtime[0].apply_damage(99)
+    play.window.set_flag("intro_done", False)
+
+
+@pytest.mark.parametrize("fade", [True, False])
+@pytest.mark.parametrize("leave", [_new_game, _load, _respawn])
+def test_the_old_room_does_nothing_once_another_is_asked_for(play: Play, leave: Any, fade: bool) -> None:
+    intro = thing("intro", "SetGameStateOnEvent", forbid_flags=["intro_done"],
+                  config={"SetGameStateOnEvent": {"event_type": "scene_loaded", "inc_counters": {"intros": 1}}})
+    leaver = thing("leaver", forbid_flags=["gone"])
+    play.start(intro, leaver)
+    play.save()
+    play.flag("intro_done")
+    play.enter()
+    play.frame()
+    assert play.ids() == ["leaver"] and play.window.get_counter("intros") == 1
+    play.window.engine_config.scene_fade_enabled = fade
+    old = play.controller.live_conditions
+    leave(play)
+    frames = 0
+    while play.controller.live_conditions is old:
+        assert play.ids() == ["leaver"] and frames < 60
+        play.window.set_flag("gone", frames % 2 == 0)
+        play.frame()
+        frames += 1
+    assert (frames > 3) is fade
+    play.window.set_flag("gone", False)
+    play.frame(3)
+    assert play.ids() == ["intro", "leaver"]
+    assert play.window.get_counter("intros") == {_new_game: 1, _load: 2, _respawn: 2}[leave]
+
+
+def test_going_and_coming_leaves_nothing_behind(play: Play) -> None:
+    play.start(thing("lamp", "ListenForEvent", "SetGameStateOnEvent", config=_sets("two", True, "ping"), forbid_flags=["off"]))
+    bus, tracked = play.window.event_bus, len(play.controller._scene_event_unsubscribes)
+    listeners = len(bus.listeners("ping"))
+    for value in (True, False) * 5:
+        play.flag("off", value)
+    assert (len(play.controller._scene_event_unsubscribes), len(bus.listeners("ping"))) == (tracked, listeners)
+
+
 # --- what points at one that has gone -----------------------------------------------------------------------------------
 
 def test_what_points_at_one_that_has_gone_goes_on(play: Play) -> None:
@@ -400,6 +621,35 @@ def test_an_older_save_with_one_there_whose_condition_is_not_met(play: Play) -> 
     assert play.ids() == [] and play.toasts() == ["Game loaded"] and _reported() == []
     play.flag("hard")
     assert hp_of(play.by_id("guard")) == 5
+
+
+def test_one_without_an_id_is_told_by_its_name_when_no_other_has_it(play: Play) -> None:
+    def nameless(name: str, x: float) -> dict[str, Any]:
+        return {k: v for k, v in foe(forbid_flags=["hide"], x=x, name=name).items() if k != "id"}
+
+    play.start(nameless("Wolf", 200), nameless("Twin", 260), nameless("Twin", 300))
+    for sprite in play.sprites():
+        if sprite.mesh_name != "Hero":
+            set_hp(sprite, 7)
+    play.flag("hide")
+    play.save()
+    assert [e["record"]["entity_id"] for e in play.unresolved()] == ["Wolf"]
+    assert play.load()
+    play.flag("hide", False)
+    assert [hp_of(s) for s in play.named("Wolf") + play.named("Twin")] == [7, 20, 20]
+    assert play.toasts() == ["Game loaded"]
+
+
+def test_a_load_says_nothing_of_one_that_is_gone_in_the_room_it_is_made_in(play: Play, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.save_runtime import payloads
+
+    play.start(foe(forbid_flags=["hide"]))
+    play.save()
+    play.flag("hide")
+    said: list[Any] = []
+    monkeypatch.setattr(payloads, "_finalize_apply_diagnostics", lambda found, _out: said.extend(d for d in found if ".entit" in d.code))
+    assert play.load()
+    assert said == [] and play.ids() == ["wolf"]
 
 
 def test_a_defeated_one_stays_away_after_a_load_whatever_its_condition_does(play: Play) -> None:

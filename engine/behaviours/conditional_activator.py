@@ -65,6 +65,7 @@ class ConditionalActivator(Behaviour):
         self._was_solid = bool(data.get("solid", getattr(entity, "mesh_is_solid", False)))
         self._visible_when_active = bool(getattr(entity, "visible", True))
         self._active: bool | None = None
+        self._hides = False
         # Only the look here: the loader adds a solid sprite to the solid list after this constructor (adding it now
         # as well made the scene fail to load, "Sprite already in SpriteList"). The first update sets the solidity.
         self._apply_state(self._requirements_met(), solids=False)
@@ -95,7 +96,7 @@ class ConditionalActivator(Behaviour):
     def _apply_state(self, enabled: bool, *, solids: bool = True) -> None:
         if self._active is not None and self._active == enabled:
             return
-        self._active = enabled
+        self._active, self._hides = enabled, not enabled
         sprite = self.entity
         sprite.visible = bool(self._visible_when_active and enabled)
         sprite.alpha = 255 if sprite.visible else 0
@@ -104,6 +105,16 @@ class ConditionalActivator(Behaviour):
                 self._ensure_in_solids()
             else:
                 self._remove_from_solids()
+
+    @property
+    def holds_wall(self) -> bool:
+        """It keeps a solid object out of the walls now (engine.scene_runtime.live_conditions: still a wall of its own)."""
+        return self._was_solid and self._hides
+
+    def on_destroy(self) -> None:
+        """Hidden by it: its own look again, for the behaviours an object that comes back is given anew."""
+        if self._hides and self._visible_when_active:
+            self.entity.visible, self.entity.alpha = True, 255
 
     def _solids(self) -> Any:
         """The list movement collides with. It lives on the scene controller: looking for it on the window (which
@@ -116,10 +127,11 @@ class ConditionalActivator(Behaviour):
         solids = self._solids()
         if not isinstance(solids, optional_arcade.arcade.SpriteList):
             return
-        if self.entity not in solids:
+        if self.entity not in solids and not getattr(self.entity, "mesh_wall_waits", False):  # (the player stands in it)
             solids.append(self.entity)
 
     def _remove_from_solids(self) -> None:
+        setattr(self.entity, "mesh_wall_waits", False)  # (not waiting for the player to step off any more)
         solids = self._solids()
         if not isinstance(solids, optional_arcade.arcade.SpriteList):
             return

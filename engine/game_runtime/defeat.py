@@ -19,7 +19,7 @@ from engine.i18n import tr
 from engine.log_utils import get_logger
 from engine.paths import resolve_path
 from engine.scene_runtime import room_memory
-from engine.scene_runtime.transitions import _resolve_scene_path, fade_target
+from engine.scene_runtime.transitions import _resolve_scene_path, change_coming
 from engine.window_pause import set_paused
 
 logger = get_logger(__name__)
@@ -67,7 +67,7 @@ def player_defeated(window: Any) -> bool:
     """The player was just defeated: say so, and bring them back if the game chose respawn. False: game over."""
     controller = window.scene_controller
     if getattr(window, PENDING, None) is not None:
-        if _loading(controller):
+        if change_coming(controller):
             return True  # (the respawn's room is still on its way: one defeat, one respawn)
         settle(window)  # (its room is up: finished first, then this defeat is a new one)
     room = getattr(controller, "room_path", None)
@@ -91,18 +91,12 @@ def player_defeated(window: Any) -> bool:
     return True
 
 
-def _loading(controller: Any) -> bool:
-    """A room load has been asked for and hasn't run yet (queued for the next frame, or behind a fade-out)."""
-    return bool(getattr(controller, "_pending_scene_path", None) or getattr(controller, "_pending_scene_change", None)
-                or fade_target(controller) is not None)
-
-
 def settle(window: Any) -> None:
     """Finish the respawn on its way once its room has loaded (else drop it); nothing while a load is still coming."""
     pending = getattr(window, PENDING, None)
     controller = window.scene_controller
     retrying = getattr(window, RETRY, None)
-    if retrying is not None and controller is not None and not _loading(controller):
+    if retrying is not None and controller is not None and not change_coming(controller):
         setattr(window, RETRY, None)
         loaded = room_memory.room_key(getattr(controller, "loaded_scene_file", None))
         same_game = room_memory.session(window) is retrying.session and loaded == retrying.path
@@ -110,7 +104,7 @@ def settle(window: Any) -> None:
             logger.warning("retry didn't bring the player back: the game-over screen again")
             show_game_over(window)
             return
-    if pending is None or controller is None or _loading(controller):
+    if pending is None or controller is None or change_coming(controller):
         return
     setattr(window, PENDING, None)
     player = controller._find_player_sprite()

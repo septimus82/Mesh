@@ -6,16 +6,21 @@ a flag it reads changes, once a frame after the room's update. Gone means gone: 
 sound, as if the room had never had it. Nothing that reads the room's objects needs to know.
 
 - Going is not dying: no ``died``, no drops, no quest step, and room memory doesn't note it as removed.
-- It comes back as it went, in the same visit: the same sprite (what pointed at it still does), its place and the state its
-  behaviours save. One defeated or collected meanwhile stays away. Once the room is left, it is as authored again.
+- It comes back as it went, in the same visit: the same sprite (what pointed at it still does), its place, its look, a
+  wall or not, and the state its behaviours save. A behaviour that hides it or gives it another picture ("Show when",
+  PictureByFlags, TimeOfDayGate) gives its own look back as it goes, and decides anew once it is back.
+  One defeated or collected meanwhile stays away. Once the room is left, it is as authored again.
 - One that is talking goes when its talk is over. A solid one that appears on the player is a wall once they step off it
   (anybody else it appears on walks out of it, as out of any wall they are in).
 - Everything is decided by the flags as they were when the frame's look began; what a change sets off is seen the next frame.
+- Once another room is asked for (a door, a load, New Game, a respawn), the flags may be another game's: nothing comes or
+  goes in the old one any more.
 - The player is always there (entity_passes_flag_gates). "Show when" (ConditionalActivator) is another thing: it hides an object that stays.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -25,6 +30,7 @@ from engine.lighting.occluders import build_entity_occluders_from_scene_payload
 from engine.physics_model import entity_aabb
 from engine.save_runtime import entity_state
 from engine.scene_entity_gating import _normalize_flag_list, entity_passes_flag_gates
+from engine.scene_runtime.transitions import change_coming
 
 ROOM_EVENT = "scene_loaded"
 REASON = "condition"  # why a save holds the record of an object that isn't there (``saved_entities.unresolved``)
@@ -33,13 +39,16 @@ REASON = "condition"  # why a save holds the record of an object that isn't ther
 @dataclass(eq=False)
 class _Gated:
     entity: dict[str, Any]  # as the room has it, its template filled in
+    key: tuple[str, str]  # its id, or its name (``entity_state.identity``)
     sprite: Any = None  # (kept while it is gone)
     here: bool = False
     layer: str = "entities"
     record: dict[str, Any] | None = None  # how it was when it went, or in the save that was loaded
     over: bool = False  # defeated or collected in this visit, or it can't be made: not looked at again
-    started: bool = False  # it has had this visit's ``scene_loaded``
-    wall_waits: bool = False  # solid, but the player stands in it
+    heard: bool = False  # its listeners on the event bus have had this visit's ``scene_loaded``
+    told: bool = False  # ... and its behaviours' ``on_event``
+    wall: bool = False  # it is a wall when it is there
+    placed: bool = False  # just put there: does the player stand in it?
 
 
 class LiveConditions:
@@ -48,10 +57,11 @@ class LiveConditions:
     def __init__(self, controller: Any, entities: Iterable[Any], get_flag: Callable[[str, bool], bool] | None,
                  removed: Iterable[str] = ()) -> None:
         self.controller, self._get_flag = controller, get_flag
-        gone = set(removed)
+        gone, entities = set(removed), [e for e in entities if isinstance(e, dict)]
+        self._times = Counter(map(_identity, entities))
         self._gated = {
-            id(e): _Gated(e, layer=str(e.get("layer") or "entities")) for e in entities
-            if get_flag is not None and isinstance(e, dict) and _flags_of(e)
+            id(e): _Gated(e, _identity(e), layer=str(e.get("layer") or "entities"), wall=bool(e.get("solid"))) for e in entities
+            if get_flag is not None and _flags_of(e)
             and (e.get("id") not in gone or e.get("respawn") is True)}
         self._names = sorted({name for g in self._gated.values() for name in _flags_of(g.entity)})
         self._seen = self._flags()
@@ -61,9 +71,9 @@ class LiveConditions:
         """The room, being built, made ``entity`` (None: it couldn't)."""
         g = self._gated.get(id(entity))
         if g is not None:
-            g.sprite, g.here, g.over, g.started = sprite, sprite is not None, sprite is None, True
-            if g.here and g.entity.get("solid"):  # (a save made while the player stood in it: asked once they are placed)
-                g.wall_waits = self._again = True
+            g.sprite, g.here, g.over, g.heard, g.told = sprite, sprite is not None, sprite is None, True, True
+            if g.here and g.wall:  # (a save made while the player stood in it: asked once they are placed)
+                g.placed = self._again = True
 
     def settled(self) -> None:
         """The room is built: the shadows its file gives those that aren't there go too."""
@@ -72,7 +82,7 @@ class LiveConditions:
 
     def refresh(self) -> None:
         """Let go and bring in what the flags say now (the game's tick, once a frame after the room's update)."""
-        if not self._gated:
+        if not self._gated or change_coming(self.controller):
             return
         now = self._flags()
         if now == self._seen and not self._again:
@@ -90,7 +100,7 @@ class LiveConditions:
                 going.append(g)
             elif wanted and not g.here:
                 coming.append(g)
-            elif g.wall_waits:
+            elif g.here and (g.placed or getattr(g.sprite, "mesh_wall_waits", False)):
                 self._wall(g)
         for g in going:
             self._go(g)
@@ -104,22 +114,21 @@ class LiveConditions:
     # --- saves: the state of those that are gone travels with the records of objects a save couldn't place -----------
 
     def saved(self) -> list[dict[str, Any]]:
-        """The records of those that are gone, for a save (of those with an id of their own: others can't be told)."""
-        own = getattr(self.controller, "_room_fact_ids", None) or ()
+        """The records of those that are gone, for a save (of those with an id, or else a name, of their own: others
+        can't be told)."""
         return [entity_state.unresolved_entry(g.record, REASON, str(self.controller.room_path or ""), "")
-                for g in self._gated.values()
-                if g.record is not None and not g.here and not g.over and g.entity.get("id") in own]
+                for g in self._waiting().values() if g.record is not None and not g.over]
 
-    def ids(self) -> frozenset[str]:
-        """The ids of those that aren't there now: a loaded save's record of one waits for it."""
-        return frozenset(str(g.entity["id"]) for g in self._gated.values() if g.entity.get("id") and not g.here)
+    def keys(self) -> frozenset[tuple[str, str]]:
+        """Who isn't there now: a loaded save's record of one waits for it."""
+        return frozenset(self._waiting())
 
     def take(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Keep the records among ``entries`` that belong to those that are gone; the rest."""
-        waiting = {str(g.entity["id"]): g for g in self._gated.values() if g.entity.get("id") and not g.here}
+        waiting = self._waiting()
         rest = []
         for entry in entries:
-            g = waiting.get(str(entry["record"].get("mesh_id") or ""))
+            g = waiting.get(entity_state.identity(entry["record"]))
             if g is not None and entity_state.same_room(str(entry.get("scene_path") or ""), str(self.controller.room_path or "")):
                 g.record = entry["record"]
             else:
@@ -127,6 +136,9 @@ class LiveConditions:
         return rest
 
     # -----------------------------------------------------------------------------------------------------------------
+
+    def _waiting(self) -> dict[tuple[str, str], _Gated]:
+        return {g.key: g for g in self._gated.values() if g.key[1] and self._times[g.key] == 1 and not g.here}
 
     def _flags(self) -> tuple[bool, ...]:
         return tuple(bool(self._get_flag(name, False)) for name in self._names) if self._get_flag is not None else ()
@@ -139,9 +151,14 @@ class LiveConditions:
         state = entity_state.serialize_entity(sprite)
         g.record = state.to_dict() if state is not None else None
         g.layer = next((name for name, layer in self.controller.layers.items() if sprite in layer), g.layer)
-        g.here = g.wall_waits = False
+        g.wall = sprite in self.controller.solid_sprites or getattr(sprite, "mesh_wall_waits", False) or _held_out(sprite)
+        g.told = g.told and not self._start_waits()
+        g.here = sprite.mesh_wall_waits = False
         self.controller._room_spawned_ids.discard(g.entity.get("id"))  # (gone, not removed: room_memory)
+        ended = set(map(id, getattr(sprite, "mesh_behaviour_unsubscribes", None) or ()))
         sprite.remove_from_sprite_lists()  # (its behaviours end: light, sound, subscriptions)
+        tracked = self.controller._scene_event_unsubscribes  # (it comes back with others: the room's list doesn't grow)
+        tracked[:] = [unsubscribe for unsubscribe in tracked if id(unsubscribe) not in ended]
         self._shadow(g)
         self._changed()
 
@@ -160,14 +177,16 @@ class LiveConditions:
         if g.record is not None:
             entity_state.apply_entity_state(g.sprite, entity_state.SavedEntityState.from_dict(g.record))
         g.here, g.record = True, None
+        g.sprite.mesh_is_solid = bool(g.entity.get("solid", False))
+        if g.wall and not _held_out(g.sprite):
+            controller.solid_sprites.append(g.sprite)
+        g.placed = g.wall
         if g.entity.get("id") in controller._room_file_ids:
             controller._room_spawned_ids.add(g.entity["id"])
         self._wall(g)
         self._shadow(g)
         self._changed()
-        if not g.started:
-            g.started = True
-            self._start(g.sprite, before)
+        self._start(g, before)
 
     def _shadow(self, g: _Gated) -> None:
         """What it casts in a 2D room's light (``occluder_poly``) is made from the room's file, not from the object."""
@@ -177,14 +196,18 @@ class LiveConditions:
             lighting.show_scene_occluders(casts, g.here)
 
     def _wall(self, g: _Gated) -> None:
-        g.sprite.mesh_is_solid = bool(g.entity.get("solid", False))
-        g.wall_waits = g.sprite.mesh_is_solid and self._on_player(g.sprite)
-        solids = self.controller.solid_sprites
-        self._again = self._again or g.wall_waits
-        if g.wall_waits and g.sprite in solids:
-            solids.remove(g.sprite)
-        elif g.sprite.mesh_is_solid and not g.wall_waits and g.sprite not in solids:
-            solids.append(g.sprite)
+        """Out of the walls while the player stands in it, one again once they step off. What another keeps out of them
+        ("Show when", an opened door: ``mesh_wall_waits`` is theirs to clear) stays out."""
+        sprite, solids = g.sprite, self.controller.solid_sprites
+        on = self._on_player(sprite)
+        if on and sprite in solids:
+            solids.remove(sprite)
+            sprite.mesh_wall_waits = True
+        elif not on and getattr(sprite, "mesh_wall_waits", False):
+            solids.append(sprite)
+            sprite.mesh_wall_waits = False
+        g.placed = False
+        self._again = self._again or getattr(sprite, "mesh_wall_waits", False)
 
     def _on_player(self, sprite: Any) -> bool:
         player = self.controller._find_player_sprite()
@@ -193,21 +216,35 @@ class LiveConditions:
         a, b = entity_aabb(sprite), entity_aabb(player)
         return abs(a.x - b.x) * 2 < a.w + b.w and abs(a.y - b.y) * 2 < a.h + b.h
 
-    def _start(self, sprite: Any, before: Iterable[Any]) -> None:
-        """What its behaviours do as a room starts (``scene_loaded``), once, for it alone: the room's others had it."""
+    def _start(self, g: _Gated, before: Iterable[Any]) -> None:
+        """What its behaviours do as a room starts (``scene_loaded``), once a visit, for it alone: the room's others had it."""
         controller, bus = self.controller, self.controller.window.event_bus
         event = MeshEvent(ROOM_EVENT, {"scene": controller.room_path, "entered": controller.room_entered})
-        for listener in bus.listeners(ROOM_EVENT) if bus is not None else ():
-            if listener not in before:
-                listener(event)
-        for behaviour in list(sprite.mesh_behaviours_runtime):
-            types = behaviour.subscribed_event_types() if hasattr(behaviour, "subscribed_event_types") else None
-            if hasattr(behaviour, "on_event") and (types is None or ROOM_EVENT in types):
-                behaviour.on_event(event)
+        if bus is not None and not g.heard:
+            for listener in bus.listeners(ROOM_EVENT):
+                if listener not in before:
+                    bus.deliver(listener, event)
+        if not g.told and not self._start_waits():
+            controller._deliver_events_to_behaviours([event], [g.sprite])
+        g.heard = g.told = True
+
+    def _start_waits(self) -> bool:
+        """The room's own ``scene_loaded`` is still to be delivered (to everything that is there then)."""
+        return any(event.type == ROOM_EVENT for event in self.controller.window._mesh_event_queue)
 
     def _changed(self) -> None:
         self.controller.entities.invalidate("condition")
         self.controller._scene_index = None
+
+
+def _identity(entity: dict[str, Any]) -> tuple[str, str]:
+    name = entity.get("mesh_name") or entity.get("name") or entity.get("prefab_id")
+    return entity_state.identity({"mesh_id": entity.get("id"), "entity_id": name})
+
+
+def _held_out(sprite: Any) -> bool:
+    """One of its behaviours keeps it out of the walls and will put it back ("Show when")."""
+    return any(getattr(b, "holds_wall", False) is True for b in getattr(sprite, "mesh_behaviours_runtime", None) or ())
 
 
 def _flags_of(entity: dict[str, Any]) -> list[str]:
