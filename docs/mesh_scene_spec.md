@@ -606,7 +606,14 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
   goes in the old one any more.
 - Player entities are always there. An entity a game creates itself (`create_sprite`) is there until the game removes it; the
   player can use it only while its flags allow.
-- `ConditionalActivator` (Studio's "Show when") is another thing: it hides an entity that stays in the room.
+- "Show when" (Studio's name for a `ConditionalActivator` with flags) is a condition like these two lists: an object is in
+  the room only while its own flags and its Show when both allow (all of them). It is no longer an object that stays
+  and is only hidden (2026-12-28). `refresh_rate` is ignored for the objects a room has. An object a game creates itself
+  keeps the old behaviour: its ConditionalActivator hides it and takes it out of the walls.
+- A name another object uses to find one (`target_name`, `follow_target`, a cutscene step's `entity` / `target`) finds nothing
+  while it is out of the room: a cutscene step passes it over (and the log names it), a trigger zone or a monster zone
+  does nothing, `FollowTarget` says so once and keeps looking, `ActionListRunner` does nothing for that action. Nothing
+  stops or crashes. A game's own code that looks an object up must expect `None` until it shows.
 
 ```json
 {

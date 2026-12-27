@@ -1,8 +1,9 @@
 """Conditions that work while playing (#951, #653; owner decisions of 2026-12-26).
 
-An object with ``require_flags`` / ``forbid_flags`` of its own, or of its template, is in the room only while the flags
-allow. The room's loader leaves it out by the same rule (``engine.scene_entity_gating``); here the rule is asked again when
-a flag it reads changes, once a frame after the room's update. Gone means gone: no picture, wall, behaviour, light or
+An object with ``require_flags`` / ``forbid_flags`` of its own, or of its template, or a "Show when" (its
+ConditionalActivator), is in the room only while the flags allow. The room's loader leaves it out by the same rule
+(``engine.scene_entity_gating``); here the rule is asked again when a flag it reads changes, once a frame after the
+room's update. Gone means gone: no picture, wall, behaviour, light or
 sound, as if the room had never had it. Nothing that reads the room's objects needs to know.
 
 - Going is not dying: no ``died``, no drops, no quest step, and room memory doesn't note it as removed.
@@ -15,7 +16,8 @@ sound, as if the room had never had it. Nothing that reads the room's objects ne
 - Everything is decided by the flags as they were when the frame's look began; what a change sets off is seen the next frame.
 - Once another room is asked for (a door, a load, New Game, a respawn), the flags may be another game's: nothing comes or
   goes in the old one any more.
-- The player is always there (entity_passes_flag_gates). "Show when" (ConditionalActivator) is another thing: it hides an object that stays.
+- The player is always there (entity_passes_flag_gates). "Show when" is a condition like the others (owner decision of
+  2026-12-28: a hidden object is gone, not just unseen); its ConditionalActivator stays for what a game makes itself.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from engine.lighting.occluders import build_entity_occluders_from_scene_payload
 from engine.logging_tools import get_logger
 from engine.physics_model import entity_aabb
 from engine.save_runtime import entity_state
-from engine.scene_entity_gating import _normalize_flag_list, entity_passes_flag_gates
+from engine.scene_entity_gating import entity_passes_flag_gates, gate_flags
 from engine.scene_runtime.transitions import change_coming
 
 logger = get_logger(__name__)
@@ -267,4 +269,5 @@ def _held_out(sprite: Any) -> bool:
 
 
 def _flags_of(entity: dict[str, Any]) -> list[str]:
-    return _normalize_flag_list(entity.get("require_flags")) + _normalize_flag_list(entity.get("forbid_flags"))
+    need, never = gate_flags(entity)
+    return need + never

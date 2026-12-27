@@ -210,8 +210,12 @@ without a line here.
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
   light, sound and behaviours ([mesh_scene_spec.md](mesh_scene_spec.md), Entity Flag Gating). Studio shows such objects
   see-through while editing. Limits: not the player; not the objects a game makes itself; a pond with a condition never
-  blocks the way in an HD-2D room; online rooms refuse conditions. `ConditionalActivator` ("Show when") only hides an
-  object that stays: an enemy hidden by it still thinks.
+  blocks the way in an HD-2D room; online rooms refuse conditions. A "Show when" is such a condition too (since 2026-12-28): an
+  object that isn't to be shown is not there at all, so an enemy waiting for its flag does not think and cannot be hit.
+  Limits: what points at an object by name finds nothing until it shows (a cutscene step is passed over and logged, a
+  follower keeps looking; `mesh validate` names a `target_name` whose only holders wait for flags); a Show when needing
+  a flag that only the hidden object itself can set can never show it (set the flag from something that is there); the
+  game's own code that finds an object by name gets nothing while it waits, and sees it one frame after the flag is set.
 - **Shadow of one object** - `cast_shadow` (Studio: **Look** > **Shadows** > **From lamps**, in an HD-2D room **From the
   sun**; room edit `set_shadows`, `cast`). In a 2D room lamps cast it: for players and NPCs unless you turn it off, for
   anything else only if you turn it on. In an HD-2D room the sun casts it for everything unless you turn it off: for a
@@ -226,7 +230,7 @@ without a line here.
   `reset_animation`, `animation_use_picture`. The object's own `sprite_sheet` + `animations` (room edit
   `set_entity_fields`) can also blend; `AutoAnimationByMovement` switches those. No frame events: the room and prefab
   formats refuse a clip's `events`. When to use which: [mesh_scene_spec.md](mesh_scene_spec.md#two-ways-to-animate)
-- **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when`.
+- **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when` (the object is not in the room until the flags allow).
 - **Footstep effects (SurfaceFX)** - dust, footprints and wet prints by ground type: `SurfaceFX` behaviour. Cosmetic;
   at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)
 - **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms. The player is the entity tagged

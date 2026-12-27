@@ -24,6 +24,7 @@ from .paths import resolve_path
 from .persistence_io import without_broken_numbers
 from .player_identity import primary_player_payload
 from .prefabs import get_prefab_manager
+from .scene_entity_gating import gate_flags, is_player_entity_payload
 from .schema_validation import not_in_the_format, validate
 
 DEFAULT_LAYERS = [
@@ -1334,6 +1335,10 @@ def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
     built = [loader.apply_entity_defaults(entity) for entity in objects]
     names = {str(entity.get("mesh_name") or entity.get("name") or entity.get("prefab_id") or "") for entity in built} - {""}
     player = primary_player_payload(built)
+    away: dict[str, bool] = {}  # name -> every object of that name is out of the room until flags are set
+    for entity in built:
+        called = str(entity.get("mesh_name") or entity.get("name") or entity.get("prefab_id") or "")
+        away[called] = away.get(called, True) and bool(gate_flags(entity)[0]) and not is_player_entity_payload(entity)
     for index, entity in enumerate(built):
         raw = objects[index]
         label = loader._format_entity_label(index, raw)
@@ -1352,6 +1357,9 @@ def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
         for behaviour, settings in config.items():
             for key in ("target_name", "collect_by_name"):
                 name = settings.get(key)
+                if isinstance(name, str) and name in names and away.get(name):
+                    out.append(f"{label}: {behaviour}'s {key} is '{name}', which is only in the room once flags are set: "
+                               "it finds nothing until then")
                 if not isinstance(name, str) or not name.strip() or name in names:
                     continue
                 if name.casefold() == "player" and (player is None or behaviour in ("DamageOnTouch", "Collectible")):

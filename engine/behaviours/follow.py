@@ -95,8 +95,7 @@ class FollowBehaviour(Behaviour):
         target = self.window.find_sprite_by_name(self.target_name)
         if target is None and not self._warned_missing:
             print(f"[Mesh][Behaviour:Follow] WARNING: Target '{self.target_name}' not found")
-            self._warned_missing = True
-            self._disabled = True
+            self._warned_missing = True  # (said once; it keeps looking: the target may be an object that comes later)
             return None
 
         return target
