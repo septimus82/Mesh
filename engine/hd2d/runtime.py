@@ -101,8 +101,8 @@ def refresh_structures(window: Any) -> None:
                 world.reseat(sprite)
 
 
-# Who walks on the ground, and so gets a floor where something else than their own steps left them off any.
-# Not a boat, a bird or a lamp: those keep the height they are given.
+# Who walks on the ground, and so gets a floor where something else than their own steps left them off any (the player:
+# only where a cutscene or a loaded save did). Not a boat, a bird or a lamp: those keep the height they are given.
 WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "FollowPath", "FollowTarget", "Patrol",
                      "PatrolChase", "PatrolPath", "PatternAttacker", "RangedEnemyAI", "Wander"))
 STILL_S = 0.5  # s: one that a game's script may be carrying is let be until nothing has moved it for this long
@@ -131,10 +131,10 @@ def put_down_the_moved(window: BehaviourWindow, dt: float) -> None:
     if not at_once and play_blocked(window):
         return
     world.at_once, world.frame = False, world.frame + 1
-    waiting = []
+    player, waiting = find_player_sprite(controller), []
     for sprite in list(controller.all_sprites):
-        carried = getattr(sprite, "mesh_hd2d_carried", False)  # (by a cutscene)
-        if WALKERS.isdisjoint(getattr(sprite, "mesh_behaviours", None) or ()):
+        carried = getattr(sprite, "mesh_hd2d_carried", False)  # (by a cutscene, or a loaded player)
+        if not (carried if sprite is player else not WALKERS.isdisjoint(getattr(sprite, "mesh_behaviours", None) or ())):
             continue
         at = place_of(sprite), world.hidden
         if (getattr(sprite, "mesh_hd2d_stood", None) == at and not carried) or not sprite.visible:

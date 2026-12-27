@@ -243,7 +243,8 @@ without a line here.
   hill: beside it, at its own height), one log line each, whether it chases, waits or strolls: half a second after
   the last thing that moved it, and not while a conversation shows or input is locked. While a cutscene runs it may hold
   anybody in the air; when it is over they stand at once, those it moved on the floor at that very spot (up on a
-  terrace, not at its foot). In water too deep for it, one stays until it walks out.
+  terrace, not at its foot), and so does the player it moved, or a loaded player who can't stand (a game's own script may set the
+  player's height: that is left alone). In water too deep for it, one stays until it walks out.
   `NpcSchedule`'s next place is on the floor there. A cutscene's `move_entity` slides at the height it has, and so does a
   `move_to` of something that lies on a river's or pond's water or hangs in the air as the step begins (a boat).
 

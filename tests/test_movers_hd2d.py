@@ -30,6 +30,7 @@ from engine.behaviours.pattern_attacker import PatternAttacker
 from engine.behaviours.ranged_enemy_ai import RangedEnemyAI
 from engine.behaviours.sequence_player import SequencePlayer
 from engine.behaviours.wander import WanderBehaviour
+from engine.cutscene_controller import CutsceneController
 from engine.hd2d import river
 from engine.hd2d.glb import Collider, Model, load_glb
 from engine.hd2d.runtime import SPOTS_A_FRAME, STILL_S, WALKERS, put_down_the_moved
@@ -515,6 +516,45 @@ def test_who_stands_where_its_own_steps_left_it_costs_a_comparison(world: World,
     monkeypatch.setattr(world, "move", lambda *_a: pytest.fail("a move of nothing"))
     monkeypatch.setattr(world, "stand", lambda *_a, **_k: pytest.fail("looked at the floor"))
     play(window, 10, *waiting)
+
+
+# ------------------------------------------------------------------ the player, after a cutscene or a load
+
+
+@pytest.mark.parametrize(("start", "goal", "height"), [
+    ((10, 12, 2.0), (16, 8), 0.0), ((16, 8, 0.0), (10, 12), 2.0), ((16, 3, 0.0), (24, 11), 2.0),
+    ((10, 12, 2.0), (16, 12), 2.0), ((16, 8, 0.0), (16, 12), 0.0)],
+    ids=["off a ledge", "onto a terrace", "to another level", "onto the bridge", "under the bridge"])
+def test_a_player_a_cutscene_moved_stands_where_it_set_them_down_and_can_walk(world: World, start: Any, goal: Any,
+                                                                              height: float) -> None:
+    hero = character(*start, tag="player", name="hero", behaviour="PlayerController")
+    window = room_of(world, hero)
+    scenes = CutsceneController(window)
+    window.cutscene_controller = scenes
+    x, y = at(*goal)
+    scenes.register_cutscenes([{"id": "walk", "steps": [{"type": "move_entity", "entity": "hero", "x": x, "y": y,
+                                                         "duration": 0.0}, {"type": "wait", "duration": 1.0}]}])
+    assert scenes.play_cutscene("walk")
+    while scenes.is_running:
+        scenes.update(DT)
+        if scenes.is_running:
+            play(window, 1)
+            assert elevation_of(hero) == start[2], "it may hold them in the air"
+    play(window, 1)
+    assert feet(hero) == (goal[0], goal[1], pytest.approx(height)) and stands(world, hero)
+    world.move(hero, (3.0, 0.0), [])
+    assert feet(hero)[0] > goal[0], "and they can walk"
+
+
+def test_a_player_a_games_own_script_lifts_is_left_as_it_is(world: World) -> None:
+    hero = character(16, 8, tag="player", name="hero", behaviour="PlayerController")
+    window = room_of(world, hero)
+    play(window, 5)
+    hero.mesh_entity_data["elevation"] = 3 * P
+    window.cutscene_controller.is_running = True  # (a cutscene that moves somebody else)
+    play(window, 5)
+    window.cutscene_controller.is_running = False
+    play(window, 60, each=lambda: elevation_of(hero) == 3.0)
 
 
 # ------------------------------------------------------------------ putting someone on a floor is not felt
