@@ -1,0 +1,41 @@
+"""G3 item 25: `mesh new-behaviour` in a project made by `mesh new` (real subprocesses)."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from engine.project_scaffold import create_project
+
+pytestmark = pytest.mark.integration  # (subprocesses)
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _mesh(cwd: Path, *argv: str) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k != "MESH_REPO_ROOT"}
+    return subprocess.run([sys.executable, "-m", "mesh_cli", *argv], cwd=cwd, capture_output=True, text=True,
+                          timeout=300, env={**env, "PYTHONPATH": str(REPO)})
+
+
+@pytest.fixture
+def game(tmp_path: Path) -> Path:
+    create_project(tmp_path / "game", "game")
+    return tmp_path / "game"
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*"))
+            if p.is_file() and p.relative_to(root).as_posix() != ".mesh/owner.lock"}
+
+
+def test_new_behaviour_in_a_project_fails_and_says_where_a_games_behaviours_go(game: Path) -> None:  # item 25
+    before = _files(game)
+    done = _mesh(game, "new-behaviour", "Foo")
+    assert done.returncode == 1 and "Created behaviour" not in done.stdout, done.stdout
+    assert "mods/" in done.stdout
+    assert _files(game) == before  # (nothing made, the index included)
