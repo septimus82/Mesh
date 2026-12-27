@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 from typing import Any
 
 from . import json_io
+
+logger = logging.getLogger(__name__)
 
 SAVE_FORMAT_VERSION = 1
 
@@ -17,15 +20,37 @@ def is_number(value: Any) -> bool:
 
 def without_broken_numbers(data: Any) -> Any:
     """What a save holds, but for the numbers that are none (``is_number``): each is left out, as if it had never been
-    written, so its reader does what it does without it. One such number in the game would end it at its next frame."""
+    written, so its reader does what it does without it. One such number in the game would end it at its next frame.
+    One log line names what was left out (the next save of the game makes that final)."""
+    left: list[str] = []
+
     def broken(value: Any) -> bool:
         return isinstance(value, (int, float)) and not isinstance(value, bool) and not is_number(value)
 
-    if isinstance(data, dict):
-        return {key: without_broken_numbers(value) for key, value in data.items() if not broken(value)}
-    if isinstance(data, list):
-        return [without_broken_numbers(value) for value in data if not broken(value)]
-    return data
+    def clean(value: Any, where: str) -> Any:
+        if isinstance(value, dict):
+            kept = {}
+            for key, item in value.items():
+                if broken(item):
+                    left.append(f"{where}/{key}")
+                else:
+                    kept[key] = clean(item, f"{where}/{key}")
+            return kept
+        if isinstance(value, list):
+            kept_items = []
+            for index, item in enumerate(value):
+                if broken(item):
+                    left.append(f"{where}[{index}]")
+                else:
+                    kept_items.append(clean(item, f"{where}[{index}]"))
+            return kept_items
+        return value
+
+    cleaned = clean(data, "$")
+    if left:
+        shown = ", ".join(left[:5]) + (f" and {len(left) - 5} more" if len(left) > 5 else "")
+        logger.warning("[Mesh] Left out %d damaged number(s): %s", len(left), shown)
+    return cleaned
 
 
 def migrate_save_payload(payload: dict[str, Any]) -> dict[str, Any]:
