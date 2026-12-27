@@ -287,13 +287,15 @@ class SequencePlayer(Behaviour):
         if "target" not in state:
             target = self._compute_move_target(step, entity)
             state["target"] = target
+            world = world_of(window)  # (an HD-2D room: a boat, or what hangs in the air, is carried as it is)
+            state["floats"] = world is not None and world.floats(entity)
         target_x, target_y = state["target"]
         dx = target_x - entity.center_x
         dy = target_y - entity.center_y
         distance = math.hypot(dx, dy)
         tolerance = max(0.1, float(step.get("tolerance", self.move_tolerance)))
         if distance <= tolerance:
-            if not walk(window, entity, dx, dy):  # (an HD-2D room: the last bit over its floors too)
+            if state["floats"] or not walk(window, entity, dx, dy):  # (an HD-2D room: the last bit over its floors too)
                 entity.center_x = target_x
                 entity.center_y = target_y
             return True
@@ -301,11 +303,14 @@ class SequencePlayer(Behaviour):
         if speed <= 0:
             entity.center_x = target_x
             entity.center_y = target_y
-            put_down(world_of(window), entity)
+            if not state["floats"]:
+                put_down(world_of(window), entity)
             return True
         step_len = min(speed * dt, distance)  # this frame's share of the way, never past the target
         x0, y0 = entity.center_x, entity.center_y
+        entity.mesh_hd2d_floats = state["floats"]  # type: ignore[attr-defined]  # (engine.hd2d.world.walk reads it)
         window.move_entity_with_collision(entity, dx / distance * step_len, dy / distance * step_len)
+        entity.mesh_hd2d_floats = False  # type: ignore[attr-defined]
         # Blocked (a wall, the room's edge): not moving for BLOCKED_S ends the step where it stands, or the
         # sequence (and a locked player) would wait for good. (How far it moved, not how much nearer it got: sliding
         # along a wall at a shallow angle gets little nearer each frame but is on its way.)

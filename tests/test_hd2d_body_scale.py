@@ -466,17 +466,24 @@ def test_a_kerb_they_can_step_off_leaves_them_on_it(scale: float) -> None:
     assert (hero.center_x, hero.center_y, hero.mesh_entity_data) == before
 
 
+def test_at_a_size_under_one_a_rail_they_cant_step_over_keeps_a_loaded_player_in() -> None:
+    """0.3 m high round 2.4 x 2.8 m: over their own step (0.175 m), under size 1's."""
+    pen = level(0.5, walls=((0.3, 9.8, 10.0, 0.0, 3.0), (0.3, 12.0, 12.2, 0.0, 3.0), (0.3, 9.8, 12.2, 0.0, 0.2),
+                            (0.3, 9.8, 12.2, 3.0, 3.2)))
+    hero = player_at(11.0, 1.5)
+    settle_loaded_player(pen, hero)
+    assert (hero.center_x, hero.center_y) == (11.0 * P, 1.5 * P + 18)
+
+
 def test_at_a_size_under_one_open_ground_and_a_little_walled_yard_are_no_kerb(runtime_log: pytest.LogCaptureFixture) -> None:
     hero = player_at(12.0, 8.0)
-    assert not kerb(0.5).stuck(hero) and kerb(0.5).unstick(hero) == "fits"
+    assert kerb(0.5).unstick(hero) == "fits"
     yard = level(0.5, walls=((4.0, 9.8, 10.0, 0.0, 3.0), (4.0, 12.0, 12.2, 0.0, 3.0), (4.0, 9.8, 12.2, 0.0, 0.2),
                              (4.0, 9.8, 12.2, 3.0, 3.2)))
     hero = player_at(11.0, 1.5)
     settle_loaded_player(yard, hero)
     assert (hero.center_x, hero.center_y) == (11.0 * P, 1.5 * P + 18), "nowhere they could have walked to: they stay"
     assert not runtime_log.records, "and nothing is said: they stand"
-    assert not level(BIG, walls=((4.0, 9.8, 10.0, 0.0, 3.0), (4.0, 12.0, 12.2, 0.0, 3.0), (4.0, 9.8, 12.2, 0.0, 0.2),
-                                 (4.0, 9.8, 12.2, 3.0, 3.2))).stuck(hero), "at size 1 and more a small place is no kerb"
 
 
 # ---------------------------------------------------------------------------------------------- Studio

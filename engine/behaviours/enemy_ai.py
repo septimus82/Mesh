@@ -158,8 +158,7 @@ class EnemyAI(Behaviour):
             self._update_dead(dt)
             return
 
-        if not getattr(self.entity, "mesh_hd2d_seated", False):
-            walk(self.window, self.entity, 0.0, 0.0)  # (an HD-2D room: on its floor while it waits too, not in the air)
+        walk(self.window, self.entity, 0.0, 0.0)  # (an HD-2D room: on its floor while it waits too, not in the air)
 
         # Find target if needed
         if not self._target:

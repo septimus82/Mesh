@@ -8,6 +8,7 @@ stone crossing's Blender collision (two 2 m platforms, a bridge between them, st
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from types import MethodType, SimpleNamespace
 from typing import Any
@@ -19,14 +20,16 @@ from engine.behaviours.flee_from_target import FleeFromTargetBehaviour
 from engine.behaviours.follow import FollowBehaviour
 from engine.behaviours.follow_path import FollowPathBehaviour
 from engine.behaviours.npc_schedule import NpcSchedule
+from engine.behaviours.patrol import PatrolBehaviour
 from engine.behaviours.patrol_chase import PatrolChaseBehaviour
 from engine.behaviours.pattern_attacker import SEAT_S, PatternAttacker
 from engine.behaviours.ranged_enemy_ai import RangedEnemyAI
 from engine.behaviours.sequence_player import SequencePlayer
 from engine.behaviours.wander import WanderBehaviour
+from engine import project_ops as ops
 from engine.hd2d.glb import Collider, Model, load_glb
 from engine.hd2d.settings import parse_hd2d
-from engine.hd2d.world import World, elevation_of, same_level
+from engine.hd2d.world import SPOTS_A_FRAME, World, elevation_of, same_level, walk
 from engine.pathfinding import NavGrid
 from engine.scene_controller_parts.gameplay_runtime import move_entity_with_collision
 
@@ -173,7 +176,7 @@ def test_the_scenes_mover_itself_goes_by_the_floors_and_a_2d_rooms_does_not(worl
     before = (sprite.center_x, sprite.center_y)
     move_entity_with_collision(flat, sprite, 3.0, 4.0)
     assert (sprite.center_x, sprite.center_y) == (before[0] + 3.0, before[1] + 4.0)
-    assert sprite.mesh_entity_data["elevation"] == 0.0 and not hasattr(sprite, "mesh_hd2d_seated")
+    assert sprite.mesh_entity_data["elevation"] == 0.0 and not hasattr(sprite, "mesh_hd2d_at")
 
 
 # ------------------------------------------------------------------ a companion, the bridge and under it
@@ -277,6 +280,221 @@ def test_pattern_attackers_move_and_leash_are_as_a_game_calls_them(world: World)
     assert feet(hanging) == (14.0, 5.0, 1.0), "_move never puts it on a floor"
     it = attacker(character(14, 3), room, leash_range=64)
     assert it._within_leash((15.9, 3.0)) and not it._within_leash((16.1, 3.0))
+
+
+# ------------------------------------------------------------------ set down from outside, after it has walked
+
+HUNTERS = {**{n: MOVERS[n] for n in ("EnemyAI", "RangedEnemyAI", "FollowTarget", "FollowPath")},
+           "PatternAttacker": lambda s, w, hero: attacker(s, w, speed=120, leash_range=9999, aggro_range=9999),
+           "Patrol": lambda s, w, hero: PatrolBehaviour(
+               s, w, patrol_points=[{"x": hero.center_x, "y": hero.center_y}, {"x": 0, "y": 0}], patrol_speed=120)}
+
+
+def _put(sprite: Any, x_m: float, y_m: float) -> None:
+    """What a cutscene's move_entity and a script do: x and y, not the height."""
+    sprite.center_x, sprite.center_y = at(x_m, y_m)
+
+
+def _off_the_hill(it: Any) -> None:
+    _put(it, 16, 8)
+
+
+def _into_the_hill(it: Any) -> None:
+    _put(it, 12.6, 14.6)
+    it.mesh_entity_data["elevation"] = 0.0
+
+
+def _lifted(it: Any) -> None:
+    _put(it, 16, 8)
+    it.mesh_entity_data["elevation"] = 5 * P
+
+
+def _knocked(it: Any) -> None:
+    it.center_y -= 7 * P
+
+
+@pytest.mark.parametrize("mover", HUNTERS)
+@pytest.mark.parametrize("outside", [_off_the_hill, _into_the_hill, _lifted, _knocked])
+def test_whoever_is_set_down_at_another_height_goes_on_from_the_floor_there(world: World, mover: str, outside: Any) -> None:
+    """A cutscene or a script moves one that has already walked: it hung, or stood in the hill, for good."""
+    hero, it = character(16, 3, tag="player", name="hero"), character(16.0 - 6, 14, 2.0)
+    window = room_of(world, hero, it)
+    behaviour = HUNTERS[mover](it, window, hero)
+    hero.center_x, hero.center_y = at(12, 14)  # (first a walk on the hill)
+    hero.mesh_entity_data["elevation"] = 2 * P
+    for _ in range(20):
+        behaviour.update(DT)
+    assert stands(world, it) and it.mesh_hd2d_floor == "crossing/col_platform_west"
+    _put(hero, 16, 3)
+    hero.mesh_entity_data["elevation"] = 0.0
+    outside(it)
+    assert not stands(world, it)
+    for _ in range(int(SEAT_S / DT) + 5):
+        behaviour.update(DT)
+    there = feet(it)
+    assert stands(world, it), (mover, there)
+    if mover != "PatternAttacker" or outside in (_off_the_hill, _lifted):  # (in the hill's shadow it sees nobody)
+        for _ in range(20):
+            behaviour.update(DT)
+            assert stands(world, it)
+        assert feet(it)[:2] != there[:2], (mover, "it walks on")
+
+
+@pytest.mark.parametrize("mover", HUNTERS)
+def test_one_carried_through_the_air_is_not_put_down_until_it_is_let_go(world: World, mover: str) -> None:
+    hero, it = character(16, 3, tag="player", name="hero"), character(16, 8)
+    behaviour = HUNTERS[mover](it, room_of(world, hero, it), hero)
+    behaviour.update(DT)
+    for i in range(60):  # (2 s: up and along, as a script that climbs a wall)
+        place = (16 * P, 8 * P + 18 + i, (0.5 + i * 0.02) * P)
+        it.center_x, it.center_y, it.mesh_entity_data["elevation"] = place
+        behaviour.update(DT)
+        assert (it.center_x, it.center_y, it.mesh_entity_data["elevation"]) == place, (mover, i)
+    for _ in range(int(SEAT_S / DT) + 5):
+        behaviour.update(DT)
+    assert stands(world, it), mover
+
+
+def test_one_a_script_moves_while_it_waits_is_on_the_floor_again(world: World) -> None:
+    hero, it = character(30, 22, tag="player", name="hero"), character(16, 8)
+    waiting = EnemyAI(it, room_of(world, hero, it), detect_radius=50)
+    waiting.update(DT)
+    it.mesh_entity_data["elevation"] = 3 * P
+    for _ in range(8):
+        waiting.update(DT)
+    assert feet(it) == (16.0, 8.0, 0.0)
+
+
+def test_waiting_costs_no_move(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    hero, archer, goblin = character(16, 3, tag="player", name="hero"), character(16, 8), character(24, 3)
+    window = room_of(world, hero, archer, goblin)
+    waiting = [RangedEnemyAI(archer, window, detect_radius=2000, attack_radius=2000, flee_radius=0),
+               EnemyAI(goblin, window, detect_radius=50)]
+    for each in waiting:
+        each.update(DT)
+    monkeypatch.setattr(world, "move", lambda *_a: pytest.fail("a move of nothing"))
+    monkeypatch.setattr(world, "stand", lambda *_a, **_k: pytest.fail("looked at the floor"))
+    for _ in range(10):
+        for each in waiting:
+            each.update(DT)
+
+
+# ------------------------------------------------------------------ putting someone on a floor is not felt
+
+
+def test_in_a_running_game_one_a_frame_is_put_on_a_floor_and_the_search_is_spread(world: World) -> None:
+    hero = character(16, 3, tag="player", name="hero")
+    buried = [character(9 + i * 0.7, 12, 0.0, name=f"g{i}") for i in range(5)]  # (in the hill, metres from its edge)
+    window = room_of(world, hero, *buried)
+    looked = [0]
+    stand = World.stand
+
+    def counted(self: World, *a: Any, **k: Any) -> Any:
+        looked[0] += 1
+        return stand(self, *a, **k)
+
+    patch = pytest.MonkeyPatch()
+    patch.setattr(World, "stand", counted)
+    try:
+        frames = 0
+        while hanging := [s for s in buried if not world.stands(s)]:
+            world.spots, frames, looked[0] = SPOTS_A_FRAME, frames + 1, 0  # (the game loop: refresh_structures)
+            for s in buried:
+                walk(window, s, 0.0, 0.0)
+            assert looked[0] <= SPOTS_A_FRAME + 40, "no frame looks at more"
+            assert sum(world.stands(s) for s in hanging) <= 1, "one a frame"
+            assert frames < 100
+    finally:
+        patch.undo()
+        world.spots = None
+    assert frames >= 5
+
+
+def test_a_search_begins_anew_when_the_character_is_moved_meanwhile(world: World) -> None:
+    it = character(10, 12)
+    window = room_of(world, it)
+    try:
+        for _ in range(3):
+            world.spots = 5
+            walk(window, it, 0.0, 0.0)
+        assert not stands(world, it)
+        _put(it, 28, 3)
+        world.spots = 5
+        walk(window, it, 0.0, 0.0)
+    finally:
+        world.spots = None
+    assert feet(it) == (28.0, 3.0, 0.0)
+
+
+def test_it_says_once_whom_it_put_where(world: World, caplog: pytest.LogCaptureFixture) -> None:
+    logger = logging.getLogger("engine.hd2d.world")
+    logger.addHandler(caplog.handler)
+    try:
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            bat = character(28, 3, 2.0, name="Bat")
+            window = room_of(world, bat)
+            window.scene_controller.current_scene_path = "scenes/cave.json"
+            for _ in range(5):
+                walk(window, bat, 1.0, 0.0)
+            said = [r.getMessage() for r in caplog.records]
+            assert len(said) == 1 and "Bat" in said[0] and "scenes/cave.json" in said[0] and "2.00 m up" in said[0]
+            caplog.clear()
+            nowhere = World(parse_hd2d({"ground": {"from": [0, 0], "to": [64, 64]}, "structures": [
+                {"id": "w", "model": "w.glb", "x": 0, "y": 0}]}), {"w.glb": Model(Path("w.glb"), [], [
+                    Collider("w", "wall", [], (0.0, 0.0, 0.0), (2.0, 2.0, 4.0))])})
+            stuck = character(1, 1, name="Mole")
+            for _ in range(5):
+                walk(room_of(nowhere, stuck), stuck, 1.0, 0.0)
+            said = [r.getMessage() for r in caplog.records]
+            assert len(said) == 1 and "Mole" in said[0] and "no free spot" in said[0]
+    finally:
+        logger.removeHandler(caplog.handler)
+
+
+# ------------------------------------------------------------------ water
+
+
+@pytest.fixture(scope="module")
+def stream() -> World:
+    """A flat room with a stream along y 19 m, 4 m wide and 1.1 m deep, its water 0.19 m under the ground."""
+    scene: Any = {"entities": [], "settings": {"world_width": 1600, "world_height": 1200, "hd2d": {
+        "ground": {"texture": "assets/textures/grass.png", "from": [0, 0], "to": [1600, 1200]}}}}
+    scene = ops.add_river(scene, "stream", [[4.0, 608.0, 128.0, -6.0], [800.0, 608.0, 128.0, -6.0], [1596.0, 608.0, 128.0, -6.0]])
+    scene = ops.carve_river_bed(scene, "stream", depths=[1.1] * 3)
+    return World(parse_hd2d(scene["settings"]["hd2d"]), {})
+
+
+def test_an_enemy_waiting_in_deep_water_stays_and_wades_out_to_fight(stream: World) -> None:
+    bed = min(h for h, _s in stream.heights_at(25.0, 19.0))
+    hero, thing = character(25, 40 / 3, tag="player", name="hero"), character(25, 19, bed)
+    window = room_of(stream, hero, thing)
+    it = attacker(thing, window, speed=90)
+    hero.visible = False
+    for _ in range(60):
+        it.update(DT)
+    assert feet(thing) == (25.0, 19.0, pytest.approx(bed, abs=1e-3)), "two seconds later it is still in the water"
+    chaser = EnemyAI(character(20, 19, bed), window, detect_radius=2000, attack_radius=8, speed=90)
+    for _ in range(60):
+        chaser.update(DT)
+        x, y, z = feet(chaser.entity)
+        assert abs(y - 19) < 6.1 and (y == 19.0 or y < 19.0)
+    assert feet(chaser.entity)[2] == pytest.approx(0.0, abs=0.05) and feet(chaser.entity)[1] < 17, "waded out"
+
+
+def test_a_boat_in_a_sequence_goes_down_the_river_and_a_guide_along_the_bank(stream: World) -> None:
+    boat, guide = character(10, 19, -6 / P, name="boat"), character(10, 14, name="guide")
+    x, y = at(20, 19)
+    sailing = _playing(SequencePlayer(boat, room_of(stream, boat), steps=[{"type": "move_to", "x": x, "y": y, "speed": 120}]))
+    into = _playing(SequencePlayer(guide, room_of(stream, guide), steps=[{"type": "move_to", "x": guide.center_x, "y": y,
+                                                                         "speed": 120}]))
+    for _ in range(120):
+        sailing.update(DT)
+        into.update(DT)
+        assert elevation_of(boat) == -6 / P and feet(boat)[1] == pytest.approx(19)
+    assert feet(boat)[0] == pytest.approx(20) and not boat.mesh_hd2d_floats
+    assert feet(guide)[1] < 18.5, "the guide stops where it gets too deep"
+    walk(room_of(stream, guide), guide, 0.0, -3.0)
+    assert not getattr(guide, "mesh_hd2d_floats", False)
 
 
 # ------------------------------------------------------------------ strolls, schedules, jumps

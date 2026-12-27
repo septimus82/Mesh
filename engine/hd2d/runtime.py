@@ -83,7 +83,13 @@ def refresh_structures(window: Any) -> None:
     A character the change leaves unable to stand (a structure appeared over it, its floor went) is put on the
     nearest spot it can (``World.reseat``): the player, and whoever has moved on the room's floors."""
     renderer = getattr(window, "hd2d_renderer", None)
-    if renderer is None or not renderer.gate_flags or renderer.gate_snapshot() == renderer.gate_seen:
+    if renderer is None:
+        return
+    from engine.hd2d.world import SPOTS_A_FRAME, World  # noqa: PLC0415  (built only for HD-2D rooms)
+
+    if isinstance(room := getattr(window, "hd2d_world", None), World):
+        room.spots = SPOTS_A_FRAME  # (what putting someone on a floor may look at in the next frame: world.seat)
+    if not renderer.gate_flags or renderer.gate_snapshot() == renderer.gate_seen:
         return
     hidden = renderer.hidden_now()
     if hidden != renderer.hidden:
@@ -170,7 +176,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         except WindError as exc:  # (still air, the reason kept: the room stands, its decoration flutters as in calm)
             window.hd2d_motion_error = window.hd2d_motion_error or f"its wind is set aside (still air): {exc}"
             logger.error("[Mesh][HD-2D] this room's wind is set aside (still air): %s", exc)
-        from engine.hd2d.world import build_world  # noqa: PLC0415
+        from engine.hd2d.world import SPOTS_A_FRAME, build_world  # noqa: PLC0415
 
         resolve = _contained(resolve_path)
         # (the collision world and the models first: a structure that can't be read fails here, the room drawn 2D; a
@@ -203,6 +209,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             logger.error("[Mesh][HD-2D] this room's backdrop is set aside (off): %s", hd2d.backdrop_error)
         if collision is not None:  # (floors and walls authored in the GLBs; rivers' deep water, #461 R3)
             window.hd2d_world = collision
+            collision.spots = SPOTS_A_FRAME
             collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)
             window.hd2d_world.on_wade = partial(_wade, window)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
