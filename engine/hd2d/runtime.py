@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import dataclasses
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine.logging_tools import get_logger
 from engine.player_identity import find_player_sprite
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 logger = get_logger(__name__)
 
@@ -106,7 +109,7 @@ STILL_S = 0.5  # s: one that a game's script may be carrying is let be until not
 SPOTS_A_FRAME = 100  # how many spots (World.search) are looked at in one frame, shared by all who wait
 
 
-def put_down_the_moved(window: Any, dt: float) -> None:
+def put_down_the_moved(window: BehaviourWindow, dt: float) -> None:
     """Once a frame, after everybody's update: a character that isn't where its own steps left it (placed or saved there,
     or set down there by a cutscene or a game's script), and can't stand there, is put on a floor, whether it chases,
     waits or strolls, one log line each. Everybody else costs a comparison.
@@ -121,7 +124,6 @@ def put_down_the_moved(window: Any, dt: float) -> None:
     world = world_of(window)
     if world is None:
         return
-    world.tended = True
     if getattr(window.cutscene_controller, "is_running", False) is True:
         world.at_once = True
         return
@@ -171,7 +173,7 @@ def put_down_the_moved(window: Any, dt: float) -> None:
 _DONE = object()
 
 
-def _say_put_down(window: Any, sprite: Any, before: tuple[float, float, float]) -> None:
+def _say_put_down(window: BehaviourWindow, sprite: Any, before: tuple[float, float, float]) -> None:
     from engine.hd2d.world import place_of  # noqa: PLC0415  (built only for HD-2D rooms)
 
     now, room = place_of(sprite), window.scene_controller.current_scene_path or "this room"

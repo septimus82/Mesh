@@ -3,7 +3,8 @@ the stone crossing's stairs to the player and the two hit each other (TD6: it st
 neither could), one an old save left hanging is on the ground after loading, and one that a cutscene set down in the air, or
 that a condition brought back there, goes on from the ground. The World is the crossing's, given to
 the window as engine.hd2d.runtime would, with a stand-in renderer. The last tests play the HD-2D starter village itself: a
-cutscene may hold anybody in the air, and the player it moved can walk, also from a save made while they could not. Every mover's cases: tests/test_movers_hd2d.py. GL-gated: set MESH_GL_SMOKE=1."""
+cutscene may hold anybody in the air, and the player it moved can walk, also from a save made while they could not.
+Every mover's cases: tests/test_movers_hd2d.py. GL-gated: set MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ def _floors(window: Any) -> None:
 
     window.hd2d_world = World(parse_hd2d({"structures": [{"id": "crossing", "model": "c.glb", "x": 512, "y": 384}],
                                           "ground": {"to": [1024, 768]}}), {"c.glb": load_glb(CROSSING)})
-    window.hd2d_renderer = MagicMock(gate_flags=(), light_ease={})
+    window.hd2d_renderer, window.hd2d_world.tended = MagicMock(gate_flags=(), light_ease={}), True
 
 
 CHASE = {"detect_radius": 600, "lose_radius": 900, "attack_radius": 34, "speed": 120}

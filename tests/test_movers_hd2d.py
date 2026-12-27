@@ -94,7 +94,8 @@ def room_of(world: World | None, *sprites: Any, solids: tuple[Any, ...] = ()) ->
         world.tended, world.at_once = True, False  # (a new room of a running game)
     scene = SimpleNamespace(all_sprites=list(sprites), solid_sprites=list(solids), get_nav_grid=lambda: grid,
                             current_scene_path="", find_entity=lambda name: next(s for s in sprites if s.mesh_name == name))
-    window = SimpleNamespace(cutscene_controller=SimpleNamespace(is_running=False), hd2d_world=world, scene_controller=scene, event_bus=None, paused=False, game_over=False,
+    window = SimpleNamespace(cutscene_controller=SimpleNamespace(is_running=False), hd2d_world=world,
+                             scene_controller=scene, event_bus=None, paused=False, game_over=False,
                              find_sprite_by_name=lambda name: next(s for s in sprites if s.mesh_name == name),
                              game_state_controller=None, day_night=None, engine_config=None, is_dialogue_active=None,
                              is_input_locked=None, emit_signal=lambda *_a, **_k: None, get_flag=None,
@@ -414,8 +415,18 @@ def test_a_cutscene_may_hold_anybody_in_the_air_and_when_it_is_over_they_stand_a
     window.cutscene_controller.is_running = True
     play(window, 90, behaviour, each=lambda: feet(it) == (16.0, 8.0, 3.0))  # (3 s, from the room's first frame)
     window.cutscene_controller.is_running = False
+    window.is_dialogue_active = lambda: True  # (also when somebody speaks at once)
     play(window, 1, behaviour)
     assert stands(world, it), mover
+
+
+def test_one_set_down_twice_at_the_very_same_place_is_put_down_twice(world: World) -> None:
+    it = character(16, 8)
+    window = room_of(world, it)
+    for _ in range(3):
+        it.center_x, it.center_y, it.mesh_entity_data["elevation"] = 16 * P, 8 * P + 18, 3 * P
+        play(window, MOMENT)
+        assert elevation_of(it) == 0.0
 
 
 def test_a_conversation_or_a_locked_input_stops_the_clock(world: World) -> None:
@@ -458,6 +469,26 @@ def test_the_walkers_are_those_the_online_server_knows_as_movers() -> None:
     assert set(movers) - {"NpcSchedule", "PlayerController", "SequencePlayer"} | {"PatternAttacker"} == WALKERS
 
 
+def test_one_a_script_moves_along_the_floor_is_let_be_without_a_word(world: World, said: pytest.LogCaptureFixture) -> None:
+    it = character(16, 8)
+    window = room_of(world, it)
+    play(window, MOMENT)
+    _put(it, 18, 3)
+    play(window, MOMENT * 2)
+    assert feet(it) == (18.0, 3.0, 0.0) and not said.records
+
+
+def test_set_down_by_a_cutscene_it_drops_and_never_climbs_onto_a_roof_over_it() -> None:
+    """2 m up, a roof 0.8 m over it, the ground 2 m under it."""
+    roof = Model(Path("r.glb"), [], [Collider("r", "floor", [((4.0, 0.0, 2.8), (8.0, 0.0, 2.8), (8.0, 4.0, 2.8)),
+                                                              ((4.0, 0.0, 2.8), (8.0, 4.0, 2.8), (4.0, 4.0, 2.8))],
+                                              (4.0, 0.0, 2.8), (8.0, 4.0, 2.8))])
+    room = World(parse_hd2d({"ground": {"from": [0, 0], "to": [640, 640]},
+                             "structures": [{"id": "r", "model": "r.glb", "x": 0, "y": 0}]}), {"r.glb": roof})
+    it = character(6, 2, 2.0)
+    assert room.settle_here(it) and feet(it) == (6.0, 2.0, 0.0)
+
+
 def test_one_whose_floor_a_flag_took_while_it_was_away_is_on_a_floor_when_it_is_back() -> None:
     """(A condition took it out of the room: showing and hiding structures moves only who is there.)"""
     deck = Model(Path("d.glb"), [], [Collider("deck", "floor", [((4.0, 0.0, 1.0), (8.0, 0.0, 1.0), (8.0, 4.0, 1.0)),
@@ -472,6 +503,8 @@ def test_one_whose_floor_a_flag_took_while_it_was_away_is_on_a_floor_when_it_is_
     room.set_hidden(frozenset({"d"}))
     play(window, MOMENT)
     assert feet(it) == (6.0, 2.0, 0.0)
+    walk(window, it, 5.0, 0.0)
+    assert it.mesh_hd2d_stood == ((it.center_x, it.center_y, 0.0), room.hidden), "its own step: nothing to look at"
 
 
 def test_who_stands_where_its_own_steps_left_it_costs_a_comparison(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -549,11 +582,33 @@ def test_the_search_is_spread_over_frames_and_a_long_one_holds_nobody_up(world: 
     assert max(done[s.mesh_name] for s in easy) == min(done.values()) < min(done[s.mesh_name] for s in deep), done
 
 
-def test_a_look_round_is_paid_for(world: World) -> None:
-    """(A size where the search asks how far one gets from a spot: that costs as many spots as it is dear.)"""
-    room = deck_by_a_wall()
-    steps = sum(1 for _ in room.search(character(6, 3.4), []))
-    assert steps > REACH_SPOTS
+def test_all_who_wait_share_each_frames_spots(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    crowd = [character(9 + i * 0.1, 12, 0.0, name=f"g{i}") for i in range(30)]
+    steps = [0]
+
+    def endless(_sprite: Any, _solids: Any) -> Iterator[None]:
+        while True:
+            steps[0] += 1
+            yield
+
+    monkeypatch.setattr(world, "search", endless)
+    window = room_of(world, *crowd)
+    for _ in range(MOMENT + 5):
+        steps[0] = 0
+        play(window, 1)
+        assert steps[0] <= SPOTS_A_FRAME
+    assert steps[0] >= SPOTS_A_FRAME - 30
+
+
+def test_dear_looks_cost_more_of_a_frame_and_cheap_ones_less(monkeypatch: pytest.MonkeyPatch) -> None:
+    def steps(room: World, it: Any) -> int:
+        return sum(1 for _ in room.search(it, []))
+
+    paid = steps(deck_by_a_wall(), character(6, 3.4))  # (at 1.65 it asks how far one gets from the spot found)
+    monkeypatch.setattr("engine.hd2d.world.REACH_SPOTS", 0)
+    assert paid == steps(deck_by_a_wall(), character(6, 3.4)) + REACH_SPOTS
+    flat = World(parse_hd2d({"ground": {"from": [0, 0], "to": [1600, 1600]}}), {})
+    assert 800 < steps(flat, character(25, 25, -1.0)) < 1200, "7,200 spots without a floor at its height: an eighth each"
 
 
 def test_a_search_begins_anew_when_the_character_is_moved_meanwhile(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -685,10 +740,12 @@ def test_a_guide_a_sequence_walks_through_a_ford_in_two_steps_stands_on_the_far_
 
 
 def test_a_boat_a_sequence_sets_elsewhere_lies_on_the_water_there(stream: World) -> None:
+    """(In the shallows by the bank, where somebody could stand on the bed.)"""
     boat = character(10, 19, -6 / P, name="boat")
-    x, y = at(20, 19)
+    shallow = next(18.9 - i / 20 for i in range(60) if -0.45 < min(h for h, _s in stream.heights_at(20.0, 18.9 - i / 20)))
+    x, y = at(20, shallow)
     _playing(SequencePlayer(boat, room_of(stream, boat), steps=[{"type": "move_to", "x": x, "y": y, "speed": 0}])).update(DT)
-    assert feet(boat) == (20.0, 19.0, -6 / P)
+    assert feet(boat) == (20.0, pytest.approx(shallow), -6 / P)
 
 
 def test_what_lies_on_a_pond_floats(world: World) -> None:
