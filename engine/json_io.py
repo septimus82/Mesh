@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import json
 import logging
 import os
+import pickle
 import secrets
 import shutil
 import tempfile
@@ -34,6 +36,15 @@ def _strip_bom(text: str, *, source: str = "") -> str:
         _log.warning("Stripped UTF-8 BOM from JSON source: %s", label)
         return text[1:]
     return text
+
+
+def copy_json(doc: Any) -> Any:
+    """A deep copy of a project document (JSON data): a pickle round trip, several times faster than deepcopy for a
+    room holding thousands of tiles or scattered things; deepcopy if something in it won't pickle."""
+    try:
+        return pickle.loads(pickle.dumps(doc, protocol=pickle.HIGHEST_PROTOCOL))
+    except (pickle.PicklingError, TypeError, AttributeError):
+        return copy.deepcopy(doc)
 
 
 def dumps_stable(payload: Any) -> str:

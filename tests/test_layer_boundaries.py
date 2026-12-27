@@ -188,13 +188,18 @@ Edges = dict[tuple[str, str], str]  # (importer, imported) -> "file:line"
 BLOCKS = (ast.stmt, ast.excepthandler, ast.match_case)
 
 
-def _modules() -> dict[str, Path]:
+def _modules() -> Mapping[str, Path]:
+    return _modules_in(REPO)
+
+
+@functools.cache  # (listing three packages' folders takes longer than most tests)
+def _modules_in(repo: Path) -> Mapping[str, Path]:
     found = {}
     for pkg in PACKAGES:
-        for path in (REPO / pkg).rglob("*.py"):
-            parts = path.relative_to(REPO).with_suffix("").parts
+        for path in (repo / pkg).rglob("*.py"):
+            parts = path.relative_to(repo).with_suffix("").parts
             found[".".join(parts[:-1] if parts[-1] == "__init__" else parts)] = path
-    return found
+    return types.MappingProxyType(found)
 
 
 Symbols = dict[str, "Symbols"]  # a name a module (or class) binds -> its members if it is a class, else {}
@@ -239,9 +244,40 @@ def _graph() -> tuple[Edges, Edges]:
 def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, Symbols]]:
     """_graph's edges; the computed-name imports, (module, name expression) -> "file:line"; the EXCLUDED_EDGES found;
     each module's names (_symbols; the index test reads them, so every module is parsed once per session)."""
-    modules = _modules()
+    top: Edges = {}
+    lazy: Edges = {}
     computed: dict[tuple[str, str], str] = {}
     symbols: dict[str, Symbols] = {}
+    for mod, path in _modules().items():
+        if path not in _read:
+            src = path.read_text(encoding="utf-8-sig")
+            read_module(path, src, ast.parse(src, filename=path.relative_to(REPO).as_posix()))
+        own_top, own_lazy, own_computed, symbols[mod] = _read[path]
+        top.update(own_top)
+        lazy.update(own_lazy)
+        computed.update(own_computed)
+    lazy = {edge: loc for edge, loc in lazy.items() if edge not in top}
+    excluded = {edge: lazy.pop(edge) for edge in EXCLUDED_EDGES if edge in lazy}
+    return top, lazy, computed, excluded, symbols
+
+
+# What _scan needs of each file read so far. tests/conftest.py's exception_policy_scan gives read_module the trees it
+# parses of the same files; run without it, _scan parses them itself.
+_read: dict[Path, tuple[Edges, Edges, dict[tuple[str, str], str], Symbols]] = {}
+
+
+def read_module(path: Path, src: str, tree: ast.Module) -> None:
+    """Note what ``path`` (its text ``src``, parsed as ``tree``) imports and binds, for _scan; a file outside PACKAGES is
+    none of its modules."""
+    modules = _modules()
+    rel = path.relative_to(REPO).as_posix()
+    mod = rel.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+    if mod not in modules:
+        return
+    is_pkg = path.name == "__init__.py"
+    top: Edges = {}
+    lazy: Edges = {}
+    computed: dict[tuple[str, str], str] = {}
 
     def known(name: str) -> str:
         while name and name not in modules:
@@ -257,52 +293,42 @@ def _scan() -> tuple[Edges, Edges, dict[tuple[str, str], str], Edges, dict[str, 
             base = ".".join(parts + ([base] if base else []))
         return [known(f"{base}.{a.name}") if f"{base}.{a.name}" in modules else known(base) for a in node.names]
 
-    top: Edges = {}
-    lazy: Edges = {}
-    for mod, path in modules.items():
-        rel = path.relative_to(REPO).as_posix()
-        is_pkg = path.name == "__init__.py"
-        src = path.read_text(encoding="utf-8-sig")
-        # An import call names import_module or __import__ (_is_import_call): only a file that spells one (NFKC, as the
-        # parser reads identifiers) has its expressions walked for them (~70 of ~1,160 files; walking every expression
-        # of every file cost ~1.5 s). Import statements are visited in every file.
-        spelled = unicodedata.normalize("NFKC", src)
-        has_import_calls = any(name in spelled for name in IMPORT_CALLS)
+    # An import call names import_module or __import__ (_is_import_call): only a file that spells one (NFKC, as the
+    # parser reads identifiers) has its expressions walked for them (~70 of ~1,160 files; walking every expression
+    # of every file cost ~1.5 s). Import statements are visited in every file.
+    spelled = unicodedata.normalize("NFKC", src)
+    has_import_calls = any(name in spelled for name in IMPORT_CALLS)
 
-        def add(target: str, in_function: bool, line: int) -> None:
-            if target and target != mod:
-                (lazy if in_function else top).setdefault((mod, target), f"{rel}:{line}")
+    def add(target: str, in_function: bool, line: int) -> None:
+        if target and target != mod:
+            (lazy if in_function else top).setdefault((mod, target), f"{rel}:{line}")
 
-        def visit(nodes: Iterable[ast.AST], in_function: bool) -> None:
-            # Import statements live in statement blocks; expressions are walked for import_module/__import__ calls.
-            for node in nodes:
-                if isinstance(node, (ast.Import, ast.ImportFrom)):
-                    for target in targets(mod, is_pkg, node):
-                        add(target, in_function, node.lineno)
-                elif isinstance(node, ast.If) and _is_type_checking(node.test):
-                    visit(node.orelse, in_function)
-                elif isinstance(node, BLOCKS):
-                    if not has_import_calls and not hasattr(node, "body") and not isinstance(node, ast.Match):
-                        continue  # a simple statement holds no other statement: nothing in it to visit
-                    function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                    children = list(ast.iter_child_nodes(node))
-                    expressions = (e for e in children if not isinstance(e, BLOCKS)) if has_import_calls else ()
-                    for call in (c for e in expressions for c in ast.walk(e)):
-                        if not (isinstance(call, ast.Call) and _is_import_call(call)):
-                            continue
-                        if name := _import_call_target(call, mod, is_pkg):
-                            add(known(name), function, call.lineno)
-                        else:
-                            expr = ast.unparse(call.args[0]) if call.args else "?"
-                            computed.setdefault((mod, expr), f"{rel}:{call.lineno}")
-                    visit((c for c in children if isinstance(c, BLOCKS)), function)
+    def visit(nodes: Iterable[ast.AST], in_function: bool) -> None:
+        # Import statements live in statement blocks; expressions are walked for import_module/__import__ calls.
+        for node in nodes:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for target in targets(mod, is_pkg, node):
+                    add(target, in_function, node.lineno)
+            elif isinstance(node, ast.If) and _is_type_checking(node.test):
+                visit(node.orelse, in_function)
+            elif isinstance(node, BLOCKS):
+                if not has_import_calls and not hasattr(node, "body") and not isinstance(node, ast.Match):
+                    continue  # a simple statement holds no other statement: nothing in it to visit
+                function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                children = list(ast.iter_child_nodes(node))
+                expressions = (e for e in children if not isinstance(e, BLOCKS)) if has_import_calls else ()
+                for call in (c for e in expressions for c in ast.walk(e)):
+                    if not (isinstance(call, ast.Call) and _is_import_call(call)):
+                        continue
+                    if name := _import_call_target(call, mod, is_pkg):
+                        add(known(name), function, call.lineno)
+                    else:
+                        expr = ast.unparse(call.args[0]) if call.args else "?"
+                        computed.setdefault((mod, expr), f"{rel}:{call.lineno}")
+                visit((c for c in children if isinstance(c, BLOCKS)), function)
 
-        tree = ast.parse(src, filename=rel)
-        symbols[mod] = _symbols(tree.body)
-        visit(tree.body, False)
-    lazy = {edge: loc for edge, loc in lazy.items() if edge not in top}
-    excluded = {edge: lazy.pop(edge) for edge in EXCLUDED_EDGES if edge in lazy}
-    return top, lazy, computed, excluded, symbols
+    visit(tree.body, False)
+    _read[path] = top, lazy, computed, _symbols(tree.body)
 
 
 def test_the_scan_sees_other_spellings_and_match_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

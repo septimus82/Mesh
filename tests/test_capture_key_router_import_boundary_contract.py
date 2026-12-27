@@ -77,6 +77,8 @@ def test_per_scope_key_handlers_only_imported_by_router() -> None:
         except Exception:
             continue
 
+        if not any(handler_module in content for handler_module in PER_SCOPE_KEY_HANDLER_MODULES):
+            continue  # (every pattern below names one)
         # Check each line for imports
         for lineno, line in enumerate(content.splitlines(), 1):
             for handler_module in PER_SCOPE_KEY_HANDLER_MODULES:

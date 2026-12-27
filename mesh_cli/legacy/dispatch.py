@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import functools
+import shutil
 import sys
 from types import ModuleType
 from typing import Any, cast
@@ -42,8 +44,18 @@ def print_getting_started(parser: argparse.ArgumentParser) -> None:
     print("\n".join(lines))
 
 
+class _Parser(argparse.ArgumentParser):
+    """Asks the terminal its width once a command, not once an option (argparse makes a formatter for each of the ~1,000
+    it is given, and each asked: a quarter of the time to build the parser). Its subcommands are this class too."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        width = shutil.get_terminal_size().columns - 2  # (HelpFormatter's own default)
+        kwargs.setdefault("formatter_class", functools.partial(argparse.HelpFormatter, width=width))
+        super().__init__(*args, **kwargs)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Mesh Engine CLI", add_help=False)
+    parser: argparse.ArgumentParser = _Parser(description="Mesh Engine CLI", add_help=False)
     parser.add_argument("-h", "--help", action=_GettingStartedHelp, help="Show the getting-started commands")
     parser.add_argument("--help-all", action="help", help="List every command")
     parser.add_argument("--version", action="store_true", help="Show engine version")

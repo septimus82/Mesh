@@ -185,13 +185,11 @@ def test_steep_and_gentle_faces_are_split_by_cell() -> None:
     assert gentle and steep
 
 
-def test_the_ai_and_the_cli_paint_with_studio_s_operation(tmp_path: Path) -> None:
+def test_the_ai_and_the_cli_paint_with_studio_s_operation(hd2d_game: Path) -> None:
     from engine import authoring_session
-    from engine.project_scaffold import create_project
     from engine.studio_project import Project
 
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     assert {"paint_terrain_stroke", "set_terrain_edges"} <= set(authoring.operations())
     for name in ("stone", "mud", "sand"):  # (the template brings the materials' textures)
         assert (root / "assets" / "hd2d_starter" / "textures" / f"{name}.png").is_file()

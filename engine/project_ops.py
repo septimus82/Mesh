@@ -21,6 +21,7 @@ from engine.behaviours import load_builtin_behaviours
 from engine.behaviours.dialogue import parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
 from engine.inventory import parse_item_specs
+from engine.json_io import copy_json
 from engine.log_utils import get_logger
 from engine.pathfinding.nav_grid import NavGrid, build_nav_grid_from_scene_payload
 from engine.physics_model import Aabb
@@ -1944,7 +1945,7 @@ def expand_players(scene: Doc, definition: Doc | None) -> Doc:
     ids = shared_player_ids(scene)
     if not ids or definition is None:
         return scene
-    out = copy.deepcopy(scene)
+    out: Doc = copy_json(scene)
     out["entities"] = [{**copy.deepcopy(definition), **{k: e[k] for k in ROOM_PLAYER_FIELDS if k in e}}
                        if e.get("id") in ids and e.get("prefab_id") == PLAYER_PREFAB else e for e in entities(out)]
     return out
@@ -1958,7 +1959,7 @@ def split_players(scene: Doc, ids: Iterable[str], shared: Doc | None = None) -> 
     """
     wanted = set(ids)
     definition: Doc | None = None
-    out = copy.deepcopy(scene)
+    out: Doc = copy_json(scene)
     rebuilt = []
     for entity in entities(out):
         if entity.get("id") in wanted and entity.get("prefab_id") != PLAYER_PREFAB:

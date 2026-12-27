@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._sources import python_files, text
+
 pytestmark = pytest.mark.fast
 
 REPO = Path(__file__).resolve().parents[1]
@@ -121,9 +123,9 @@ def violations(source: str, rel: str) -> tuple[list[str], set[tuple[str, str]]]:
 def _acquirer_files() -> tuple[tuple[str, str], ...]:
     found = []
     for folder in ("engine", "mesh_cli", "tooling"):
-        for path in sorted((REPO / folder).rglob("*.py")):
+        for path in python_files(REPO / folder):
             rel = path.relative_to(REPO).as_posix()
-            source = path.read_text(encoding="utf-8-sig") if rel not in SKIP else ""
+            source = text(path) if rel not in SKIP else ""
             if "acquire" in source:  # (a file that never says the word can't take a lock: no need to parse it)
                 found.append((rel, source))
     return tuple(found)

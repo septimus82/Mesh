@@ -14,7 +14,6 @@ import pytest
 
 from engine import authoring, authoring_session, project_ownership
 from engine.mcp_server import tools
-from engine.project_scaffold import create_project
 from tests.test_shared_player import _legacy
 
 REPO = Path(__file__).resolve().parents[1]
@@ -144,10 +143,8 @@ def test_a_refusal_names_the_setting(root: Path) -> None:
 
 # --- add_hd2d_room: needs the HD-2D starter kit already in the project (owner decision, T2c) -------------------------
 @pytest.fixture
-def kit_root(tmp_path: Path) -> Path:
-    path = tmp_path / "hd2d"
-    create_project(path, "Game", template_id="hd2d_rpg")
-    return path
+def kit_root(hd2d_game: Path) -> Path:
+    return hd2d_game
 
 
 def _rooms(root: Path) -> list[str]:

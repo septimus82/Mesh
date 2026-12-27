@@ -17,7 +17,7 @@ from engine.project_scaffold import create_project
 from engine.studio_inspector import LazyRow
 from engine.studio_project import Project
 
-pytestmark = pytest.mark.fast
+pytestmark = [pytest.mark.fast, pytest.mark.usefixtures("previews_drawn_once")]
 
 ASSETS = Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets"
 COTTAGE, COTTAGE_V2, STAIRS, CROSSING = (ASSETS / f"{n}.glb" for n in ("cottage", "cottage_v2", "stairs", "stone_crossing"))

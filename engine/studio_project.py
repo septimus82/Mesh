@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
 from engine import project_ops as ops
-from engine.json_io import json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
+from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
 from engine.player_identity import primary_player_payload
 from engine.project_save import SaveError, refused, save_documents
@@ -41,15 +41,6 @@ def _ids(key: str, room: Doc) -> set[str]:
     """Its objects' ids, and its structures', rivers' and conversation lines' with what they are unique among (#462 R3:
     ``project_ops.scoped_ids``): every id a room's thing has had this session is kept, never given to another."""
     return {str(e["id"]) for e in ops.entities(room) if e.get("id")} | ops.scoped_ids(key, room)
-
-
-def _copy(doc: Any) -> Any:
-    """A deep copy of a project document (JSON data): a pickle round trip, several times faster than deepcopy for a
-    room holding thousands of scattered things; deepcopy if something in it won't pickle."""
-    try:
-        return pickle.loads(pickle.dumps(doc, protocol=pickle.HIGHEST_PROTOCOL))
-    except (pickle.PicklingError, TypeError, AttributeError):
-        return copy.deepcopy(doc)
 
 
 def _norm(rel: str) -> str:
@@ -369,13 +360,13 @@ class Project:
         return room
 
     def _snapshot(self) -> _State:
-        return _State(_copy(self.world), {key: self._freeze(key, room) for key, room in self.scenes.items()},
-                      self.current, frozenset(self.dirty), self.world_dirty, _copy(self.player), self.player_dirty)
+        return _State(copy_json(self.world), {key: self._freeze(key, room) for key, room in self.scenes.items()},
+                      self.current, frozenset(self.dirty), self.world_dirty, copy_json(self.player), self.player_dirty)
 
     def _restore(self, state: _State, now: _State | None = None) -> None:
         """``now``: a snapshot taken just before, nothing changed since (undo and redo). A room whose copy in
         ``state`` is the very one in ``now`` is what it is to become already: it is left as it is."""
-        self.world = _copy(state.world)
+        self.world = copy_json(state.world)
         self.scenes = {key: self.scenes[key] if now is not None and key in self.scenes and now.scenes.get(key) is room
                        else self._thaw(key, room) for key, room in state.scenes.items()}
         for key in state.world.get("scenes") or {}:  # a room first read since (by an edit, a batch, the door tool):
@@ -384,7 +375,7 @@ class Project:
         self.current = state.current
         self.dirty = set(state.dirty)
         self.world_dirty = state.world_dirty
-        self.player = _copy(state.player)
+        self.player = copy_json(state.player)
         self.player_dirty = state.player_dirty
 
     def _record(self, before: _State, uses: str | None = None) -> None:

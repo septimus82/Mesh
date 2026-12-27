@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import functools
 import importlib.abc
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -62,9 +64,15 @@ run_headless_path(Path(sys.argv[1]))
 """
 
 
-@pytest.mark.fast
-def test_pytest_fast_headless_contract(tmp_path: Path) -> None:
+@functools.cache  # (tests/test_fast_suite_no_arcade_requirement.py asks for the same run: one interpreter, not two)
+def _probe_run() -> "subprocess.CompletedProcess[str]":
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, (str(REPO), os.environ.get("PYTHONPATH"))))}
-    proc = subprocess.run([sys.executable, "-W", "error", "-c", _PROBE, str(tmp_path)], cwd=REPO, env=env,
-                          capture_output=True, text=True, timeout=300)
+    with tempfile.TemporaryDirectory() as folder:
+        return subprocess.run([sys.executable, "-W", "error", "-c", _PROBE, folder], cwd=REPO, env=env,
+                              capture_output=True, text=True, timeout=300)
+
+
+@pytest.mark.fast
+def test_pytest_fast_headless_contract() -> None:
+    proc = _probe_run()
     assert proc.returncode == 0, (proc.stdout + proc.stderr)[-4000:]

@@ -30,6 +30,7 @@ from engine.project_ops_base import (
     _number,
     _put_show_when,
     _retired_here,
+    copy_json,
     entities,
     entity_behaviours,
     find_entity,
@@ -958,7 +959,7 @@ def place_structure(scene: Doc, model: str, x: float, y: float, elevation: float
     Its collision and floors come with the model. Returns the new structure's id (unique in the room; from the
     model's name unless given). ``show_when`` (``{"require_flags": [...], "forbid_flags": [...]}``): it is only there
     while those flags allow."""
-    out = copy.deepcopy(scene)
+    out: Doc = copy_json(scene)
     hd2d = _hd2d_block(out)
     if not isinstance(model, str) or not model.lower().endswith(".glb"):
         raise OpError(f"A structure's model must be a project-relative .glb file (got {model!r}).")

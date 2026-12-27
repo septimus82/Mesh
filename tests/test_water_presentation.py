@@ -112,12 +112,10 @@ def test_placeholders_mean_the_preset_s_for_the_new_settings_too() -> None:
     assert {k: v for k, v in declared.items() if k in water.UNSET} == water.UNSET, "what a plain add writes"
 
 
-def test_ai_makes_and_reviews_the_new_water(tmp_path: Path) -> None:
-    from engine.project_scaffold import create_project
+def test_ai_makes_and_reviews_the_new_water(hd2d_game: Path) -> None:
     from engine.studio_project import Project
 
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     project = Project(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
     room = project.current
     before = project.scene(room)

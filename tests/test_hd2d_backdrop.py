@@ -211,14 +211,12 @@ def test_a_broken_block_can_be_repaired_and_the_review_says_what_changed() -> No
 
 
 @pytest.mark.integration
-def test_an_ai_sets_a_backdrop_only_from_a_picture_in_the_project(tmp_path: Path) -> None:
+def test_an_ai_sets_a_backdrop_only_from_a_picture_in_the_project(hd2d_game: Path) -> None:
     from PIL import Image
 
-    from engine.project_scaffold import create_project
     from engine.studio_project import Project
 
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     (root / "assets" / "backdrops").mkdir(parents=True)
     Image.new("RGBA", (64, 16), (40, 80, 120, 255)).save(root / "assets" / "backdrops" / "coast.png")
     (root / "assets" / "backdrops" / "notes.png").write_text("not a picture", encoding="utf-8")

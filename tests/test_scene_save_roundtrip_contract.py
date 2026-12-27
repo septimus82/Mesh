@@ -8,6 +8,8 @@ from typing import Any
 
 import pytest
 
+from engine.config import EngineConfig, load_config
+from engine.paths import pin_config
 from engine.scene_loader import SceneLoader
 from engine.scene_runtime.persistence import build_scene_snapshot
 from engine.schema_validation import SchemaValidationError, validate
@@ -122,8 +124,16 @@ def test_editor_serializer_omits_lights_when_scene_authored_no_lights() -> None:
     validate(snapshot, "scene.schema.json", "no_lights.json")
 
 
+@pytest.fixture(scope="module")
+def checkout_config() -> EngineConfig:
+    """This checkout's config, read once: with its presets it is 47 files, and every room below asks for it (the path caches
+    are emptied after each test). The rooms only read it."""
+    return load_config()
+
+
 @pytest.mark.parametrize("scene_path", _scene_paths(), ids=lambda path: path.as_posix())
-def test_all_checked_in_scenes_load_editor_save_and_validate(scene_path: Path) -> None:
+def test_all_checked_in_scenes_load_editor_save_and_validate(scene_path: Path, checkout_config: EngineConfig) -> None:
+    pin_config(checkout_config)  # (until the test ends)
     loaded = SceneLoader().load_scene(str(scene_path))
 
     snapshot = build_scene_snapshot(_controller_for_scene(loaded))

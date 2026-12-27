@@ -20,7 +20,7 @@ from typing import Any, Callable, Collection, Iterator
 
 from engine import project_context
 from engine.player_identity import primary_player_payload
-from engine.scene_loader import SceneLoader
+from engine.scene_loader import SceneLoader, copy_json
 
 Doc = dict[str, Any]
 
@@ -207,7 +207,7 @@ _LOADER = SceneLoader()
 
 
 def scene_errors(scene: Doc) -> list[str]:
-    report = _LOADER.validate_scene(_LOADER.apply_scene_defaults(copy.deepcopy(scene)))
+    report = _LOADER.validate_scene(_LOADER.apply_scene_defaults(copy_json(scene)))
     return list(report.errors)
 
 

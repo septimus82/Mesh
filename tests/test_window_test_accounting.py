@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._sources import python_files, text
+
 pytestmark = [pytest.mark.fast]
 
 TESTS = Path(__file__).resolve().parent
@@ -126,10 +128,10 @@ def _makes_ungated_window(source: str) -> bool:
 
 def _ungated_window_modules() -> set[str]:
     found, this_file = set(), Path(__file__).resolve()  # (TESTS is resolved too, so its files compare as they are)
-    for path in TESTS.rglob("test_*.py"):
-        if path == this_file:  # (its samples name windows; it makes none)
+    for path in python_files(TESTS):
+        if path == this_file or not path.name.startswith("test_"):  # (its samples name windows; it makes none)
             continue
-        if _makes_ungated_window(path.read_text(encoding="utf-8-sig", errors="replace")):
+        if _makes_ungated_window(text(path)):
             found.add(path.relative_to(TESTS).as_posix())
     return found
 

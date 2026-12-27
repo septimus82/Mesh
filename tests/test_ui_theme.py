@@ -20,6 +20,7 @@ from engine import ui_theme
 from engine.text_draw import set_text_scale
 from engine.ui_overlays import game_theme
 from engine.ui_theme import DEFAULTS, Frame, resolve
+from tests._sources import python_files, text
 from tests.test_ui_theme_defaults_unchanged import QUEST, _FakeArcade, _hud, _player, _summary, _window
 
 REPO = Path(__file__).resolve().parents[1]
@@ -508,15 +509,15 @@ def test_a_game_that_reassigns_the_toast_constants_keeps_its_toasts_and_a_theme_
 def test_only_game_overlays_use_the_game_theme_never_studio_or_editor_chrome() -> None:
     imports = re.compile(r"^\s*(from\s+\S*game_theme\s+import|from\s+\S+\s+import\s+.*\bgame_theme\b"
                          r"|import\s+\S*game_theme)", re.MULTILINE)
-    importers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
-                       if imports.search(path.read_text(encoding="utf-8")))
+    importers = sorted(path.relative_to(REPO).as_posix() for path in python_files(REPO / "engine")
+                       if "game_theme" in text(path) and imports.search(text(path)))
     assert importers == ["engine/game_parts/ui_dispatcher.py", "engine/ui_overlays/dialogue_box.py",
                          "engine/ui_overlays/hud.py", "engine/ui_overlays/minimap.py",
                          "engine/ui_overlays/pause_menu.py",
                          "engine/ui_overlays/room_name_card.py"], (
         "a new user of the game UI theme must be a game overlay (registered editor_chrome=False): add it here")
-    readers = sorted(path.relative_to(REPO).as_posix() for path in (REPO / "engine").rglob("*.py")
-                     if re.search(r"\bui_theme\b", path.read_text(encoding="utf-8")))
+    readers = sorted(path.relative_to(REPO).as_posix() for path in python_files(REPO / "engine")
+                     if re.search(r"\bui_theme\b", text(path)))
     assert not [p for p in readers if "studio" in p or "editor" in p], readers
     source = (REPO / "engine" / "ui_overlays" / "game_theme.py").read_text(encoding="utf-8")
     assert not re.search(r"^\s*from\s+(\.|engine\.ui_overlays\.)theme\s+import", source, re.MULTILINE), "the editor's theme is the editor's"

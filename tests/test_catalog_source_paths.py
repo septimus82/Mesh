@@ -12,7 +12,7 @@ import pytest
 
 from engine.hd2d import catalog
 
-pytestmark = pytest.mark.fast
+pytestmark = [pytest.mark.fast, pytest.mark.usefixtures("previews_drawn_once")]
 
 COTTAGE = Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets" / "cottage.glb"
 
