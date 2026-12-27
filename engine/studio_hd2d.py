@@ -45,7 +45,7 @@ from engine import project_ops as ops
 from engine.hd2d.camera import Camera, body_corners, fit_view
 from engine.hd2d.picking import Picker, box, box_edges, ground_point
 from engine.hd2d.placement import PIXELS_PER_METRE, billboard_stretch, elevation_px
-from engine.hd2d.settings import BODY_SCALE_RANGE, STRUCTURE_SURFACES, parse_hd2d
+from engine.hd2d.settings import BODY_SCALE_RANGE, STRUCTURE_SURFACES, load_hd2d
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
 from engine.player_identity import primary_player_payload
@@ -89,7 +89,7 @@ def game_view(scene: dict[str, Any], aspect: float) -> Camera:
     looking north (it never turns), at the player's head height, and placed as the follow camera places it
     (``fit_view``, for a picture of ``aspect``, width / height): kept inside the camera's bounds, which give way
     where the player would otherwise leave the picture."""
-    settings = parse_hd2d((scene.get("settings") or {}).get("hd2d") or {}, lenient=True)
+    settings = load_hd2d((scene.get("settings") or {}).get("hd2d") or {})
     cam = settings.camera
     player = primary_player_payload(ops.entities(scene))
     ground = settings.ground
@@ -1717,8 +1717,8 @@ class Hd2dView:
                 "more to the north; everything in it stayed where it was. Undo puts it back.")
         if studio._edit(lambda s: ops.expand_hd2d_room(s, w, d), said):
             self.grow_form = {}
-            bounds = ((studio.project.scene().get("settings") or {}).get("hd2d") or {}).get("camera", {}).get("bounds")
-            if bounds is not None and [float(v) for v in bounds] != [0.0, 0.0, w * 32.0, d * 32.0]:
+            bounds = load_hd2d((studio.project.scene().get("settings") or {}).get("hd2d") or {}).camera.bounds
+            if bounds is not None and bounds != (0.0, 0.0, w * 32.0, d * 32.0):
                 studio._say(said + " The game camera keeps the edges you set for it (Stay inside the room, off then "
                             "on, puts them at the room's).")
             self.reset_view()

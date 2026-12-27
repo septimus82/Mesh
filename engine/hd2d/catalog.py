@@ -453,7 +453,7 @@ def impact(root: str | Path, rooms: dict[str, dict[str, Any]], model_rel: str, o
 
     from engine.hd2d import world as hd2d_world  # noqa: PLC0415
     from engine.hd2d.placement import PIXELS_PER_METRE  # noqa: PLC0415
-    from engine.hd2d.settings import parse_hd2d  # noqa: PLC0415
+    from engine.hd2d.settings import load_hd2d  # noqa: PLC0415
 
     base = Path(root)
     others: dict[str, Model | None] = {}
@@ -461,9 +461,9 @@ def impact(root: str | Path, rooms: dict[str, dict[str, Any]], model_rel: str, o
     for key, scene in rooms.items():
         settings = scene.get("settings") or {}
         try:
-            # (leniently, as a room is loaded to play: one hand-typed setting this engine doesn't know, say a ground
-            # type, must not leave the room out of the report)
-            hd2d = parse_hd2d(settings.get("hd2d"), lenient=True) if settings.get("hd2d") is not None else None
+            # (as a room is loaded to play: one hand-typed setting this engine doesn't know, say a ground type, must not
+            # leave the room out of the report)
+            hd2d = load_hd2d(settings.get("hd2d")) if settings.get("hd2d") is not None else None
         except Hd2dSettingsError:
             continue
         if hd2d is None or all(st.model != model_rel for st in hd2d.structures):

@@ -399,6 +399,15 @@ def should_draw_shadow(
 NO_GROUND_SHADOW_TAGS = ("door", "spawn_point")
 
 
+def cast_shadow_setting(entity_data: Dict[str, Any] | None) -> bool | None:
+    """What an object's ``cast_shadow`` says of the shadow light throws of it: cast, not cast, or None (it doesn't
+    say). In a 2D room that light is the lamps' (who casts by default: ``project_ops.casts_shadow``), in an HD-2D room
+    the sun's, and there everything casts that doesn't say no."""
+    value = entity_data.get("cast_shadow") if isinstance(entity_data, dict) else None
+    value = value.get("enabled") if isinstance(value, dict) else value
+    return value if isinstance(value, bool) else None
+
+
 def ground_shadow_default(entity_data: Dict[str, Any] | None) -> bool:
     """Whether an object gets the small shadow under it when it doesn't say: things standing on the floor do.
     Doors and passages (set in a wall, or not drawn at all), arrival spots and objects whose picture is hidden

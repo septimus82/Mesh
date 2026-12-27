@@ -23,6 +23,9 @@ without a line here.
 
 - **HD-2D room** - a 3D room of Blender models with sprite characters; `mesh new X --template hd2d_rpg`. Room setting
   `settings.hd2d`. Limit: models are static (no animated 3D characters). [hd2d_preview.md](hd2d_preview.md)
+  A setting there that is wrong, or that this Mesh doesn't know (a newer one's), is left out by itself with a warning in
+  the log and in Studio, and the room stays 3D; its file keeps it. `mesh validate`, an export and the online server still
+  refuse it by name. A model file that is missing or broken still shows the whole room in 2D.
 - **Structures** - placed `.glb` models with their collision and walkable floors: `settings.hd2d.structures`; room
   edits `place_structure`, `set_structure`, `remove_structure`. `cutaway` hides the part between camera and player
   (only the player is revealed). `surface` gives its floors a footstep ground type. `show_when` (set by `place_structure` / `set_structure`, null or `{}` clears: `{"require_flags": [...], "forbid_flags": [...]}`, as
@@ -196,6 +199,16 @@ without a line here.
 
 - **Objects and prefabs** - `place_prefab`, `place_blank`, `paste_entity`, `move_entity`, `rename_entity`,
   `remove_entity`, `set_entity_fields`, `set_picture`, `set_look`, `set_solid`, `set_collider`, `set_shadows`.
+- **Shadow of one object** - `cast_shadow` (Studio: **Look** > **Shadows** > **From lamps**, in an HD-2D room **From the
+  sun**; room edit `set_shadows`, `cast`). In a 2D room lamps cast it: for players and NPCs unless you turn it off, for
+  anything else only if you turn it on. In an HD-2D room the sun casts it for everything unless you turn it off: for a
+  door set in a wall, say, whose shadow falls into the room. The object still takes shadows. Limits there: its height, darkness and length are for lamps; lamps cast no
+  shadow of pictures; the soft shadow of a room without shadows stays.
+- **Collision shape** - an object's or prefab's `collision_poly` (`[[x, y], ...]`, 3 or more corners, px from its centre;
+  it is mirrored, scaled and turned with the object, but not by a mirrored clip): what touches the object goes by the
+  shape instead of the whole picture, and it blocks and is blocked by the box round the shape. No room edit or Studio field: written in the file (or drawn in the old editor).
+  Limits: a shape with a dent counts as filled in parts; keep it inside the picture; `components.collider`, where there is
+  one, still decides walls; in an HD-2D room the picture stands on the shape's lowest point (or set `"feet": "frame"`).
 - **Sprite animation** - named clips, auto walk/idle by movement: `Animator`; room edits `set_animation`, `set_clip`,
   `reset_animation`, `animation_use_picture`. The object's own `sprite_sheet` + `animations` (room edit
   `set_entity_fields`) can also blend; `AutoAnimationByMovement` switches those. No frame events: the room and prefab
@@ -396,7 +409,8 @@ without a line here.
   game, with the player and the doors (`SceneTransition` / `SceneExit`, labelled with the target room's world label)
   on it. Room setting `settings.minimap: false` hides it there. HD-2D rooms show floors, walls, ponds and rivers from
   the collision World (baked as the room loads and again when a `show_when` hides or shows structures); 2D rooms show
-  the tile map's `collision_layer_id` layer. It keeps clear of the boxes the HUD drew and of the room-name card;
+  the tile map's `collision_layer_id` layer. A room with `settings.hd2d.camera.bounds` is framed by them: ground
+  laid past them is not on the map. It keeps clear of the boxes the HUD drew and of the room-name card;
   nothing in Studio's edit view, in a room without a player or without collision data. Look: `ui_theme.minimap`
   (`accent` the player's mark, `text` the doors'); a game draws its own by replacing
   `MinimapOverlay.draw_minimap(self, bake, marks)` (engine.ui_overlays.minimap). Hidden while a dialogue box, the
@@ -553,7 +567,11 @@ without a line here.
   `interact_next` R (a config without it gets R unless another action already has R).
   [input.md](input.md)
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
-- **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`.
+- **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`. The camera steps
+  `camera_focus` (cuts to an object) and `camera_pan` (to `x`, `y` in `duration` seconds) work in 2D and HD-2D rooms. An
+  HD-2D camera stays where the step put it, inside the room's camera bounds, until the next camera step or the end of
+  the cutscene, then glides back to the player; in a 2D room `CameraFollow` starts pulling it back at once. Limits: no
+  zoom or shake step; a save made in the middle loads with the camera on the player until the next camera step.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read. Its `bundle_manifest.json` names the engine's own git commit (`git_commit`) and the game's (`game_git_commit`): [versioning_and_provenance.md](versioning_and_provenance.md).
 - **Which Mesh is this** - one line with Mesh's version and git commit, Python, arcade, pyglet and the system (no path or
   name): `mesh --version`, the top of `mesh doctor` (`engine` in its `--json`), and the first line a game's or Studio's

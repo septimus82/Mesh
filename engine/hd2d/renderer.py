@@ -62,6 +62,7 @@ from engine.hd2d.telegraph import TelegraphPass, ring_of
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
 from engine.player_identity import find_player_sprite, player_tagged
+from engine.sprite_shadow_model import cast_shadow_setting
 
 logger = get_logger(__name__)
 
@@ -339,6 +340,14 @@ def _column_major(m: list[list[float]]) -> tuple[float, ...]:
 def _linear(c: float) -> float:
     """An sRGB colour channel (0-1, as a lamp's colour is written) in linear light."""
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _is_drawn(sprite: Any) -> bool:
+    """Whether a frame shows this sprite's picture at all."""
+    if not getattr(sprite, "visible", True) or not getattr(sprite, "mesh_drawn", True):
+        return False
+    texture = getattr(sprite, "texture", None)
+    return not (texture is None or getattr(texture, "image", None) is None or getattr(sprite, "alpha", 255) == 0)
 
 
 def _flash_of(sprite: Any) -> tuple[float, float, float, float]:
@@ -648,6 +657,11 @@ class Hd2dRenderer:
         self._aspect = 16 / 9  # the game picture's, from the last frame drawn with the game's camera
         self._camera_ready = False
         self.camera_target: Any | None = None  # followed instead of the tag's sprite when set (a net client's own avatar)
+        # A cutscene's camera_focus or camera_pan (engine.cutscene_controller), over any following until it ends: the
+        # spot looked at (x, y, elevation px) and the size (px) of what stood there, if a character did (a bounded room's
+        # picture holds that much of the spot)
+        self.look: tuple[float, float, float, tuple[float, float] | None] | None = None
+        self._coming_back = False  # (from there: gliding to the followed character, not yet in the picture)
         self.draw_calls = 0
         self.static: list[tuple[Any, Any, tuple[float, ...]]] = []  # (geometry, texture, model matrix)
         # id(static draw) -> its structures' index spans (structure id, first, count), in index order: what lets a
@@ -969,6 +983,12 @@ class Hd2dRenderer:
                 return float(h)
         return float(self.settings.ground.elevation) if self.settings.ground is not None else 0.0
 
+    def floor_px(self, x: float, y: float, z: float) -> float:
+        """The floor (px) at (x, y) px nearest the level ``z`` px: the collision world's, else the ground's."""
+        if self.floor_at is None:
+            return self.ground_height(x, y)
+        return self.floor_at(x / PIXELS_PER_METRE, y / PIXELS_PER_METRE, z / PIXELS_PER_METRE) * PIXELS_PER_METRE
+
     def ensure_scatter(self, scatter: dict[str, Any] | None = None) -> Any:
         """The room's scatter layer (made if it has none yet; the models it uses are read as it needs them, so a
         room of grass alone reads none: nothing of it collides)."""
@@ -1243,12 +1263,8 @@ class Hd2dRenderer:
         scene = getattr(self.window, "scene_controller", None)
         out = []
         for sprite in list(getattr(scene, "all_sprites", None) or []):
-            if not getattr(sprite, "visible", True) or not getattr(sprite, "mesh_drawn", True):
-                continue
-            texture = getattr(sprite, "texture", None)
-            if texture is None or getattr(texture, "image", None) is None or getattr(sprite, "alpha", 255) == 0:
-                continue
-            out.append(sprite)
+            if _is_drawn(sprite):
+                out.append(sprite)
         return out
 
     @staticmethod
@@ -1542,9 +1558,9 @@ class Hd2dRenderer:
 
     def _bind_cutaway(self, program: Any, game_camera: Camera | None) -> None:
         """The cutaway's line of sight: the game's camera to its followed character (none in Mesh Studio, or when no
-        structure is marked cutaway)."""
+        structure is marked cutaway), if that is drawn: a camera_target nobody sees (a story scene's mark) opens nothing."""
         sprite = self.followed() if game_camera is not None and self._cutaway else None
-        if sprite is None or game_camera is None:
+        if sprite is None or game_camera is None or not _is_drawn(sprite):
             program["u_cut_at"] = (0.0, 0.0, 0.0, 0.0)
             return
         floor = self.elevation_of(sprite) / PIXELS_PER_METRE
@@ -1569,29 +1585,45 @@ class Hd2dRenderer:
                             self.elevation_of(sprite) / PIXELS_PER_METRE, abs(sprite.width) / PIXELS_PER_METRE,
                             abs(sprite.height) / PIXELS_PER_METRE, self.camera)
 
+    def looking_at(self) -> tuple[float, float, float]:
+        """The spot (x, y, elevation px) the game's camera looks at now: where a character it followed would stand."""
+        x, y, z = self.camera.target
+        return x * PIXELS_PER_METRE, y * PIXELS_PER_METRE, (z - self.settings.camera.height) * PIXELS_PER_METRE
+
     def update(self, delta_time: float) -> None:
-        sprite = self.followed()
-        if sprite is None:
+        look = getattr(self, "look", None)
+        sprite = self.followed() if look is None else None
+        if look is not None:
+            at = look[:3]
+        elif sprite is not None:
+            at = (sprite.center_x, feet_y(sprite), self.elevation_of(sprite))
+        else:
             return
         cam = self.settings.camera
-        goal = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
-                self.elevation_of(sprite) / PIXELS_PER_METRE + cam.height)
+        goal = (at[0] / PIXELS_PER_METRE, at[1] / PIXELS_PER_METRE, at[2] / PIXELS_PER_METRE + cam.height)
         body: list[tuple[float, float, float]] = []  # what of the character must stay in the picture (bounded rooms)
         if cam.bounds is not None:
-            body = self._body(sprite)
+            if sprite is not None:
+                body = self._body(sprite)
+            elif look is not None and look[3] is not None:
+                (x, y, z), (width, height) = at, look[3]
+                body = body_corners(x / PIXELS_PER_METRE, y / PIXELS_PER_METRE, z / PIXELS_PER_METRE,
+                                    width / PIXELS_PER_METRE, height / PIXELS_PER_METRE, self.camera)
             ground = self.settings.ground
             floor = ground.elevation / PIXELS_PER_METRE if ground is not None else goal[2] - cam.height
             x0, y0, x1, y1 = (v / PIXELS_PER_METRE for v in cam.bounds)
             goal = fit_view(self.camera, goal, floor, (x0, y0, x1, y1), self._aspect, keep=body,
                             room_fov=self.camera.fit_fov)
-        if not self._camera_ready:
-            self.camera.target, self._camera_ready = goal, True
+        if look is not None or not self._camera_ready:  # (a cutscene times its own moves)
+            self.camera.target, self._camera_ready, self._coming_back = goal, True, look is not None
             return
         k = 1.0 - math.exp(-8.0 * max(0.0, delta_time))  # smooth follow, frame-rate independent
         t = self.camera.target
         smooth = (t[0] + (goal[0] - t[0]) * k, t[1] + (goal[1] - t[1]) * k, t[2] + (goal[2] - t[2]) * k)
         # A bounded room's lagging follow keeps the character in the picture too; an unbounded room's simply follows
-        self.camera.target = keep_shown(self.camera, smooth, goal, body, self._aspect)
+        shown = keep_shown(self.camera, smooth, goal, body, self._aspect)
+        self._coming_back = getattr(self, "_coming_back", False) and shown != smooth  # (after a cutscene: glides back, no jump to them)
+        self.camera.target = smooth if self._coming_back else shown
 
     def draw(self, *, solid: Any | None = None, read: bool = False, camera: Camera | None = None,
              viewport: tuple[int, int, int, int] | None = None, overlay: Callable[[tuple[float, ...]], None] | None = None,
@@ -1630,8 +1662,19 @@ class Hd2dRenderer:
         sprites = [solid] if solid is not None else self._sprites()
         # billboards stand up for the camera drawing this frame: its right, and its pitch's stretch (#485)
         stretch = billboard_stretch(cam.pitch)
-        verts, idx, ranges = self._sprite_quads(sprites, shadows=solid is None and not lighting.enabled, right=cam.right(),
-                                                stretch=stretch)
+        # (last, out of the sun's shadow pass: what is set to cast no shadow, #375)
+        silent = [s for s in sprites if lighting.enabled
+                  and cast_shadow_setting(getattr(s, "mesh_entity_data", None)) is False]
+        verts, idx, casting = self._sprite_quads([s for s in sprites if s not in silent] if silent else sprites,
+                                                 shadows=solid is None and not lighting.enabled, right=cam.right(),
+                                                 stretch=stretch)
+        ranges = casting
+        if silent:
+            more_verts, more_idx, more = self._sprite_quads(silent, shadows=False, right=cam.right(), stretch=stretch)
+            ranges = casting + [(texture, len(idx) + first, count) for texture, first, count in more]
+            base = len(verts) // 9
+            verts.extend(more_verts)
+            idx.extend(base + i for i in more_idx)
         geometry_sprites = self._upload_dynamic(verts, idx) if sprites else None
         live = self.live_draws()
         if solid is None:  # the flat ground receives, never casts; sculpted ground's hills cast too
@@ -1640,7 +1683,7 @@ class Hd2dRenderer:
             scatter = self.scatter
             extra = (None if scatter is None or not scatter.cast_quads else  # (trees' canopies, as they sway)
                      lambda sun_vp: scatter.draw_casters(sun_vp, self.motion_time, cam.right(), stretch))
-            lighting.render_shadows(casters, geometry_sprites, ranges, extra=extra, spans=self.static_spans)
+            lighting.render_shadows(casters, geometry_sprites, casting, extra=extra, spans=self.static_spans)
         weather = self.particles is not None and solid is None and (camera is None or self.weather_preview)
         maps = self.precipitation_maps() if weather else []  # before the frame's target is in use: cached, mostly
         bloom = self._bloom_frame() if solid is None else None  # (off: anything it held is freed)
@@ -1967,9 +2010,10 @@ class Hd2dRenderer:
     def dof_focus(self, cam: Camera, game: bool) -> tuple[float, float]:
         """(focus distance, half the sharp band the focus itself needs), metres along the view axis. In play: the
         followed character, at the middle of its upright picture (as _sprite_quads stands it), the band covering
-        that picture's own depth. Otherwise (Mesh Studio's view, or nobody followed): the point the camera looks at."""
+        that picture's own depth. Otherwise (Mesh Studio's view, a cutscene's camera, or nobody followed): the point the
+        camera looks at."""
         eye, target = cam.eye(), cam.target
-        sprite = self.followed() if game else None
+        sprite = self.followed() if game and getattr(self, "look", None) is None else None
         if sprite is None:
             return view_depth(eye, target, target), 0.0
         stretch = billboard_stretch(cam.pitch)

@@ -1176,14 +1176,15 @@ def set_look(scene: Doc, entity_id: str, *, scale: Any = _UNSET, flip_x: Any = _
 CHARACTER_TAGS = ("player", "npc")  # cast shadows from lamps unless told not to (light_compositor.CHARACTER_TAGS)
 
 
-def casts_shadow(entity: Doc) -> bool:
-    """Whether the object casts a shadow from lamps: its own setting, else yes for players and NPCs."""
-    value = entity.get("cast_shadow")
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, dict) and isinstance(value.get("enabled"), bool):
-        return bool(value["enabled"])
-    return entity.get("tag") in CHARACTER_TAGS
+def casts_shadow(entity: Doc, scene: Doc | None = None) -> bool:
+    """Whether the object casts a shadow from the light: its own setting, else, from a 2D room's lamps, yes for players
+    and NPCs, and from the sun of an HD-2D room (``scene``) yes for everything."""
+    from engine.sprite_shadow_model import cast_shadow_setting  # noqa: PLC0415
+
+    setting = cast_shadow_setting(entity)
+    if setting is not None:
+        return setting
+    return isinstance(((scene or {}).get("settings") or {}).get("hd2d"), dict) or entity.get("tag") in CHARACTER_TAGS
 
 
 def has_ground_shadow(entity: Doc) -> bool:
@@ -1197,10 +1198,11 @@ def has_ground_shadow(entity: Doc) -> bool:
 
 def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any = _UNSET, height: Any = _UNSET,
                 strength: Any = _UNSET, length: Any = _UNSET) -> Doc:
-    """An object's shadows: ``ground`` (the small shadow under its feet) and ``cast`` (its shadow from lamps).
+    """An object's shadows: ``ground`` (the small shadow under its feet) and ``cast`` (its shadow from lamps; in an HD-2D
+    room, from the sun).
 
     ``height`` (px; None: from the picture), ``strength`` (0-1, how much of a lamp's light it blocks) and
-    ``length`` (a multiplier) tune the cast shadow. Settings left at their defaults are not stored.
+    ``length`` (a multiplier) tune the shadow from lamps. Settings left at their defaults are not stored.
     """
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
@@ -1220,7 +1222,7 @@ def set_shadows(scene: Doc, entity_id: str, *, ground: Any = _UNSET, cast: Any =
         settings["strength"] = round(_number(strength, "The strength", 0, 1), 2)
     if length is not _UNSET:
         settings["length"] = round(_number(length, "The length", 0.2, 3), 2)
-    default_cast = entity.get("tag") in CHARACTER_TAGS
+    default_cast = casts_shadow({"tag": entity.get("tag")}, out)
     if settings.get("enabled") == default_cast:
         settings.pop("enabled")
     for key, default in (("height", None), ("strength", 0.85), ("length", 1.0)):
@@ -2034,8 +2036,10 @@ def hd2d_room_size(scene: Doc) -> Doc:
         return {"width": w, "depth": d, "expandable": True, "why": None}
     except OpError as err:
         hd2d = (scene.get("settings") or {}).get("hd2d") or {}
-        to = (hd2d.get("ground") or {}).get("to") if isinstance(hd2d, dict) else None
-        size = (to[0] / TILE_SIZE, to[1] / TILE_SIZE) if isinstance(to, list) and len(to) == 2 else (None, None)
+        ground = hd2d.get("ground") if isinstance(hd2d, dict) else None
+        to = ground.get("to") if isinstance(ground, dict) else None
+        size = (to[0] / TILE_SIZE, to[1] / TILE_SIZE) if (
+            isinstance(to, list) and len(to) == 2 and all(isinstance(v, (int, float)) for v in to)) else (None, None)
         return {"width": size[0], "depth": size[1], "expandable": False, "why": str(err)}
 
 
@@ -2094,8 +2098,7 @@ def expand_hd2d_room(scene: Doc, width_m: Any, depth_m: Any) -> Doc:
     hd2d = settings["hd2d"]
     hd2d["ground"]["to"] = [w * float(TILE_SIZE), d * float(TILE_SIZE)]
     camera = hd2d.get("camera")
-    if isinstance(camera, dict) and isinstance(camera.get("bounds"), list) \
-            and [float(v) for v in camera["bounds"]] == [0.0, 0.0, old_w * float(TILE_SIZE), old_d * float(TILE_SIZE)]:
+    if isinstance(camera, dict) and camera.get("bounds") == [0.0, 0.0, old_w * float(TILE_SIZE), old_d * float(TILE_SIZE)]:
         camera["bounds"] = [0.0, 0.0, w * float(TILE_SIZE), d * float(TILE_SIZE)]  # the room's edges: grown with it
     settings["world_width"], settings["world_height"] = w * float(TILE_SIZE), d * float(TILE_SIZE)
     return _checked_structures(_checked(scene, out))

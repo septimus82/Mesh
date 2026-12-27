@@ -291,6 +291,20 @@ def test_shadow_settings_store_only_what_differs_from_the_defaults() -> None:
         ops.set_shadows(scene, "p", strength=5)
 
 
+@pytest.mark.parametrize("tag", ["door", "npc"])
+def test_in_an_hd2d_room_everything_casts_the_suns_shadow_until_it_is_told_not_to(tag: str) -> None:
+    """#375: off is stored for a door too (a 2D room, where that is its default, stores nothing), on is no key again."""
+    scene = {"settings": {"hd2d": {}}, "entities": [{"id": "d", "name": "Door", "tag": tag, "x": 5, "y": 5}]}
+    before = scene["entities"][0]
+    assert ops.casts_shadow(before, scene)
+    off = ops.set_shadows(scene, "d", cast=False)
+    assert off["entities"][0]["cast_shadow"] == {"enabled": False} and not ops.casts_shadow(off["entities"][0], off)
+    assert ops.set_shadows(off, "d", ground=False)["entities"][0]["cast_shadow"] == {"enabled": False}, "kept by other edits"
+    assert ops.set_shadows(off, "d", cast=True)["entities"][0] == before
+    flat = {**scene, "settings": {}}
+    assert ("cast_shadow" in ops.set_shadows(flat, "d", cast=False)["entities"][0]) is (tag == "npc")
+
+
 # #650 (S1 5.5): each kills its named mutant in docs/s1/evidence/mutation_probe.py.
 
 def test_removing_an_object_that_is_not_there_is_refused() -> None:
