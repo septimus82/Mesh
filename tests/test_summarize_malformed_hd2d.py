@@ -29,3 +29,20 @@ def test_a_scatter_entry_that_is_no_list_is_left_out_of_the_words(entry: Any) ->
     after = _view({"scatter": {"rock": [[1.0, 2.0, 0.0], [3.0, 4.0, 0.0]], "bush": entry}})
     lines = authoring.summarize(before, after)
     assert any("scatter +1" in line for line in lines), lines
+
+
+@pytest.mark.parametrize("row", [[[1.0], 2.0], [{"a": 1}, 2.0], [1.0, [2.0]]])
+def test_a_scatter_row_holding_a_list_or_an_object_is_still_counted(row: Any) -> None:
+    after = _view({"scatter": {"rock": [[1.0, 2.0, 0.0], row]}})
+    lines = authoring.summarize(_view({"scatter": {"rock": [[1.0, 2.0, 0.0]]}}), after)
+    assert any("scatter +1" in line for line in lines), lines
+
+
+@pytest.mark.parametrize("river", [{"flow": "fast"}, {"flow": None}, {"falls": 5}, {"falls": [{"from": 0, "foam": "lots"}]},
+                                   {"falls": "x"}])
+def test_a_river_with_nonsense_flow_or_falls_is_shown(river: dict[str, Any]) -> None:
+    mended = {"id": "r1", "points": [[0, 0], [1, 1]], **river}
+    lines = authoring.summarize(_view({}), _view({"rivers": [mended]}))
+    assert len(lines) == 1 and lines[0].startswith("Yard: adds river 'r1'"), lines
+    changed = authoring.summarize(_view({"rivers": [{"id": "r1", "points": [[0, 0], [1, 1]]}]}), _view({"rivers": [mended]}))
+    assert changed and changed[0].startswith("Yard: changes river 'r1'"), changed
