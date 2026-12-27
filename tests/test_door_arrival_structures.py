@@ -25,7 +25,8 @@ def room(tmp_path: Path) -> Any:
     (tmp_path / "assets/models").mkdir(parents=True)
     shutil.copy2(COTTAGE, tmp_path / "assets/models/cottage.glb")
     scene = {"name": "R", "schema_version": 1, "version": 1, "entities": [],
-             "settings": {"hd2d": {"ground": {"from": [0, 0], "to": [640, 640]}, "structures": [{"id": "c", "model": "assets/models/cottage.glb", "x": HOUSE[0], "y": HOUSE[1]}]}}}
+             "settings": {"hd2d": {"ground": {"from": [0, 0], "to": [640, 640]},
+                                   "structures": [{"id": "c", "model": "assets/models/cottage.glb", "x": HOUSE[0], "y": HOUSE[1]}]}}}
     scene, _path, _skeleton = ops.add_map(scene, "scenes/r.json", width=20, height=20, ground=ops.STARTER_GRASS)
     with ops.in_project(tmp_path):
         yield scene

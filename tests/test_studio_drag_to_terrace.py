@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-from engine import project_ops as ops
 from engine.studio_hd2d import Hd2dView
 
 pytestmark = pytest.mark.fast

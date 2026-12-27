@@ -681,7 +681,7 @@ def _hd2d_world(scene: Doc) -> Any:
 
     settings = scene.get("settings")
     raw = settings.get("hd2d") if isinstance(settings, dict) else None
-    if not isinstance(raw, dict):
+    if not isinstance(settings, dict) or not isinstance(raw, dict):
         return None
     root = project_context.editing_root()
     wide, deep = settings.get("world_width"), settings.get("world_height")

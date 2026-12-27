@@ -4,7 +4,7 @@ ground's Paste and Add door instead of their own menu."""
 
 from __future__ import annotations
 
-from types import MethodType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -20,9 +20,11 @@ def _menu(under: list[str], behind: str | None, selected: str | None = None) -> 
     studio: Any = SimpleNamespace(
         hd2d=SimpleNamespace(active=True, ids_under=lambda x, y: under, newly_buried=[]), selected=selected, menu=None,
         clipboard=None, prefabs=[], place_prefab=None, _entity_at=lambda wx, wy: behind, _entity=lambda i: ENTITIES.get(i or ""),
-        _spot_at=lambda x, y, entity=None: ((1.0, 1.0), None), _rebuild=lambda: None, _cell_under=lambda x, y: None, _in_map=lambda x, y: True, mouse=(0.0, 0.0), project=SimpleNamespace(rooms=lambda: []))
+        _spot_at=lambda x, y, entity=None: ((1.0, 1.0), None), _rebuild=lambda: None, _cell_under=lambda x, y: None,
+        _in_map=lambda x, y: True, mouse=(0.0, 0.0), project=SimpleNamespace(rooms=lambda: []))
     studio.select = lambda entity_id: setattr(studio, "selected", entity_id)
-    studio._place_here = studio._open_new_room = studio._open_picker = studio._focus = studio._edit_what_they_say = studio.copy_selected = studio.delete_selected = lambda *a: None
+    for name in ("_place_here", "_open_new_room", "_open_picker", "_focus", "_edit_what_they_say", "copy_selected", "delete_selected"):
+        setattr(studio, name, lambda *a: None)
     Studio._open_menu(studio, 10.0, 10.0, 99.0, 99.0)
     return [label for label, _act in studio.menu[2]]
 

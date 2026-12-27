@@ -557,7 +557,7 @@ class Hd2dView:
         with no collision world or no floor there."""
         from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
 
-        world = getattr(self.studio.window, "hd2d_world", None)
+        world = self.studio.window.hd2d_world
         if world is None:
             return None
         lift = self._feet_below_centre(entity or {})
@@ -570,7 +570,7 @@ class Hd2dView:
         it keeps that distance above the new floor. Its height as it was when nothing can be told."""
         entity = self.studio._entity(drag["id"]) or {}
         was = self._floor_under_feet(float(entity.get("x", 0)), float(entity.get("y", 0)), entity, drag["up"])
-        world = getattr(self.studio.window, "hd2d_world", None)
+        world = self.studio.window.hd2d_world
         hit = None if world is None else world.walkable_hit(*self.ray(x, y))
         floor = None if hit is None else self._floor_under_feet(nx, ny, entity, hit[0][2] * PIXELS_PER_METRE)
         if was is None or floor is None:
