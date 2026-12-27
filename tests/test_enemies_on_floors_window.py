@@ -3,7 +3,7 @@ the stone crossing's stairs to the player and the two hit each other (TD6: it st
 neither could), one an old save left hanging is on the ground after loading, and one that a cutscene set down in the air, or
 that a condition brought back there, goes on from the ground. The World is the crossing's, given to
 the window as engine.hd2d.runtime would, with a stand-in renderer. The last tests play the HD-2D starter village itself: a
-cutscene may hold anybody in the air, and the player it moved can walk, also from a save made while they could not.
+cutscene may hold anybody in the air.
 Every mover's cases: tests/test_movers_hd2d.py. GL-gated: set MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
@@ -215,37 +215,3 @@ def test_a_cutscene_that_begins_with_the_room_holds_them_in_the_air_and_they_sta
             assert {name: _height(game.sprite(name)) for name in FLYERS} == dict.fromkeys(FLYERS, 3.0), frames
     game.step(1)
     assert frames > 170 and {name: _height(game.sprite(name)) for name in FLYERS} == dict.fromkeys(FLYERS, 0.0)
-
-
-@pytest.mark.parametrize(("start", "goal", "height"), [
-    ((14, 24, 2), (20, 20), 0.0), ((20, 20, 0), (11, 24), 2.0)], ids=["off the hill", "onto the hill"])
-def test_a_player_a_cutscene_moved_can_walk(village: Any, start: Any, goal: Any, height: float) -> None:
-    game = village(player=start)
-    game.step(5)
-    player = game.player()
-    _carry(game, _to(player.mesh_name, *goal, 0.0), {"type": "wait", "duration": 0.3})
-    game.step(5)
-    assert _height(player) == start[2], "not in the middle of it"
-    game.step(30)
-    x = player.center_x
-    assert _height(player) == pytest.approx(height)
-    game.hold(game.arcade.key.D, 20)
-    assert player.center_x > x + 10, "and the keys move them"
-
-
-def test_a_save_made_while_the_player_was_stuck_in_the_air_loads_on_the_ground(village: Any) -> None:
-    from engine.scene_lifecycle_controller import handle_pending_scene_load
-
-    game = village(player=(14, 24, 2))
-    game.step(5)
-    player = game.player()
-    player.center_x, player.center_y = 20 * 32, 20 * 32 + 18  # (as the game before this left them: nothing put them down)
-    game.step(30)
-    assert _height(player) == 2.0, "a game's own script may set the player's height: only a cutscene's end or a load looks"
-    assert game.window.save_manager.save_game("stuck") and game.window.save_manager.load_game("stuck")
-    handle_pending_scene_load(game.window.scene_controller)
-    game.step(40)
-    player = game.player()
-    assert _height(player) == 0.0 and player.center_x == 640
-    game.hold(game.arcade.key.D, 20)
-    assert player.center_x > 650

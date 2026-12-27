@@ -669,8 +669,6 @@ def _build_room(controller: Any, scene_path: str, scene: dict[str, Any], checked
             entity_state.apply_pending_saved_entities(controller, pending)
         else:
             entity_state.apply_entities(controller, pending)
-    if from_save and (loaded := controller._find_player_sprite()) is not None:
-        loaded.mesh_hd2d_carried = True  # (saved where a cutscene had left them off any floor: put on one, HD-2D)
     if from_save and getattr(controller.window.hd2d_world, "scale", 1.0) != 1.0:  # (a save into a room of another
         # character size: the player may stand where it no longer lets them; not a door. At size 1 and in a room without
         # a World nothing is read or touched: exactly as before)
