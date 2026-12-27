@@ -5,8 +5,8 @@
     "world_digest_count": 30
   },
   "expected_event_digest": "92a36a718373ad29db8b881edcac8f8e1602f2258348d7ef286333a87bb10aae",
-  "expected_final_state_digest": "502bddf5f08ba23bad363250ccb2dcf8147ebdec5df771cf7b4ce084cf2dc84d",
-  "expected_world_digest": "8d941e89fc7dedfeb6aec150a74a674a4968d5d62fe8608237d977cd05c1167b",
+  "expected_final_state_digest": "5ad3da0311da6bfe9b02126d21c2d5bc16536d9832f784639a9de5eac58f225c",
+  "expected_world_digest": "64476e89e333507c2794196ab0c3e27842848bf5d327b8fbd5cba8c4ffb5bde4",
   "id": "ep06",
   "run_determinism": {
     "digests_match": true,
@@ -31,9 +31,9 @@
       "d2b5a24d0d6cd5259f076319e89655f94c74da0a2c4b21976c4ca6b76ff864af"
     ],
     "world_digests_last": [
-      "4dd3d992a6da177cbe9b3ef9028fd98523d128dc27a379b0e87a8c3623501702",
-      "5de048bb4132fbcdbe3cc201b34952294aac328aee8fa911132bea990b548f4a",
-      "2ca0e1f748a808d65b5d66f4d53288bba39676d58fe5706b234706526139b5ef"
+      "9470099a53313f058981bdea16dec211af0c1cbd21e880f37fc5ee23c122051e",
+      "d4c1775e8841d2afac5ad2e42dc51df1721343bbacc10a53b9708fe5e9d00210",
+      "a9a507382aae0ecccf7b0d5b6494208e69e092917721a1476faaeda53057090d"
     ]
   },
   "scene": "scenes/episode_06_ep06.json",
