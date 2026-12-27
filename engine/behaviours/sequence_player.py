@@ -314,9 +314,9 @@ class SequencePlayer(Behaviour):
             return True
         step_len = min(speed * dt, distance)  # this frame's share of the way, never past the target
         x0, y0 = entity.center_x, entity.center_y
-        entity.mesh_hd2d_floats = state["floats"]  # type: ignore[attr-defined]  # (engine.hd2d.world.walk reads it)
+        entity.mesh_hd2d_floats = state["floats"]  # (engine.hd2d.world.walk reads it)
         window.move_entity_with_collision(entity, dx / distance * step_len, dy / distance * step_len)
-        entity.mesh_hd2d_floats = False  # type: ignore[attr-defined]
+        entity.mesh_hd2d_floats = False
         # Blocked (a wall, the room's edge): not moving for BLOCKED_S ends the step where it stands, or the
         # sequence (and a locked player) would wait for good. (How far it moved, not how much nearer it got: sliding
         # along a wall at a shallow angle gets little nearer each frame but is on its way.)

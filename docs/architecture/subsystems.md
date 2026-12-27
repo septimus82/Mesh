@@ -587,7 +587,7 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   Its 17 names stay importable from `engine.hd2d.renderer` as the same objects through TD4
   (tests/test_hd2d_camera_module.py).
 - **Moving a character:** a behaviour moves by `SceneController.move_entity_with_collision` in every room; in one with a
-  World it goes by the floors (`engine.hd2d.world.walk`: `World.move`, after `seat` once). Setting `center_x`/`center_y`
+  World it goes by the floors (`engine.hd2d.world.walk`: `World.move`; `seat` for one that can't stand where it is). Setting `center_x`/`center_y`
   leaves the elevation behind: `put_down` after a jump.
 - **Known split ownership:** Studio, mesh_net and tooling read its 6 `window.hd2d_*` status strings by name.
 - **Authoring:** a room's `settings.hd2d` ops are in `engine.project_ops_hd2d` (`authoring`, T3c), each the document

@@ -420,25 +420,27 @@ def walk(window: Any, sprite: Any, dx: float, dy: float) -> bool:
     scene's mover (SceneController.move_entity_with_collision: EnemyAI, Wander, FollowTarget...).
 
     One that can't stand where it is (``World.move`` would never move it) is put on a floor (``seat``): at once on its
-    first walk in the room (authored or saved there), else when nothing has moved it for its last LET_GO walks. So one that a cutscene or a game's script sets down at another height walks on from the floor there, and one
-    being carried through the air is left alone meanwhile. A move of nothing keeps a waiting character on its floor and
-    costs a comparison. What a sequence carries as it is (``World.floats``: a boat) moves in 2D."""
+    first walk in the room (authored or saved there), else when nothing has moved it for its last LET_GO walks. So one
+    that a cutscene or a game's script sets down at another height walks on from the floor there, and one being carried
+    through the air is left alone meanwhile. A move of nothing keeps a waiting character on its floor and costs a
+    comparison. What a sequence carries as it is (``World.floats``: a boat) moves in 2D."""
     world = world_of(window)
     if world is None or getattr(sprite, "mesh_hd2d_floats", False):
         return False
     at = place_of(sprite)
-    last, hung = getattr(sprite, "mesh_hd2d_at", None) or (None, 0)  # (where its last walk left it; how many since it stood)
-    if last == at and not hung and not dx and not dy:
+    # where its last walk left it, how many walks since it stood, and what the flags hid then (a floor may have gone since)
+    last, hung, hid = getattr(sprite, "mesh_hd2d_at", None) or (None, 0, None)
+    if last == at and not hung and hid is world.hidden and not dx and not dy:
         return True
     if last is None and not world.stands(sprite):
         hung = LET_GO
     elif last != at:
         hung = 0
     if hung >= LET_GO and getattr(sprite, "mesh_hd2d_nowhere", None) != at and not seat(window, sprite):
-        sprite.mesh_hd2d_at = (at, hung)
+        sprite.mesh_hd2d_at = (at, hung, world.hidden)
         return True
     stood = world.move(sprite, (dx, dy), getattr(getattr(window, "scene_controller", None), "solid_sprites", None))
-    sprite.mesh_hd2d_at = (place_of(sprite), 0 if stood else hung + 1)
+    sprite.mesh_hd2d_at = (place_of(sprite), 0 if stood else hung + 1, world.hidden)
     return True
 
 
@@ -612,9 +614,10 @@ class World:
         would sit in again) that it could have WALKED to when the save was made: at the saved height, along a straight
         line that crosses no wall, no 2D solid of ``solids`` (locked doors, bars, people) on its level, no water it
         couldn't wade and no ledge, judged with the smaller of size 1 and the room's own size (what it could do then),
-        within ``RESCUE_REACH`` m. At a size under 1 one who stands but can't walk away (``KERB_CELLS``: on a kerb) is put
-        off it the same way, with size 1's step down but its own over walls (a rail it can't step over keeps it in). Returns "fits" (it stands where it is: nothing is touched, not
-        even its elevation), "moved", or "none" (no such spot: it stays where it is, nothing guessed)."""
+        within ``RESCUE_REACH`` m. At a size under 1 one who stands but can't walk away (``KERB_CELLS``: on a kerb) is
+        put off it the same way, with size 1's step down but its own over walls (a rail it can't step over keeps it in).
+        Returns "fits" (it stands where it is: nothing is touched, not even its elevation), "moved", or "none" (no such
+        spot: it stays where it is, nothing guessed)."""
         return _all_at_once(self._unstick(sprite, solids))
 
     def _unstick(self, sprite: Any, solids: Iterable[Any]) -> Generator[None, None, str]:

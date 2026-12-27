@@ -54,8 +54,8 @@ without a line here.
   with the player where they no longer fit, puts them on the nearest free spot they could have walked to when it was saved (straight line, same floor, no wall,
   solid, ledge or deep water between, within 10 m, never up on a deck above); none: they stay, one warning (never on a door
   or respawn); companions and enemies who no longer fit are put on such a spot when they first walk, or, where there is
-  none, on the nearest free one, and so is a player or walker left on a kerb they can't step off at a size under 1 (under 10 m2 to
-  walk on). Studio **Camera and sun...** > Character size (it names the project's other HD-2D rooms with another
+  none, on the nearest free one. A loaded player on a kerb they can't step off at a size under 1 (under 10 m2 to walk on) is
+  put beside it; a wall or a rail too high for their own step keeps them in. Studio **Camera and sun...** > Character size (it names the project's other HD-2D rooms with another
   value); room edit `set_body_scale` (one call a room; a batch can name many). A game that sets
   `PlayerController.INTERACT_RADIUS` itself keeps its number (E and R use it; the interaction prompt still shows the engine's reach times the size).
 - **Bigger window, more world** - `settings.hd2d.camera.view_scale`: `"fixed"` (default: every window shows the same
@@ -234,10 +234,16 @@ without a line here.
   under it, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
   between points or to the target (no way found round a wall or over stairs elsewhere: `FloorRoute` does that), so a
   point it can't reach, or a target on another floor, holds it against what is in the way or under it (`Wander` gives up and
-  strolls elsewhere). One authored or saved off its floor (its elevation not within a step of one), or where it can't
-  stand, is first put on the nearest floor (as a `show_when` change does), once, on its first walk in the room (`EnemyAI` and
-  `RangedEnemyAI` at once; `PatternAttacker` after half a second in which nothing moved it): none of these can fly there.
-  `NpcSchedule`'s next place is on the floor there. A cutscene's `move_entity` slides at the height it has.
+  strolls elsewhere). So a `FollowTarget` companion does not find its way round a house: it slides along what is in its
+  way and waits where the player is straight behind it, in 2D rooms and here alike.
+  These characters walk on the ground: none of them flies. To keep a picture in the air (a bat, a spirit), draw it with
+  empty rows under it and give the object `"feet": "frame"` (`set_entity_fields`): it stands on the ground, looks as if it
+  hovers, and can be fought. One that can't stand where it is (placed, saved, or set down there by a cutscene or a
+  script: in the air, in the ground, in a wall) is put on the floor under it, else on the nearest free spot (one buried in a
+  hill: beside it, at its own height), with a log line, on its first walk or a few frames after it is let go; `PatternAttacker`
+  after half a second. In water too deep for it, it stays until it walks out. In a running game one is put down a frame.
+  `NpcSchedule`'s next place is on the floor there. A cutscene's `move_entity` slides at the height it has, and so does a
+  `move_to` of something that isn't standing on dry floor as the step begins (a boat on its river).
 
 ## Combat and progression
 

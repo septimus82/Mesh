@@ -87,14 +87,14 @@ def refresh_structures(window: Any) -> None:
         return
     from engine.hd2d.world import SPOTS_A_FRAME, World  # noqa: PLC0415  (built only for HD-2D rooms)
 
-    if isinstance(room := getattr(window, "hd2d_world", None), World):
-        room.spots = SPOTS_A_FRAME  # (what putting someone on a floor may look at in the next frame: world.seat)
+    world = getattr(window, "hd2d_world", None)
+    if isinstance(world, World):
+        world.spots = SPOTS_A_FRAME  # (what putting someone on a floor may look at in the next frame: world.seat)
     if not renderer.gate_flags or renderer.gate_snapshot() == renderer.gate_seen:
         return
     hidden = renderer.hidden_now()
     if hidden != renderer.hidden:
         renderer.set_hidden_ids(hidden)
-    world = getattr(window, "hd2d_world", None)
     if world is not None and hidden != world.hidden:
         world.set_hidden(hidden)
         controller = getattr(window, "scene_controller", None)

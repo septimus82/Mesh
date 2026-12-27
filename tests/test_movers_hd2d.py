@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from engine import project_ops as ops
 from engine.behaviours.enemy_ai import EnemyAI
 from engine.behaviours.flee_from_target import FleeFromTargetBehaviour
 from engine.behaviours.follow import FollowBehaviour
@@ -26,7 +27,6 @@ from engine.behaviours.pattern_attacker import SEAT_S, PatternAttacker
 from engine.behaviours.ranged_enemy_ai import RangedEnemyAI
 from engine.behaviours.sequence_player import SequencePlayer
 from engine.behaviours.wander import WanderBehaviour
-from engine import project_ops as ops
 from engine.hd2d.glb import Collider, Model, load_glb
 from engine.hd2d.settings import parse_hd2d
 from engine.hd2d.world import SPOTS_A_FRAME, World, elevation_of, same_level, walk
@@ -363,6 +363,24 @@ def test_one_a_script_moves_while_it_waits_is_on_the_floor_again(world: World) -
     for _ in range(8):
         waiting.update(DT)
     assert feet(it) == (16.0, 8.0, 0.0)
+
+
+def test_one_whose_floor_a_flag_took_while_it_was_away_is_on_a_floor_when_it_is_back() -> None:
+    """(A condition took it out of the room: showing and hiding structures moves only who is there.)"""
+    deck = Model(Path("d.glb"), [], [Collider("deck", "floor", [((4.0, 0.0, 1.0), (8.0, 0.0, 1.0), (8.0, 4.0, 1.0)),
+                                                                 ((4.0, 0.0, 1.0), (8.0, 4.0, 1.0), (4.0, 4.0, 1.0))],
+                                              (4.0, 0.0, 0.0), (8.0, 4.0, 1.0))])
+    room = World(parse_hd2d({"ground": {"from": [0, 0], "to": [640, 640]},
+                             "structures": [{"id": "d", "model": "d.glb", "x": 0, "y": 0}]}), {"d.glb": deck})
+    hero, it = character(18, 18, tag="player", name="hero"), character(6, 2, 1.0)
+    window = room_of(room, hero, it)
+    EnemyAI(it, window, detect_radius=50).update(DT)
+    assert elevation_of(it) == 1.0
+    room.set_hidden(frozenset({"d"}))
+    back = EnemyAI(it, window, detect_radius=50)
+    for _ in range(8):
+        back.update(DT)
+    assert feet(it) == (6.0, 2.0, 0.0)
 
 
 def test_waiting_costs_no_move(world: World, monkeypatch: pytest.MonkeyPatch) -> None:

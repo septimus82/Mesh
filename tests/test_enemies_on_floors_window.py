@@ -1,6 +1,7 @@
 """An enemy on HD-2D floors in a real hidden GameWindow (the game's own loading, update, combat and saving): it comes down
 the stone crossing's stairs to the player and the two hit each other (TD6: it stood 2 m up in the air over the grass, and
-neither could), and one an old save left hanging is on the ground after loading. The World is the crossing's, given to
+neither could), one an old save left hanging is on the ground after loading, and one that a cutscene set down in the air, or
+that a condition brought back there, goes on from the ground. The World is the crossing's, given to
 the window as engine.hd2d.runtime would. Every mover's cases: tests/test_movers_hd2d.py. GL-gated: set MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
@@ -91,3 +92,57 @@ def test_an_enemy_an_old_save_left_in_the_air_is_on_the_ground_when_play_goes_on
     assert (goblin.center_x, goblin.mesh_entity_data["elevation"]) == (448, 64), "the save has it 2 m up over the grass"
     arena.window.on_update(0.05)
     assert (goblin.center_x, goblin.center_y, goblin.mesh_entity_data["elevation"]) == (448, 104, 0.0)
+
+
+def _cutscene(arena: Any, who: str, x: float, y: float) -> None:
+    scenes = arena.window.cutscene_controller
+    scenes.register_cutscenes([{"id": "carry", "steps": [{"type": "move_entity", "entity": who, "x": x * 32, "y": y * 32 + 8,
+                                                          "duration": 0.5}]}])
+    assert scenes.play_cutscene("carry")
+    for _ in range(40):
+        arena.window.on_update(0.05)
+        if not scenes.is_running:
+            return
+    raise AssertionError("the cutscene never ended")
+
+
+def test_an_enemy_and_a_companion_a_cutscene_slid_off_the_hill_go_on_from_the_grass(arena: Any) -> None:
+    from tests._b01_arena import hp_of
+
+    hero = _person("Hero", "player", 16, 3, 0, "enemy")
+    pal = _person("Pal", "friend", 12, 14, 64, "enemy", FollowTarget={"follow_target": "Hero", "follow_speed": 0.01})
+    arena.write_room(hero, _person("Goblin", "enemy", 11, 12, 64, "player", EnemyAI={**CHASE, "detect_radius": 200}), pal)
+    arena.enter()
+    _floors(arena.window)
+    goblin, companion = arena.by_id("Goblin"), arena.by_id("Pal")
+    arena.window.on_update(0.05)
+    for name, x in (("Goblin", 16), ("Pal", 18)):
+        _cutscene(arena, name, x, 7)
+    follow = next(b for b in companion.mesh_behaviours_runtime if type(b).__name__ == "FollowBehaviour")
+    follow.speed = 120.0
+    for _ in range(60):
+        arena.window.on_update(0.05)
+    assert goblin.mesh_entity_data["elevation"] == companion.mesh_entity_data["elevation"] == 0.0
+    assert hp_of(arena.by_id("Hero")) < 50, "the enemy came and hit"
+    hero_sprite = arena.by_id("Hero")
+    assert abs(companion.center_x - hero_sprite.center_x) + abs(companion.center_y - hero_sprite.center_y) < 4, "beside the player"
+
+
+def test_an_enemy_a_condition_brings_back_in_the_air_goes_on_from_the_ground(arena: Any) -> None:
+    arena.write_room(_person("Hero", "player", 16, 3, 0, "enemy"),
+                     {**_person("Goblin", "enemy", 11, 12, 64, "player", EnemyAI={**CHASE, "detect_radius": 10}),
+                      "forbid_flags": ["asleep"]})
+    arena.enter()
+    _floors(arena.window)
+    arena.window.on_update(0.05)
+    goblin = arena.by_id("Goblin")
+    arena.window.set_flag("asleep", True)
+    arena.window.on_update(0.05)
+    assert not goblin.sprite_lists, "gone"
+    arena.window.set_flag("asleep", False)
+    arena.window.on_update(0.05)
+    goblin = arena.by_id("Goblin")
+    goblin.center_x, goblin.center_y = 16 * 32, 8 * 32 + 8  # (a script sets it down as it comes back)
+    for _ in range(10):
+        arena.window.on_update(0.05)
+    assert (goblin.center_x, goblin.center_y, goblin.mesh_entity_data["elevation"]) == (512, 264, 0.0)
