@@ -461,12 +461,7 @@ def _place_player(scene: Any, pos: Any) -> bool:
     # Cast needed: finder callable returns untyped object
     # Type is optional_arcade.arcade.Sprite at runtime but using Any to avoid import
     sprite = cast(Any, player_sprite)
-    try:
-        sprite.center_x = float(x)
-        sprite.center_y = float(y)
-    except Exception:  # noqa: BLE001  # REASON: savegame resilience fallback
-        _log_swallow("SAVE-009", "player_sprite position set", once=True)
-        return False
+    sprite.center_x, sprite.center_y = x, y
 
     entity_data = getattr(sprite, "mesh_entity_data", None)
     if isinstance(entity_data, dict):
