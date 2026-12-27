@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from engine.hd2d.settings import Hd2dSettingsError, parse_hd2d
+from tests._shared_python import run_python
 
 pytestmark = pytest.mark.fast
 REPO = Path(__file__).resolve().parents[1]
@@ -75,5 +74,5 @@ def test_a_2d_scene_gets_no_renderer_and_a_broken_hd2d_scene_still_loads_drawn_2
 def test_2d_games_never_import_the_3d_renderer() -> None:
     code = ("import sys; import engine.scene_lifecycle_controller, engine.game_runtime.tick; "
             "print('engine.hd2d.renderer' in sys.modules, 'engine.hd2d.glb' in sys.modules)")
-    out = subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True, check=True).stdout
+    out = run_python(code, watch=["engine.hd2d.renderer", "engine.hd2d.glb"], name="no editor")
     assert out.split() == ["False", "False"]

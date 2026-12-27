@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Iterator
@@ -19,6 +17,7 @@ import pytest
 import engine.optional_arcade as optional_arcade
 from engine.game_runtime import input_dispatch
 from engine.ui_overlays import providers
+from tests._shared_python import run_python
 from tests.test_capture_router_editor_input import _window as _stand_in_window
 
 REPO = Path(__file__).resolve().parents[1]
@@ -75,10 +74,9 @@ def test_the_replay_service_and_the_closed_debug_palette_load_no_editor() -> Non
              "from engine.ui_overlays.providers import command_palette_provider as palette; build_replay_service(); "
              "shut = [palette(N(show_debug=d, command_palette_enabled=c)) for d, c in ((True, False), (False, True))]; "
              "print(json.dumps([shut, [m for m in sys.modules if m.startswith(('engine.editor', 'engine.command_palette'))]]))")
-    done = subprocess.run([sys.executable, "-c", probe], cwd=REPO, env={**os.environ, "PYTHONPATH": str(REPO)},
-                          capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    assert json.loads(done.stdout.splitlines()[-1]) == [[{"enabled": False}] * 2, []]
+    editors = [f"engine.{path.stem}" for path in (REPO / "engine").glob("*") if path.name.startswith(("editor", "command_palette"))]
+    out = run_python(probe, watch=editors, name="no editor")
+    assert json.loads(out.splitlines()[-1]) == [[{"enabled": False}] * 2, []]
 
 
 @pytest.mark.fast

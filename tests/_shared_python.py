@@ -7,6 +7,8 @@ interpreter:
   interpreter can't tell what *this* import loads, so that snippet runs in a fresh interpreter instead.
 - ``without_arcade=True`` uses an interpreter where arcade was made unimportable before anything was imported, so every
   module it ever loaded was loaded without arcade.
+- ``name``: an interpreter of its own, for snippets that watch for a module the unnamed one's snippets load (the legacy
+  editor): there each would need a fresh one.
 """
 
 from __future__ import annotations
@@ -37,22 +39,22 @@ for line in sys.stdin:
     sys.__stdout__.flush()
 """
 
-_workers: dict[bool, subprocess.Popen[str]] = {}
+_workers: dict[tuple[str, bool], subprocess.Popen[str]] = {}
 
 
-def _worker(without_arcade: bool) -> subprocess.Popen[str]:
-    worker = _workers.get(without_arcade)
+def _worker(name: str, without_arcade: bool) -> subprocess.Popen[str]:
+    worker = _workers.get((name, without_arcade))
     if worker is None or worker.poll() is not None:
         source = (_NO_ARCADE if without_arcade else "") + _WORKER
         worker = subprocess.Popen([sys.executable, "-c", source], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   text=True, encoding="utf-8")
-        _workers[without_arcade] = worker
+        _workers[name, without_arcade] = worker
     return worker
 
 
-def run_python(code: str, *, watch: Sequence[str] = (), without_arcade: bool = False) -> str:
+def run_python(code: str, *, watch: Sequence[str] = (), without_arcade: bool = False, name: str = "") -> str:
     """What ``python -c code`` prints (with arcade unimportable when ``without_arcade``); fails like ``check=True``."""
-    worker = _worker(without_arcade)
+    worker = _worker(name, without_arcade)
     assert worker.stdin is not None and worker.stdout is not None
     worker.stdin.write(json.dumps({"code": code, "watch": list(watch)}) + "\n")
     worker.stdin.flush()
