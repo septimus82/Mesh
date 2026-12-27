@@ -500,3 +500,17 @@ def test_mesh_perfs_window_size_wins_over_the_players(headless_game_window: list
     made = headless_game_window[0]
     assert (made["width"], made["height"], made["fullscreen"]) == (1280, 720, False) and "style" not in made
     assert window.player_window is False
+
+
+@pytest.mark.integration
+def test_a_games_own_window_is_not_even_begun_without_arcade(headless_game_window: list[dict[str, Any]], own_settings_file: Path,
+                                                             screen_125: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#918: refused before anything is built on the stand-in (its mods, its first room). A tool's window is made."""
+    from engine.game import GameWindow
+
+    monkeypatch.setattr(optional_arcade, "ARCADE_PROBLEM", "ImportError: gone")
+    with pytest.raises(SystemExit) as exit_:
+        GameWindow(width=1280, height=720, title="t", vsync=False, config=_config(), player_window=True)
+    assert exit_.value.code == 1 and headless_game_window == []
+    GameWindow(width=1280, height=720, title="t", vsync=False, config=_config())
+    assert len(headless_game_window) == 1
