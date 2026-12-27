@@ -539,7 +539,7 @@ class Hd2dView:
             floor = None if world is None else world.walkable_hit(origin, direction)
             at = (floor[0][0] * PIXELS_PER_METRE, floor[0][1] * PIXELS_PER_METRE) if floor is not None else self.ground_px(x, y)
             bare = None if at is None else self.studio._entity_at(at[0], at[1], {str(s.mesh_entity_data["id"]) for s in sprites})
-            if bare is not None:
+            if bare is not None and all(bare != c[1] for c in out):  # (a marker the picker already found stays where it was)
                 up = (self.studio._entity(bare) or {}).get("elevation")
                 out.insert(0, ("entity", bare, float(up) / PIXELS_PER_METRE if isinstance(up, (int, float)) else 0.0))
         return out

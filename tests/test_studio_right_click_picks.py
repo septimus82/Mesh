@@ -128,5 +128,8 @@ def test_objects_without_a_picture_are_reached_on_bare_ground_and_under_a_struct
     assert view.ids_under(*r.screen(16.0, 12.0, 2.0)) == ["lamp", "crossing"]
     assert view.ids_under(*r.screen(12.0, 5.0, 0.0)) == ["crossing"], "the structure's own menu: nothing lies on it"
     assert [c[1] for c in view._under(*r.screen(9.5, 12.0, 2.0))] == ["crossing"], "a left click on a structure: as before"
+    view._markers_hit = lambda origin, direction: [(5.0, "lamp", 2.0, True)]  # (found by its marker already: not listed twice)
+    assert view.ids_under(*r.screen(16.0, 12.0, 2.0)) == ["crossing", "lamp"]
+    view._markers_hit = lambda origin, direction: []
     r.covered = []
     assert view.press(*r.screen(5.0, 12.0, 0.0)) and r.studio.selected == "zone"
