@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from engine.hd2d.world import walk
+
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 
@@ -80,8 +82,9 @@ class FollowBehaviour(Behaviour):
             self.entity.center_x += norm_x * step
             self.entity.center_y += norm_y * step
 
-        remaining = math.hypot(target.center_x - self.entity.center_x, target.center_y - self.entity.center_y)
-        if remaining <= max(1.0, step * 0.25):
+        dx, dy = target.center_x - self.entity.center_x, target.center_y - self.entity.center_y
+        # (the last bit: over the floors too in HD-2D, never set through a wall or off a floor)
+        if math.hypot(dx, dy) <= max(1.0, step * 0.25) and not walk(self.window, self.entity, dx, dy):
             self.entity.center_x = target.center_x
             self.entity.center_y = target.center_y
 

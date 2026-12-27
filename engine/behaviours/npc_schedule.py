@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Callable, List, cast
 
+from engine.hd2d.world import put_down, world_of
 from engine.swallowed_exceptions import _log_swallow
 
 from ..event_emit import emit_gameplay_event
@@ -166,6 +167,8 @@ class NpcSchedule(Behaviour):
             except Exception as exc:  # noqa: BLE001  # REASON: npc schedule fallback isolation
                 _log_swallow("NPCS-005", "set_center_y")
                 self._log_exception_once("set_center_y", exc)
+        if x is not None or y is not None:
+            put_down(world_of(self.window), self.entity)  # (an HD-2D room: on the floor there, not at the height it had)
         facing = sched.get("facing")
         if facing:
             controller = getattr(self.entity, "controller", None)

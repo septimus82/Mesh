@@ -11,11 +11,16 @@ A scene whose HD-2D settings or models are broken still loads (drawn 2D) and the
 from __future__ import annotations
 
 import dataclasses
+import math
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from engine.environment import environment_of
 from engine.logging_tools import get_logger
 from engine.player_identity import find_player_sprite
+
+if TYPE_CHECKING:
+    from engine.behaviour_window import BehaviourWindow
 
 logger = get_logger(__name__)
 
@@ -96,6 +101,102 @@ def refresh_structures(window: Any) -> None:
         for sprite in list(getattr(controller, "all_sprites", None) or ()):
             if sprite is player or hasattr(sprite, "mesh_hd2d_floor"):
                 world.reseat(sprite)
+
+
+# Who walks on the ground, and so gets a floor where something else than their own steps left them off any (the player:
+# only where a cutscene or a loaded save did). Not a boat, a bird or a lamp: those keep the height they are given.
+WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "FollowPath", "FollowTarget", "Patrol",
+                     "PatrolChase", "PatrolPath", "PatternAttacker", "RangedEnemyAI", "Wander"))
+STILL_S = 0.5  # s: one that a game's script may be carrying is let be until nothing has moved it for this long
+SPOTS_A_FRAME = 100  # how many spots (World.search) are looked at in one frame, shared by all who wait
+
+
+def put_down_the_moved(window: BehaviourWindow) -> None:
+    """Once a frame, after everybody's update: a character that isn't where its own steps left it (placed or saved there,
+    or set down there by a cutscene or a game's script), and can't stand there, is put on a floor, whether it chases,
+    waits or strolls, one log line each. Everybody else costs a comparison.
+
+    Nobody is touched while a cutscene runs (it may hold them in the air), or while their own sequence does; when it is
+    over, at once. Otherwise once nothing has moved them for STILL_S (a script may be carrying them, or a cutscene about to
+    begin with the room), and not while a conversation shows or input is locked: that time doesn't count. SPOTS_A_FRAME are
+    shared by all who wait, so no frame is long and one long search holds nobody up. One that a script puts straight back
+    where it was taken from is left there."""
+    from engine.behaviours.utils import play_blocked  # noqa: PLC0415
+    from engine.hd2d.world import place_of, world_of  # noqa: PLC0415  (built only for HD-2D rooms)
+
+    world = world_of(window)
+    if world is None:
+        return
+    if getattr(window.cutscene_controller, "is_running", False) is True:
+        world.at_once = True
+        return
+    at_once, controller = world.at_once, window.scene_controller
+    now = environment_of(window).time
+    if not at_once and play_blocked(window):
+        world.since = now
+        return
+    world.at_once, world.frame = False, world.frame + 1
+    player, waiting = find_player_sprite(controller), []
+    for sprite in list(controller.all_sprites):
+        # (True: by a cutscene; a place, once a floor is looked for or a save was loaded: no more once they are elsewhere)
+        carried = getattr(sprite, "mesh_hd2d_carried", False)
+        if carried and carried is not True and carried != place_of(sprite):
+            carried = sprite.mesh_hd2d_carried = False
+        if not (carried if sprite is player else not WALKERS.isdisjoint(getattr(sprite, "mesh_behaviours", None) or ())):
+            continue
+        at = place_of(sprite), world.hidden
+        if (getattr(sprite, "mesh_hd2d_stood", None) == at and not carried) or not sprite.visible:
+            continue
+        left = getattr(sprite, "mesh_hd2d_left", None)
+        if left == (at, world.frame - 1):  # (put back where it was just taken from, or no spot near: it stays)
+            sprite.mesh_hd2d_left = at, world.frame
+            continue
+        wait = getattr(sprite, "mesh_hd2d_wait", None)
+        if wait is None or wait[0] != at:
+            wait = sprite.mesh_hd2d_wait = [at, now, None]  # (where, since when, its search)
+        if any(getattr(b, "talking", False) is True for b in sprite.mesh_behaviours_runtime):  # (its own sequence)
+            wait[1] = -math.inf
+            continue
+        if at_once:
+            wait[1] = -math.inf
+        if wait[1] > -math.inf and now - max(wait[1], world.since) < STILL_S:
+            continue
+        if wait[2] is None:
+            stands = world.stands(sprite)
+            if (carried and world.settle_here(sprite)) or stands:  # (set down on a terrace: on it, not at its foot)
+                sprite.mesh_hd2d_stood, sprite.mesh_hd2d_carried = (place_of(sprite), world.hidden), False
+                if not stands:
+                    _say_put_down(window, sprite, at[0])
+                continue
+            wait[2] = world.search(sprite, controller.solid_sprites or ())
+            sprite.mesh_hd2d_carried = at[0]  # (the player is looked at by this alone, and a search takes many frames)
+        waiting.append((sprite, wait))
+    for sprite, (at, _still, search) in waiting:
+        for _ in range(max(1, SPOTS_A_FRAME // len(waiting))):
+            if next(search, _DONE) is _DONE:
+                sprite.mesh_hd2d_left, sprite.mesh_hd2d_wait = (at, world.frame), None
+                _say_put_down(window, sprite, at[0])
+                break
+
+
+_DONE = object()
+
+
+def _say_put_down(window: BehaviourWindow, sprite: Any, before: tuple[float, float, float]) -> None:
+    from engine.hd2d.world import place_of  # noqa: PLC0415  (built only for HD-2D rooms)
+
+    now, room = place_of(sprite), window.scene_controller.current_scene_path or "this room"
+    who = getattr(sprite, "mesh_name", None) or getattr(sprite, "mesh_id", None) or "a character"
+    if now == before:
+        logger.warning("[Mesh][HD-2D] %s can't stand at (%.0f, %.0f), %.2f m up, in %s, and there is no free spot near: "
+                       "left there", who, *before, room)
+        return
+    logger.info("[Mesh][HD-2D] %s couldn't stand at (%.0f, %.0f), %.2f m up, in %s: put on the floor at (%.0f, %.0f), "
+                "%.2f m up", who, *before, room, *now)
+    for behaviour in sprite.mesh_behaviours_runtime:
+        tell = getattr(behaviour, "put_down", None)
+        if callable(tell):
+            tell(now[0] - before[0], now[1] - before[1])
 
 
 def settle_loaded_player(world: Any, player: Any, solids: Any = ()) -> None:
@@ -203,6 +304,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             logger.error("[Mesh][HD-2D] this room's backdrop is set aside (off): %s", hd2d.backdrop_error)
         if collision is not None:  # (floors and walls authored in the GLBs; rivers' deep water, #461 R3)
             window.hd2d_world = collision
+            collision.tended = True
             collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)
             window.hd2d_world.on_wade = partial(_wade, window)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
