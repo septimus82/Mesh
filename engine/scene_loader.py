@@ -18,6 +18,7 @@ from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
 from .behaviours.utils import build_behaviour_config_map
 from .diagnostics import error as diag_error
 from .diagnostics import warn as diag_warn
+from .json_io import copy_json as copy_json
 from .migrations import migrate_payload
 from .paths import resolve_path
 from .persistence_io import without_broken_numbers
@@ -633,7 +634,7 @@ class SceneLoader:
         if not migrated:
             raw_scene = migrate_payload("scene", raw_scene)
 
-        scene = copy.deepcopy(raw_scene)
+        scene: Dict[str, Any] = copy_json(raw_scene)
         scene.setdefault("name", "<unnamed>")
         scene.setdefault("version", 1)
         scene.setdefault("schema_version", 1)
