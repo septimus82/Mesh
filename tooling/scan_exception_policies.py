@@ -36,7 +36,7 @@ import json
 import os
 import re
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -199,6 +199,7 @@ def _handler_is_swallow_helper_only(handler: ast.ExceptHandler, source_lines: li
 def _scan_file(
     filepath: Path,
     rel_root: Path,
+    seen: Callable[[Path, str, ast.Module], None] | None = None,
 ) -> dict[str, Any]:
     """Scan a single Python file.  Returns per-file metrics."""
     rel = filepath.relative_to(rel_root).as_posix()
@@ -236,6 +237,8 @@ def _scan_file(
         tree = ast.parse(raw, filename=str(filepath))
     except SyntaxError as exc:  # its catches can't be counted: a skipped file would hide them (TD1-S5)
         raise UnparseableSourceError(f"{rel}: cannot parse, so its exception handlers can't be counted: {exc}") from exc
+    if seen is not None:
+        seen(filepath, raw, tree)
 
     for node in _statements(tree):
         if not isinstance(node, ast.ExceptHandler):
@@ -314,8 +317,11 @@ def _format_missing_ble001_reason_log(
 def scan(
     roots: list[str],
     repo_root: Path | None = None,
+    *,
+    seen: Callable[[Path, str, ast.Module], None] | None = None,
 ) -> dict[str, Any]:
-    """Run the full exception-policy scan and return the result dict."""
+    """Run the full exception-policy scan and return the result dict. ``seen`` is given each file's path, text and tree:
+    for a caller that reads them for something else too (parsing them is most of a scan)."""
     if repo_root is None:
         repo_root = Path(__file__).resolve().parents[1]
 
@@ -345,7 +351,7 @@ def scan(
     silent_per_file: dict[str, int] = {}
 
     for fp in all_files:
-        result = _scan_file(fp, repo_root)
+        result = _scan_file(fp, repo_root, seen)
         total_ble001 += result["ble001"]
         total_ble001_missing_reason += result["ble001_missing_reason"]
         total_except_pass += result.get("except_pass", 0)

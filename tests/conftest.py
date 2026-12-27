@@ -373,12 +373,14 @@ def lane_collection(pytestconfig):
 
 @pytest.fixture(scope="session")
 def exception_policy_scan():
-    """One exception-policy scan of the repository, shared by the tests that only read it (a scan takes seconds)."""
+    """One exception-policy scan of the repository, shared by the tests that only read it (a scan takes seconds). The
+    import scan of tests/test_layer_boundaries.py reads the same files, so it is given their trees: parsed once, not twice."""
     from pathlib import Path
 
+    from tests.test_layer_boundaries import read_module
     from tooling.scan_exception_policies import scan
 
-    return scan(["engine", "mesh_cli", "tooling"], repo_root=Path(__file__).resolve().parent.parent)
+    return scan(["engine", "mesh_cli", "tooling"], repo_root=Path(__file__).resolve().parent.parent, seen=read_module)
 
 
 @pytest.fixture(scope="session")
