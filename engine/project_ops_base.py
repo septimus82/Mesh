@@ -11,6 +11,7 @@ re-exports every name here as the same object, permanently. Op modules import th
 from __future__ import annotations
 
 import copy
+import math
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -223,9 +224,25 @@ def _schema_problem(scene: Doc) -> str | None:
 def _checked(before: Doc, after: Doc) -> Doc:
     """Reject an edit that introduces validation errors the scene didn't already have.
 
-    Two checks: the scene loader's (lenient, content-aware) and the strict scene schema the
-    runtime loads with. Without the second, an edit could save a room that then fails to load.
+    Three checks: the scene loader's (lenient, content-aware), the strict scene schema the
+    runtime loads with, and that no number is NaN or infinite (any place or size an edit was given). Without the second,
+    an edit could save a room that then fails to load.
     """
+    def nonfinite(doc: Any) -> bool:  # (a number JSON can't write: a room saved with it is unreadable)
+        stack = [doc]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, float):
+                if not math.isfinite(item):
+                    return True
+            elif isinstance(item, dict):
+                stack.extend(item.values())
+            elif isinstance(item, (list, tuple)):
+                stack.extend(v for v in item if not isinstance(v, (int, str)) or isinstance(v, bool))
+        return False
+
+    if nonfinite(after) and not nonfinite(before):
+        raise OpError("A number in that edit is not finite (NaN or infinity).")
     new = [e for e in scene_errors(after) if e not in set(scene_errors(before))]
     if new:
         raise OpError(new[0])
