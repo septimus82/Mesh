@@ -163,6 +163,7 @@ class ExportPlan:
     excluded_assets: list[str] = field(default_factory=list)
     missing_deps: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)  # (said, and the export goes on)
 
     @property
     def ok(self) -> bool:
@@ -180,6 +181,7 @@ class ExportPlan:
             "excluded_assets": self.excluded_assets,
             "missing_deps": self.missing_deps,
             "errors": self.errors,
+            "warnings": self.warnings,
         }
 
     def summary(self) -> str:
@@ -197,6 +199,7 @@ class ExportPlan:
             if len(self.missing_deps) > 5:
                 lines.append(f"    ... and {len(self.missing_deps) - 5} more")
 
+        lines.extend(f"  Warning: {w}" for w in self.warnings)
         if self.errors:
             lines.append(f"  Errors: {len(self.errors)}")
             for err in self.errors[:5]:
@@ -776,8 +779,9 @@ def compute_export_plan(
     plan.files.extend(content_files)
     reached = _game_content(repo_root, plan)
     if is_project(repo_root):  # the game's own Python that main.py imports (a game that imports helpers needs helpers.py)
-        modules, problems = game_python(repo_root)
+        modules, problems, warnings = game_python(repo_root)
         plan.errors.extend(problems)
+        plan.warnings.extend(warnings)
         reached += [ExportFile(rel_path=rel, src_path=str(src), sha256=compute_sha256(src), size=src.stat().st_size,
                                category="code") for rel, src in sorted(modules.items()) if rel != "main.py"]
 
@@ -1234,6 +1238,11 @@ def build_bundle(
             print(f"  - {err}")
         return 1, None
 
+    for warning in plan.warnings:
+        print(f"[export-bundle] WARNING: {warning}")
+    code = sorted(f.rel_path for f in plan.files if f.category == "code" or f.rel_path == "main.py") if is_project(repo_root) else []
+    if code:  # (a private file, such as one with keys, can't be taken back once published)
+        print(f"[export-bundle] the game's own Python files shipped: {', '.join(code)}")
     mods = repo_root / "mods"
     if mods.is_dir():
         print(f"[export-bundle] WARNING: {mods} is not exported, so the exported game runs without its mods")

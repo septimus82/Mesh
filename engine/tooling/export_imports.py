@@ -7,15 +7,20 @@ A game whose ``main.py`` says ``import helpers`` runs only if ``helpers.py`` is 
 - A name is the project's when a file or folder of that name is in the project folder (Python looks there first, so
   a file called ``random.py`` is the game's, as it is when the game runs from its folder); a folder with no
   ``__init__.py`` is only a namespace folder, and does not hide an installed module of the name.
-- Any other name must be the standard library or installed, else the export stops and names it. Not shipped, so
-  also stopped: ``mods/`` (documented: mods stay out of an export), ``mesh_cli`` and ``mesh_net`` (an exported game
+- Any other name must be the standard library or installed, or it is a missing name (below). Not shipped, so
+  also missing: ``mods/`` (documented: mods stay out of an export), ``mesh_cli`` and ``mesh_net`` (an exported game
   has only ``engine``), and a project file called ``engine.py``.
-- An import in a function is followed like any other (``main()`` of a game made by ``mesh new`` imports the engine
-  inside it). An import that is allowed to fail is not required to be found: one in the body of a ``try`` whose handler
-  catches ``ImportError`` (or anything broader). A project file it names is still shipped. Under ``if TYPE_CHECKING``
-  nothing is followed: it never runs.
+- Only an import that certainly runs and is found nowhere stops the export: one at module level (or in a class body, or
+  a ``try`` with no handler for ImportError) of ``main.py`` or of a file such imports reach. Anything else that is not
+  found is a printed warning naming file and line, and the export goes on: an import in a ``try`` that allows it,
+  an ``if`` (version, platform, developer switches), ``with`` (``contextlib.suppress``), a function, a handler, a file
+  reached only by such an import, a game that changes ``sys.path``, or a name that is found in ``assets/`` or ``packs/``
+  (shipped whole). A project file found there is still shipped. Under ``if TYPE_CHECKING`` nothing is followed.
+- ``from package import *`` ships the modules a literal ``__all__`` in the package's ``__init__.py`` names; any other
+  ``__all__`` is a warning.
 - Never followed: a path out of the project (a link whose target is outside stops the export), and imports made by
-  name at run time (``importlib.import_module``, ``__import__``): only what the source says.
+  name at run time (``importlib.import_module``, ``__import__``): only what the source says. Files beside a module that
+  it reads (a ``table.json``) are not shipped either.
 """
 
 from __future__ import annotations
@@ -48,7 +53,10 @@ class _Walker:
         self.root = Path(os.path.abspath(root))
         self.real_root = Path(os.path.realpath(root))
         self.files: dict[str, Path] = {}  # (path in the bundle -> the file, links resolved)
+        self.certain: set[str] = set()  # (files that certainly run: main.py and what its certain imports reach)
         self.errors: list[str] = []
+        self.warnings: list[str] = []
+        self.path_changed: str | None = None  # (a file that changes sys.path: its imports may be found elsewhere)
         self._todo: list[str] = []
         self._names: dict[Path, set[str]] = {}
         self._path = [p for p in sys.path if Path(os.path.realpath(p or ".")) != self.real_root]
@@ -62,25 +70,29 @@ class _Walker:
                 self._names[folder] = set()
         return name in self._names[folder]
 
-    def _ship(self, path: Path) -> None:
+    def _ship(self, path: Path, certain: bool) -> None:
         rel = path.relative_to(self.root).as_posix()
         real = Path(os.path.realpath(path))
         if not real.is_relative_to(self.real_root):
-            self.errors.append(f"{rel} is reached through a link pointing outside the project ({real}); it can't be bundled")
-        elif real.is_file() and rel not in self.files:
-            self.files[rel] = real
-            self._todo.append(rel)
+            self._say(self.errors, f"{rel} is reached through a link pointing outside the project ({real}); it can't be bundled")
+        elif real.is_file():
+            if rel not in self.files:
+                self.files[rel] = real
+                self._todo.append(rel)
+            if certain and rel not in self.certain:  # (first reached by an import that may not run: read again as certain)
+                self.certain.add(rel)
+                self._todo.append(rel)
 
-    def _project(self, parts: list[str], *, namespace: bool = True) -> bool:
+    def _project(self, parts: list[str], certain: bool, *, namespace: bool = True) -> bool:
         """Ship the project's modules for the dotted name ``parts`` (each package's ``__init__.py``, then the module);
         False when the project doesn't have it. ``namespace``: a folder with no ``__init__.py`` counts."""
         here = self.root
         for i, part in enumerate(parts):
             package = here / part
             if self._has(here, part) and self._has(package, "__init__.py"):
-                self._ship(package / "__init__.py")
+                self._ship(package / "__init__.py", certain)
             elif self._has(here, f"{part}.py"):
-                self._ship(here / f"{part}.py")
+                self._ship(here / f"{part}.py", certain)
                 return i == len(parts) - 1
             elif not (self._has(here, part) and package.is_dir() and (namespace or i > 0)):
                 return False
@@ -90,41 +102,8 @@ class _Walker:
     # ---- other names
     def _elsewhere(self, top: str) -> bool:
         """Standard library or installed, not counting the project's own folder."""
-        return top in sys.stdlib_module_names or top in sys.builtin_module_names or top == "engine" or (
+        return top in sys.stdlib_module_names or top in sys.builtin_module_names or top in ("engine", "__main__") or (
             importlib.machinery.PathFinder.find_spec(top, self._path) is not None)
-
-    def _import(self, node: ast.stmt, parts: list[str], rel: str, *, package: list[str], level: int, tolerant: bool,
-                names: Iterable[str] = ()) -> None:
-        said = f"{rel} line {node.lineno}: `{ast.unparse(node)}`"
-        if level:
-            up = len(package) - (level - 1)
-            if up < 1:
-                self._missing(said, "has no parent package to be relative to (a top-level file or script)", tolerant=False)
-                return
-            parts = package[:up] + parts
-            if not self._project(parts):
-                self._missing(said, "names a module that is not in the project", tolerant)
-                return
-        else:
-            top = parts[0]
-            if top == "engine":
-                if self._has(self.root, "engine.py"):
-                    self._missing(said, "names engine, but the project has an engine.py, which would clash with the "
-                                  "engine package the export ships; rename it", tolerant=False)
-                return
-            own = self._has(self.root, top) or self._has(self.root, f"{top}.py")
-            if top in _NOT_SHIPPED and (top == "mods" or not own):
-                self._missing(said, f"can't be exported: {_NOT_SHIPPED[top]}", tolerant)
-                return
-            if not self._project(parts, namespace=not self._regular_elsewhere(top)):
-                if own and self._regular_project(top):  # (the project has it, but not the submodule named)
-                    self._missing(said, "names a module that is not in the project", tolerant)
-                elif not self._elsewhere(top):
-                    self._missing(said, "names a module that is neither in the project nor installed", tolerant)
-                return
-        for name in names:  # (``from package import module``)
-            if name != "*":
-                self._project([*parts, name])
 
     def _regular_project(self, top: str) -> bool:
         return self._has(self.root, f"{top}.py") or self._has(self.root / top, "__init__.py")
@@ -136,57 +115,139 @@ class _Walker:
         spec = importlib.machinery.PathFinder.find_spec(top, self._path)
         return spec is not None and spec.origin is not None
 
-    def _missing(self, said: str, why: str, tolerant: bool) -> None:
-        if not tolerant:
-            self.errors.append(f"{said} {why}")
+    def _in_assets(self, top: str) -> bool:
+        """Whether a ``top.py`` or ``top/`` is anywhere in ``assets/`` or ``packs/``, which an export ships whole."""
+        for folder in ("assets", "packs"):
+            for _here, dirs, files in os.walk(self.root / folder):
+                if f"{top}.py" in files or top in dirs:
+                    return True
+        return False
+
+    def _say(self, into: list[str], text: str) -> None:
+        if text not in into:
+            into.append(text)
+
+    def _missing(self, said: str, why: str, certain: bool) -> None:
+        """An import that can't be satisfied: a stop when it certainly runs, else a warning (the game may never run it)."""
+        if certain and not self.path_changed:
+            self._say(self.errors, f"{said} {why}")
+        else:
+            note = f" (this file changes sys.path: {self.path_changed})" if self.path_changed else ""
+            self._say(self.warnings, f"{said} {why}; the export goes on, as it may not run{note}")
+
+    def _import(self, node: ast.stmt, parts: list[str], rel: str, *, package: list[str], level: int, certain: bool,
+                names: Iterable[str] = ()) -> None:
+        said = f"{rel} line {node.lineno}: `{ast.unparse(node)}`"
+        if level:
+            up = len(package) - (level - 1)
+            if up < 1:
+                self._missing(said, "has no parent package to be relative to (a top-level file or script)", certain)
+                return
+            parts = package[:up] + parts
+            if not self._project(parts, certain):
+                self._missing(said, "names a module that is not in the project", certain)
+                return
+        else:
+            top = parts[0]
+            if top == "engine":
+                if self._has(self.root, "engine.py"):
+                    self._missing(said, "names engine, but the project has an engine.py, which would clash with the "
+                                  "engine package the export ships; rename it", certain)
+                return
+            own = self._has(self.root, top) or self._has(self.root, f"{top}.py")
+            if top in _NOT_SHIPPED and (top == "mods" or not own):
+                self._missing(said, f"can't be exported: {_NOT_SHIPPED[top]}", certain)
+                return
+            if not self._project(parts, certain, namespace=not self._regular_elsewhere(top)):
+                if own and self._regular_project(top):  # (the project has it, but not the submodule named)
+                    self._missing(said, "names a module that is not in the project", certain)
+                elif not self._elsewhere(top):
+                    if self._in_assets(top):  # (shipped with assets/ or packs/: a path the game adds may find it)
+                        self._say(self.warnings, f"{said} names a module found only in assets/ or packs/; "
+                                  "the export goes on")
+                    else:
+                        self._missing(said, "names a module that is neither in the project nor installed", certain)
+                return
+        for name in names:  # (``from package import module``, or ``import *`` with the package's ``__all__``)
+            for each in self._star(parts, said) if name == "*" else [name]:
+                self._project([*parts, each], certain)
+
+    def _star(self, parts: list[str], said: str) -> list[str]:
+        """The names ``from package import *`` brings in as modules: the strings of a literal ``__all__`` in the package's
+        ``__init__.py``. A package whose ``__all__`` is not a plain list or tuple of strings ships nothing extra, said."""
+        init = self.root.joinpath(*parts, "__init__.py")
+        rel = init.relative_to(self.root).as_posix()
+        if rel not in self.files:
+            return []
+        try:
+            tree = ast.parse(self.files[rel].read_bytes())
+        except (OSError, SyntaxError, ValueError):
+            return []  # (said when that file is read)
+        for node in tree.body:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+            if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
+                value = getattr(node, "value", None)
+                if isinstance(value, (ast.List, ast.Tuple)) and all(
+                        isinstance(e, ast.Constant) and isinstance(e.value, str) for e in value.elts):
+                    return [str(e.value) for e in value.elts if isinstance(e, ast.Constant)]
+                self._say(self.warnings, f"{said}: __all__ in {rel} is not a plain list of names, so the modules it "
+                          "names are not followed; the export goes on")
+        return []
 
     # ---- reading a file
     def read(self, rel: str) -> None:
-        path = self.files[rel]
+        certain = rel in self.certain
         try:
-            tree = ast.parse(path.read_bytes(), filename=rel)
+            tree = ast.parse(self.files[rel].read_bytes(), filename=rel)
         except (OSError, SyntaxError, ValueError) as exc:  # (ValueError: a null byte)
-            self.errors.append(f"{rel} can't be read as Python: {exc}")
+            self._missing(rel, f"can't be read as Python: {exc}", certain)
             return
-        package = rel.split("/")[:-1]
-        self._visit(tree.body, rel, package, tolerant=False)
+        for node in ast.walk(tree):  # (sys.path.insert(...), site.addsitedir(...))
+            if isinstance(node, ast.Call) and (ast.unparse(node.func).startswith("sys.path.") or "addsitedir" in ast.unparse(node.func)):
+                self.path_changed = self.path_changed or f"{rel} line {node.lineno}"
+        self._visit(tree.body, rel, rel.split("/")[:-1], certain)
 
-    def _visit(self, body: Iterable[ast.AST], rel: str, package: list[str], *, tolerant: bool) -> None:
+    def _visit(self, body: Iterable[ast.AST], rel: str, package: list[str], certain: bool) -> None:
+        """The imports in ``body``; ``certain``: that code certainly runs when the file does (module level, a class body,
+        a ``try`` without a handler for ImportError). Inside an ``if``, ``with``, loop, handler or function it may not."""
         for node in body:
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    self._import(node, alias.name.split("."), rel, package=package, level=0, tolerant=tolerant)
+                    self._import(node, alias.name.split("."), rel, package=package, level=0, certain=certain)
             elif isinstance(node, ast.ImportFrom):
                 self._import(node, (node.module or "").split(".") if node.module else [], rel, package=package,
-                             level=node.level, tolerant=tolerant, names=[a.name for a in node.names])
+                             level=node.level, certain=certain, names=[a.name for a in node.names])
             elif isinstance(node, ast.If) and _type_checking(node.test):
-                self._visit(node.orelse, rel, package, tolerant=tolerant)
+                self._visit(node.orelse, rel, package, False)
             elif isinstance(node, (ast.Try, ast.TryStar)):
-                optional = tolerant or any(_catches_import_error(h) for h in node.handlers)
-                self._visit(node.body, rel, package, tolerant=optional)
+                allowed = any(_catches_import_error(h) for h in node.handlers)
+                self._visit(node.body, rel, package, certain and not allowed)
                 for handler in node.handlers:
-                    self._visit(handler.body, rel, package, tolerant=tolerant)
-                self._visit(node.orelse, rel, package, tolerant=tolerant)
-                self._visit(node.finalbody, rel, package, tolerant=tolerant)
+                    self._visit(handler.body, rel, package, False)
+                self._visit(node.orelse, rel, package, certain)
+                self._visit(node.finalbody, rel, package, certain)
             else:
+                inner_certain = certain and isinstance(node, ast.ClassDef)
                 for field in ("body", "orelse", "finalbody"):
                     inner = getattr(node, field, None)
                     if isinstance(inner, list):
-                        self._visit(inner, rel, package, tolerant=tolerant)
+                        self._visit(inner, rel, package, inner_certain)
                 for case in getattr(node, "cases", ()):  # (match)
-                    self._visit(case.body, rel, package, tolerant=tolerant)
+                    self._visit(case.body, rel, package, False)
 
 
 def _type_checking(test: ast.expr) -> bool:
-    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")
+    return any((isinstance(n, ast.Name) and n.id == "TYPE_CHECKING") or (isinstance(n, ast.Attribute) and n.attr == "TYPE_CHECKING")
+               for n in ast.walk(test))
 
 
-def game_python(root: Path) -> tuple[dict[str, Path], list[str]]:
-    """``(bundle path -> file, problems)``: the project's Python files its ``main.py`` imports (``main.py`` itself too),
-    and what stops the export (a name found nowhere, a file that can't be read, a link pointing out)."""
+def game_python(root: Path) -> tuple[dict[str, Path], list[str], list[str]]:
+    """``(bundle path -> file, problems, warnings)``: the project's Python files its ``main.py`` imports (``main.py``
+    itself too); what stops the export (an import that certainly runs and is found nowhere, a link pointing out); and
+    what may not run and is not found, or not followed, which the export goes on past."""
     walker = _Walker(root)
-    walker._ship(walker.root / "main.py")
+    walker.certain.add("main.py")
+    walker._ship(walker.root / "main.py", True)
     while walker._todo:
         walker.read(walker._todo.pop())
-    return walker.files, walker.errors
+    return walker.files, walker.errors, walker.warnings
