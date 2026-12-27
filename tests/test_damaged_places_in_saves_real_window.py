@@ -20,8 +20,11 @@ from tests.test_room_save_only_edits_real_window import (
     Play,
     play,  # noqa: F401  # (a fixture)
     project,  # noqa: F401  # (a fixture)
-    pytestmark,  # noqa: F401  # (integration, the gpu lane)
 )
+from tests.test_room_save_only_edits_real_window import pytestmark as real_windows  # (integration, the gpu lane)
+
+# (the game's own prompt draws with arcade.draw_text, which warns about its speed)
+pytestmark = [*real_windows, pytest.mark.filterwarnings("ignore:draw_text is an extremely slow function")]
 
 OTHER = {"adventure": "house.json", "hd2d_rpg": "cottage.json"}
 MISSING = object()
