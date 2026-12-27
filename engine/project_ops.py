@@ -653,6 +653,9 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
         },
     }
     scene.setdefault("entities", []).append(door)
+    world = _hd2d_world(scene) if arrival is None and elevation else None  # (no window: the room's own collision world)
+    if world is not None:  # (a door on a floor, with no arrival given: one on that floor, as Studio's is)
+        arrival = _floor_arrival(world, scene, player, (x, y), float(elevation))
     ax, ay = arrival if arrival is not None else _arrival_spot(scene, x, y, player)
     spot = {
         "id": unique_entity_id(scene, make_entity_id(key, f"arrival_{to_key}", ax, ay)),

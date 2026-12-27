@@ -852,21 +852,9 @@ class Hd2dView:
         """Where whoever comes back through a door that stands ``elevation`` px up on a floor arrives: the first spot 3 m
         below, above, right, left of the door where a floor at its height holds the player's feet and no wall or solid object is
         in the way, else the door's own spot with the feet on it (it asks again only after the player has stepped out of it)."""
-        from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
-        from engine.pathfinding.nav_grid import build_nav_grid_from_scene_payload  # noqa: PLC0415
-
-        world = self.studio.window.hd2d_world
-        player = self.studio.project.player
-        lift = self._feet_below_centre(player or {})
-        scene = self.studio.project.scene()
-        box, grid = ops.player_box(player), build_nav_grid_from_scene_payload(scene)  # (the rule _arrival_spot uses)
-        for dx, dy in ((0.0, -96.0), (0.0, 96.0), (96.0, 0.0), (-96.0, 0.0)):
-            x, y = at[0] + dx, at[1] + dy
-            stood = None if world is None else world.stand(x / PIXELS_PER_METRE, (y - lift) / PIXELS_PER_METRE,
-                                                           elevation / PIXELS_PER_METRE, *NAV_HALF)
-            if stood is not None and ops._clear_for(scene, box, x, y, grid):  # (a floor within a step of the door's: a sill's ground counts)
-                return (x, y)
-        return (at[0], at[1] + lift)  # (the click proved the feet can stand on ``at``)
+        player = self.studio.project.player  # (the rule is ``project_ops._floor_arrival``, also for an AI's or a script's door)
+        return ops._floor_arrival(self.studio.window.hd2d_world, self.studio.project.scene(), player, at, elevation,
+                                  self._feet_below_centre(player or {}))
 
     def place_object(self, x: float, y: float) -> None:
         """A click with an object chosen in the Objects list: put it on the floor under the mouse."""

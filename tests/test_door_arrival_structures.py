@@ -41,3 +41,23 @@ def test_a_door_whose_spot_is_free_keeps_it(room: Any) -> None:
     flat = {k: v for k, v in room.items() if k != "settings"}
     with_house = ops._arrival_spot(room, 8.0 * 32, 15.0 * 32)
     assert ops._arrival_spot(flat, 8.0 * 32, 15.0 * 32) == (8.0 * 32, 12.0 * 32) != with_house, "a 2D room: as before"
+
+
+def test_a_door_given_a_height_but_no_arrival_spot_arrives_on_that_floor(tmp_path: Path) -> None:
+    """A script's door on the crossing's bridge deck (2 m up) with no ``arrival_a``: 3 m south is the ground below it, so the
+    arrival is the first side that has the deck (as Studio's own door gets it)."""
+    crossing = Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets" / "stone_crossing.glb"
+    (tmp_path / "assets/models").mkdir(parents=True)
+    shutil.copy2(crossing, tmp_path / "assets/models/stone_crossing.glb")
+    scene = {"name": "R", "schema_version": 1, "version": 1, "entities": [], "settings": {"hd2d": {
+        "ground": {"from": [0, 0], "to": [1024, 768]},
+        "structures": [{"id": "x", "model": "assets/models/stone_crossing.glb", "x": 512.0, "y": 384.0}]}}}
+    scene, _path, _skeleton = ops.add_map(scene, "scenes/r.json", width=32, height=24, ground=ops.STARTER_GRASS)
+    other = {"name": "O", "schema_version": 1, "version": 1, "entities": []}
+    with ops.in_project(tmp_path):
+        near, _far = ops.link_rooms(scene, "r", "R", (512.0, 384.0), other, "o", "O", (64.0, 64.0), elevation_a=64.0)
+        flat, _far = ops.link_rooms(scene, "r", "R", (512.0, 384.0), other, "o", "O", (64.0, 64.0))
+    arrival = next(e for e in near["entities"] if e.get("tag") == "spawn_point")
+    assert (arrival["x"], arrival["y"], arrival["elevation"]) == (608.0, 384.0, 64.0)
+    ground = next(e for e in flat["entities"] if e.get("tag") == "spawn_point")
+    assert (ground["x"], ground["y"]) == (512.0, 288.0) and "elevation" not in ground, "no height: as before"
