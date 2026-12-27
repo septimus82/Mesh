@@ -496,7 +496,10 @@ class GameWindow(engine.optional_arcade.arcade.Window):
         # (never Studio's or the editor's window, whatever the caller says)
         self.player_window = player_window and getattr(config, "_mesh_launch_mode", None) != "editor"
         if self.player_window:
+            from engine.startup_errors import refuse_without_arcade
             from engine.window_settings import startup_window
+
+            refuse_without_arcade()
 
             # (the player's settings are the launched project's: pin its root first, as below, or they'd be read
             # from wherever the engine is)
@@ -835,8 +838,9 @@ class GameWindow(engine.optional_arcade.arcade.Window):
     def run(self, view: engine.optional_arcade.arcade.View | None = None) -> None:
         """Start Arcade's main loop, on ``view`` if one is given (as ``arcade.Window.run`` does)."""
         logger.info("[Mesh][GameWindow] Starting Arcade loop...")
-        from engine.startup_errors import game_loop_started  # noqa: PLC0415
+        from engine.startup_errors import game_loop_started, refuse_without_arcade  # noqa: PLC0415
 
+        refuse_without_arcade()  # (a start that made its window without player_window: an older main.py, a tool's)
         if view is not None:
             self.show_view(view)
         game_loop_started()  # (an error from now on is no startup failure: no box)

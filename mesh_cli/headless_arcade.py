@@ -20,8 +20,8 @@ def install_arcade_stub_if_missing() -> None:
     try:
         __import__("arcade")
         return
-    except ModuleNotFoundError:
-        pass
+    except ModuleNotFoundError as exc:
+        why = f"{type(exc).__name__}: {exc}"
 
     arcade_stub = types.ModuleType("arcade")
 
@@ -70,7 +70,7 @@ def install_arcade_stub_if_missing() -> None:
     arcade_any.key = key_mod
     arcade_any.color = color_mod
     arcade_any.get_window = get_window
-    arcade_any.__mesh_headless_stub__ = True
+    arcade_any.__mesh_headless_stub__ = why  # (engine.optional_arcade: a game can't start on it)
 
     sys.modules["arcade"] = arcade_stub
     sys.modules["arcade.key"] = key_mod

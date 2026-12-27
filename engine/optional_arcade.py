@@ -61,13 +61,16 @@ _choose_sound_driver()
 _arcade: Any = None
 _arcade_gl: Any = None
 HAS_ARCADE = False
+ARCADE_PROBLEM = ""  # why arcade couldn't be loaded: a game can't start then (engine.startup_errors.refuse_without_arcade)
 
 try:  # pragma: no cover - exercised in headless tests
     import arcade as _arcade
     HAS_ARCADE = True
-except Exception:  # noqa: BLE001  # REASON: arcade import failures should fall back to the headless arcade shim
+    ARCADE_PROBLEM = str(getattr(_arcade, "__mesh_headless_stub__", ""))  # (the CLI's own: mesh_cli.headless_arcade)
+except Exception as exc:  # noqa: BLE001  # REASON: arcade import failures should fall back to the headless arcade shim
     _arcade = arcade_fallback
     HAS_ARCADE = False
+    ARCADE_PROBLEM = f"{type(exc).__name__}: {exc}"
 
 if HAS_ARCADE:
     import pyglet

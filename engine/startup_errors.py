@@ -10,7 +10,8 @@ call of a project's ``main.py``; by ``mesh play`` before it loads anything; and 
   the launcher's own place; no config is needed, the config may be what failed);
 - installs an excepthook. An uncaught error before the game loop starts (``load_config``, ``GameWindow(...)``) goes to
   the log with its traceback, and the box shows its one-line reason and the log;
-- lets ``report_startup_failure`` show the same box for a start room that can't be entered (``first_room_failed``).
+- lets ``report_startup_failure`` show the same box for a start room that can't be entered (``first_room_failed``), and
+  for arcade or pyglet that can't be loaded (``refuse_without_arcade``: with a console too, a line and status 1).
 
 The box (``show_crash``, the launcher's and Studio's crash box too; here so that this module, which ``engine.config``
 imports, never imports the launcher and its UI kit) is shown only for a failure before the game loop starts, and never
@@ -76,6 +77,20 @@ def report_startup_failure(reason: str) -> None:
         return
     text = " ".join(str(reason).split())
     show_crash("The game", getattr(sys.stderr, "name", ""), reason=text if len(text) <= REASON_MAX else text[: REASON_MAX - 3] + "...")
+
+
+def refuse_without_arcade() -> None:
+    """A game is being started (its own window, ``mesh play``, ``GameWindow.run``) and arcade couldn't be loaded: say so
+    and exit with status 1. The stand-in arcade is for tests and tools that open no window; on it a game would "run" and end
+    at once without a word (#918)."""
+    from engine.optional_arcade import ARCADE_PROBLEM  # noqa: PLC0415  # (only a start needs arcade)
+
+    if not ARCADE_PROBLEM:
+        return
+    reason = f"The game couldn't start: arcade, which draws it, can't be loaded ({ARCADE_PROBLEM})"
+    print(f"[Mesh] {reason}", file=sys.stderr)
+    report_startup_failure(reason)
+    raise SystemExit(1)
 
 
 def fresh_log(path: Path) -> Path:

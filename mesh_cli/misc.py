@@ -238,6 +238,9 @@ def _handle_play(args: argparse.Namespace) -> int:
         print(f"[Mesh][CLI] {problem}")
         return 1
 
+    from engine.startup_errors import refuse_without_arcade
+
+    refuse_without_arcade()  # (before the engine: it can't be loaded on the CLI's stand-in)
     from engine.game import GameWindow
 
     config = load_config()
