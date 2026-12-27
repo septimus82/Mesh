@@ -1918,7 +1918,7 @@
           "choices": null,
           "default": "False",
           "dest": "full",
-          "help": "Run full test suite",
+          "help": "Run Mesh's own full gate (its tests, ruff, mypy, generated docs): for Mesh's own repository, not a game's folder",
           "nargs": null,
           "option_strings": [
             "--full"
@@ -1940,9 +1940,9 @@
         },
         {
           "choices": null,
-          "default": "worlds/main_world.json",
+          "default": "None",
           "dest": "world",
-          "help": "World file to validate",
+          "help": "World file to validate (default: the one config.json names)",
           "nargs": null,
           "option_strings": [
             "--world"

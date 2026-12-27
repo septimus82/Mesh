@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from engine.tooling import project_index, scaffold
 from engine.tooling.plan_executor import PlanExecutor
@@ -106,7 +107,11 @@ def _handle_new_quest(args: argparse.Namespace) -> int:
 def _handle_new_behaviour(args: argparse.Namespace) -> int:
     """Create a new behaviour script."""
     try:
-        scaffold.create_behaviour(args.name)
+        if not scaffold.create_behaviour(args.name):
+            if not Path("engine/behaviours").is_dir():  # (a game's folder: the scaffold writes into Mesh's own engine)
+                print("[Mesh][CLI] This command writes into Mesh's own engine/behaviours. A game's own behaviours go "
+                      "in a mod: mods/<id>/ with a mod.json (see docs/capabilities.md, Project mods).")
+            return 1
         print(f"[Mesh][CLI] Created behaviour '{args.name}'")
         # Re-index to include the new file
         project_index.main([])

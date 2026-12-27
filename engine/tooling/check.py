@@ -8,7 +8,7 @@ from typing import List, Optional
 
 from engine.actions import validate_bound_actions
 from engine.config import load_config
-from engine.content_lock import build_lock, read_lock
+from engine.content_lock import build_lock, compute_content_fingerprint, read_lock
 from engine.content_packs import validate_pack_dependencies
 from engine.paths import get_content_index
 from engine.tooling.preset_policy import build_preset_lint_stage_result
@@ -41,7 +41,7 @@ def ui_theme_problems(config: object, root: Path) -> list[str]:
 
 
 def run_check(
-    world_path: str = "worlds/main_world.json",
+    world_path: str | None = None,
     full: bool = False,
     replay_trace: Optional[str] = None,
     check_refs: bool = False,
@@ -50,6 +50,7 @@ def run_check(
     """Run daily-driver quality checks."""
     # 0. Preset Lint
     config = load_config()
+    world_path = world_path or config.world_file or "worlds/main_world.json"  # (the project's own, as doctor takes it)
     lint_stage = build_preset_lint_stage_result(config)
     if not lint_stage["ok"]:
         print(json.dumps(lint_stage, sort_keys=True))
@@ -71,7 +72,7 @@ def run_check(
 
     if full:
         print("[Mesh][Check] Running smoke tests...")
-        res = subprocess.run([sys.executable, "mesh_cli.py", "cli-smoke"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, "-m", "mesh_cli", "cli-smoke"], capture_output=True, text=True)
         if res.returncode != 0:
             print("[Mesh][Check] Smoke tests failed!")
             print(res.stdout)
@@ -88,7 +89,7 @@ def run_check(
 
     if frozen:
         print("[Mesh][Check] Verifying content lock (frozen mode)...")
-        existing_lock = read_lock(Path("content.lock.json"))
+        existing_lock = read_lock(Path("content.lock.json")) if Path("content.lock.json").exists() else {}
         if not existing_lock:
             print("[Mesh][Check] ERROR: --frozen specified but no content.lock.json found.")
             return _fail()
@@ -116,6 +117,15 @@ def run_check(
         if existing_lock.get("overrides") != current_lock.get("overrides"):
              print("[Mesh][Check] Lock mismatch: Overrides differ.")
              mismatch = True
+
+        # 3. The rest of the lock (content files such as items.json, and more), as `mesh doctor` compares: the whole
+        # lock, but for the version of Mesh that wrote it (that alone is no change to the content)
+        if not mismatch:
+            existing_lock.pop("engine_version", None)
+            current_lock.pop("engine_version", None)
+            if compute_content_fingerprint(existing_lock) != compute_content_fingerprint(current_lock):
+                print("[Mesh][Check] Lock mismatch: The lock differs from the current content (as `mesh doctor` compares).")
+                mismatch = True
 
         if mismatch:
             print("[Mesh][Check] Frozen check FAILED. The content environment does not match content.lock.json.")
@@ -191,7 +201,7 @@ def run_check(
         print(f"[Mesh][Check] Replaying trace: {replay_trace}")
         # We invoke the trace command logic directly or via subprocess
         # Using subprocess to ensure clean state
-        cmd = [sys.executable, "mesh_cli.py", "trace", "--replay", replay_trace, "--headless"]
+        cmd = [sys.executable, "-m", "mesh_cli", "trace", "--replay", replay_trace, "--headless"]
         # If there is an assertions file next to the trace, use it?
         # Convention: trace.jsonl -> trace.assertions.json
         trace_path = Path(replay_trace)
@@ -219,7 +229,7 @@ def run_check(
     if full:
         # Verify docs
         print("[Mesh][Check] Verifying documentation...")
-        docs_cmd = [sys.executable, "mesh_cli.py", "docs", "--verify"]
+        docs_cmd = [sys.executable, "-m", "mesh_cli", "docs", "--verify"]
         try:
             res = subprocess.run(docs_cmd, capture_output=True, text=True)
             if res.returncode != 0:
@@ -268,7 +278,7 @@ def run_check(
 
         # Docs verification
         print("[Mesh][Check] Verifying docs...")
-        if subprocess.run([sys.executable, "mesh_cli.py", "docs", "--verify"], capture_output=False).returncode != 0:
+        if subprocess.run([sys.executable, "-m", "mesh_cli", "docs", "--verify"], capture_output=False).returncode != 0:
             print("[Mesh][Check] Docs verification failed.")
             return _fail()
 
@@ -277,7 +287,8 @@ def run_check(
         if subprocess.run(
             [
                 sys.executable,
-                "mesh_cli.py",
+                "-m",
+                "mesh_cli",
                 "cli-snapshot",
                 "--out",
                 "docs/generated/cli_snapshot.json",
@@ -292,7 +303,8 @@ def run_check(
         if subprocess.run(
             [
                 sys.executable,
-                "mesh_cli.py",
+                "-m",
+                "mesh_cli",
                 "plan",
                 "schema",
                 "--out",
@@ -307,8 +319,9 @@ def run_check(
     return True
 
 def add_check_arguments(parser: "argparse.ArgumentParser") -> None:
-    parser.add_argument("--world", default="worlds/main_world.json", help="World file to validate")
-    parser.add_argument("--full", action="store_true", help="Run full test suite")
+    parser.add_argument("--world", default=None, help="World file to validate (default: the one config.json names)")
+    parser.add_argument("--full", action="store_true",
+                        help="Run Mesh's own full gate (its tests, ruff, mypy, generated docs): for Mesh's own repository, not a game's folder")
     parser.add_argument("--replay-trace", help="Optional trace file to replay")
     parser.add_argument("--frozen", action="store_true", help="Fail if content packs do not match content.lock.json")
 

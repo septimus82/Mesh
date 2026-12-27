@@ -132,7 +132,7 @@ def _handle_cli_smoke(args: argparse.Namespace) -> int:
     failed = False
     for cmd in commands:
         print(f"[Mesh][Smoke] Running: mesh {' '.join(cmd)}")
-        res = subprocess.run([sys.executable, "mesh_cli.py"] + cmd, capture_output=True, text=True)
+        res = subprocess.run([sys.executable, "-m", "mesh_cli"] + cmd, capture_output=True, text=True)
         if res.returncode != 0:
             print(f"[Mesh][Smoke] FAILED: {' '.join(cmd)}")
             print(res.stdout)

@@ -12,6 +12,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 from .. import json_io
 from ..encounter_sets import get_theme_manager
+from ..player_identity import primary_player_payload
 from ..scene_loader import SceneLoader
 from ..scene_serializer import compact_scene_payload
 
@@ -266,6 +267,41 @@ TEMPLATES: Dict[str, Dict[str, Any]] = {
 }
 
 
+def project_player(root: Path) -> Dict[str, Any] | None:
+    """The player a new room of the project at ``root`` gets, as Studio's New Room gives it (``Project.player_template``):
+    the start room's player, a reference to the shared player where the project has one. None: no world, no start room
+    or no player in it, or a world that can't be read (the caller keeps its own). Read from the files, importing nothing
+    heavy: a plan's look-ahead may not start a subprocess."""
+    from engine.config import load_config_json  # noqa: PLC0415
+    from engine.player_identity import PLAYER_PREFAB  # noqa: PLC0415
+
+    world_file = load_config_json(str(root / "config.json")).get("world_file")
+    try:
+        if not isinstance(world_file, str):
+            return None
+        world: Any = json.loads((root / world_file).read_text(encoding="utf-8"))
+        scenes = world.get("scenes")
+        if not isinstance(scenes, dict):
+            return None
+        key = world.get("start_scene") or world.get("initial_scene_key") or next(
+            (k for k, v in scenes.items() if isinstance(v, dict) and "start" in (v.get("tags") or [])), None)
+        room = scenes.get(key) if key else None
+        if not isinstance(room, dict) or not room.get("path"):  # (no start room of its own: the first, as Studio takes it)
+            room = next((v for _k, v in sorted(scenes.items(), key=lambda kv: str(kv[1].get("label") or kv[0]).lower())
+                         if isinstance(v, dict) and v.get("path")), None)
+        if room is None:
+            return None
+        entities = json.loads((root / str(room["path"])).read_text(encoding="utf-8")).get("entities")
+        entity = primary_player_payload(entities if isinstance(entities, list) else [])
+    except (OSError, ValueError, AttributeError, TypeError):  # (a damaged file: the template's player stays)
+        return None
+    if entity is None:
+        return None
+    if entity.get("prefab_id") == PLAYER_PREFAB:  # (a reference: where it starts, nothing else)
+        return {**{k: entity[k] for k in ("id", "x", "y", "elevation") if k in entity}, "prefab_id": PLAYER_PREFAB}
+    return dict(json.loads(json.dumps(entity)))
+
+
 def generate_scene_data(path: str, template_name: str = "empty", extra_args: Dict[str, Any] | None = None) -> Dict[str, Any] | None:
     """Generate scene data dict based on a template."""
     target_path = Path(path)
@@ -284,6 +320,17 @@ def generate_scene_data(path: str, template_name: str = "empty", extra_args: Dic
         "layers": [],
         "entities": list(template.get("entities", [])), # Copy list
     }
+    own_player = (extra_args or {}).get("player")  # (the project's own, as a new room of Studio's gets it)
+    if "player" not in (extra_args or {}):  # none given: the player of the project the room is written to
+        from engine.project_context import nearest_project_root  # noqa: PLC0415
+
+        root = nearest_project_root(target_path.resolve())
+        own_player = project_player(root) if root is not None else None
+    if isinstance(own_player, dict):
+        first = primary_player_payload(base_scene["entities"])
+        if first is not None:
+            at = {key: first[key] for key in ("x", "y") if key in first}
+            base_scene["entities"] = [{**{k: v for k, v in own_player.items() if k != "id"}, **at} if e is first else e for e in base_scene["entities"]]
 
     # Inject Metadata
     if extra_args:

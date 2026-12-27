@@ -100,7 +100,7 @@ class TestToolingCheck(unittest.TestCase):
                     cmd = call[0][0]
                     if "trace" in cmd and "--replay" in cmd:
                         found_trace_call = True
-                        self.assertIn("mesh_cli.py", cmd)
+                        self.assertEqual(cmd[1:3], ["-m", "mesh_cli"])  # (started as a module: a game's folder has no mesh_cli.py)
                         self.assertIn(trace_path, cmd)
                         break
 
