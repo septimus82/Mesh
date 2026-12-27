@@ -268,6 +268,7 @@ def test_an_enemy_chases_over_the_bridge_and_the_stairs_and_the_fight_works_on_e
     where = {name: (part["fight"]["player"]["up"], (part["fight"]["goblin"] or {}).get("up")) for name, part in parts.items()}
     assert where["bridge"] == (2.0, 2.0) and where["grass"] == (0.0, 0.0) and where["hill"] == (2.0, None), where
     assert 0.3 < where["stairs"][0] < 1.8, where
+    assert facts["loaded"] == facts["saved"] and facts["saved"][1]["up"] == 2.0, "F5 and F9 in the middle of the fight on the bridge"
     end = facts["end"]
     assert end["goblin"] is None and end["player"]["up"] == 2.0
     assert end["hud"]["hp"] == f"{facts['hill']['fight']['hp']:.0f} / 30" and facts["hill"]["fight"]["hp"] < 30, end

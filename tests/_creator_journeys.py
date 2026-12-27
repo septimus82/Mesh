@@ -516,6 +516,12 @@ def play_bridge(p: Person) -> None:
     for part, spots in {"bridge": ((15, 16.5), (15, 23.5), (18.5, 24)), "stairs": ((15, 23.5), (15, 18.5)),
                         "grass": ((15, 13),), "hill": ((15, 23.5),)}.items():
         facts[part] = {"lured": lure(p, "Goblin", *spots), "fight": trade_blows(p, "Goblin", 2)}
+        if part == "bridge":  # (in the middle of it: F5, a while with nothing done, F9)
+            p.press(K.F5, 3)
+            both = [stand(p.hero()), stand(p.named("Goblin")), p.hp("Goblin")]
+            p.step(200)
+            p.press(K.F9, 3)
+            facts["saved"], facts["loaded"] = both, [stand(p.hero()), stand(p.named("Goblin")), p.hp("Goblin")]
     p.step(30)
     facts["end"] = {"goblin": stand(p.named("Goblin")), "player": stand(p.hero()), "hud": p.hud()}
 
