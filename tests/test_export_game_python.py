@@ -142,7 +142,7 @@ OPTIONAL = [
     ("find_spec", "from importlib.util import find_spec\nif find_spec('x'):\n    import x", {}, "`import x`"),
     ("suppress", "import contextlib\nwith contextlib.suppress(ImportError):\n    import x", {}, "`import x`"),
     ("function", "def debug():\n    import x", {}, "`import x`"),
-    ("type checking or", "import typing\nif typing.TYPE_CHECKING or True:\n    import x", {}, None),
+    ("type checking or", "import typing\nif typing.TYPE_CHECKING or True:\n    import x", {}, "`import x`"),  # (an ordinary if)
     ("try relative", "try:\n    from .dev import cheats\nexcept ImportError:\n    cheats = None", {}, "`from .dev import cheats`"),
     ("main", "import __main__", {}, None),
     ("optional module that is itself broken", "try:\n    import devtools\nexcept ImportError:\n    pass",
