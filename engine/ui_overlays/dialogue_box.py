@@ -206,14 +206,6 @@ class DialogueBox(UIElement):
             entry["choices"] = [dict(choice) for choice in self._current_entry["choices"]]
         return entry
 
-    def unread_entries(self, *, owner: str) -> list[dict[str, Any]]:
-        """The line on screen and those queued behind it, as ``owner`` gave them (a save keeps them); none if the box
-        shows another's."""
-        current = self.get_current_entry() if self.is_active_for(owner) else None
-        if current is None:
-            return []
-        return [current, *(dict(entry) for entry in self._queue)]
-
     def play(self, entries: Sequence[dict[str, Any]], *, owner: str) -> bool:
         normalized = [entry for entry in (self._coerce_entry(value) for value in entries) if entry]
         if not normalized:
