@@ -105,6 +105,8 @@ def skill_keys_of_the_game() -> dict[int, str]:
     for raw in things:
         if not isinstance(raw, dict):
             continue
+        if not isinstance(raw.get("variant_id", ""), str):  # (a variant that is no name: none, as for prefab_id)
+            raw = {k: v for k, v in raw.items() if k != "variant_id"}
         thing = with_prefab(raw) if isinstance(raw.get("prefab_id"), str) else raw  # (a prefab_id that is no name: none)
         if not isinstance(thing, dict):
             continue

@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.fast]
 KEY = optional_arcade.arcade.key
 
 
-def _keys_of(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rooms: list[Any]) -> dict[int, str]:
+def _keys_of(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rooms: list[Any], prefabs: str = "[]") -> dict[int, str]:
     from engine import prefabs as engine_prefabs
     from engine.behaviours import auto_attack
     from engine.paths import reset_path_caches
@@ -26,7 +26,7 @@ def _keys_of(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rooms: list[Any]) 
     (tmp_path / "assets").mkdir()
     (tmp_path / "packs" / "a" / "scenes").mkdir(parents=True)
     (tmp_path / "config.json").write_text(json.dumps({"content_roots": ["."]}), encoding="utf-8")
-    (tmp_path / "assets" / "prefabs.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "assets" / "prefabs.json").write_text(prefabs, encoding="utf-8")
     (tmp_path / "packs" / "a" / "scenes" / "room.json").write_text(json.dumps({"entities": rooms}), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))

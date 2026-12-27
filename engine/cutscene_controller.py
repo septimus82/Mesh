@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from engine.hd2d.world import place_of
 from engine.logging_tools import get_logger
 from engine.physics_model import feet_y
 from engine.schema_validation import validate
@@ -229,8 +230,6 @@ class CutsceneController:
         t = min(1.0, self.step_elapsed / duration)
         sprite.center_x = start_x + (dest_x - start_x) * t
         sprite.center_y = start_y + (dest_y - start_y) * t
-        from engine.hd2d.world import place_of  # noqa: PLC0415  # (built only for HD-2D rooms)
-
         # (its height stays: engine.hd2d.runtime.put_down_the_moved, when it is over; the place, so that a height a
         # script gives it later, also while it is hidden, is no longer taken for this)
         sprite.mesh_hd2d_carried = place_of(sprite)
