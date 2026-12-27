@@ -8,14 +8,16 @@ stone crossing's Blender collision (two 2 m platforms, a bridge between them, st
 
 from __future__ import annotations
 
+import ast
 import logging
 from pathlib import Path
 from types import MethodType, SimpleNamespace
-from typing import Any
+from typing import Any, Callable, Iterator
 
 import pytest
 
 from engine import project_ops as ops
+from engine.behaviours.chase_target import ChaseTargetBehaviour
 from engine.behaviours.enemy_ai import EnemyAI
 from engine.behaviours.flee_from_target import FleeFromTargetBehaviour
 from engine.behaviours.follow import FollowBehaviour
@@ -23,14 +25,17 @@ from engine.behaviours.follow_path import FollowPathBehaviour
 from engine.behaviours.npc_schedule import NpcSchedule
 from engine.behaviours.patrol import PatrolBehaviour
 from engine.behaviours.patrol_chase import PatrolChaseBehaviour
-from engine.behaviours.pattern_attacker import SEAT_S, PatternAttacker
+from engine.behaviours.patrol_path import PatrolPathBehaviour
+from engine.behaviours.pattern_attacker import PatternAttacker
 from engine.behaviours.ranged_enemy_ai import RangedEnemyAI
 from engine.behaviours.sequence_player import SequencePlayer
 from engine.behaviours.wander import WanderBehaviour
+from engine.cutscene_controller import CutsceneController
+from engine.hd2d import river
 from engine.hd2d.glb import Collider, Model, load_glb
-from engine.hd2d.runtime import refresh_structures
+from engine.hd2d.runtime import SPOTS_A_FRAME, STILL_S, WALKERS, put_down_the_moved
 from engine.hd2d.settings import parse_hd2d
-from engine.hd2d.world import SPOTS_A_FRAME, World, elevation_of, same_level, walk
+from engine.hd2d.world import REACH_SPOTS, World, elevation_of, same_level, walk
 from engine.pathfinding import NavGrid
 from engine.scene_controller_parts.gameplay_runtime import move_entity_with_collision
 
@@ -38,6 +43,7 @@ pytestmark = pytest.mark.fast
 
 CROSSING = Path(__file__).resolve().parents[1] / "tooling" / "hd2d_assets" / "stone_crossing.glb"
 DT = 1 / 30
+MOMENT = int(STILL_S / DT) + 2  # frames: until one that nothing moves is put on a floor
 P = 32.0
 
 
@@ -63,10 +69,11 @@ class Character(SimpleNamespace):
     top = property(lambda s: s.center_y + s.height / 2)
 
 
-def character(x_m: float, y_m: float, elevation_m: float = 0.0, *, tag: str = "enemy", name: str = "it") -> Any:
+def character(x_m: float, y_m: float, elevation_m: float = 0.0, *, tag: str = "enemy", name: str = "it",
+              behaviour: str = "EnemyAI") -> Any:
     """A 32 x 48 px character whose feet box (the bottom quarter) is centred at (x, y) m."""
     return Character(center_x=x_m * P, center_y=y_m * P + 18, width=32.0, height=48.0, scale_x=1.0, visible=True,
-                     sprite_lists=[object()], mesh_name=name, mesh_id=name, mesh_tag=tag, mesh_behaviours_runtime=[],
+                     mesh_behaviours=[behaviour], sprite_lists=[object()], mesh_name=name, mesh_id=name, mesh_tag=tag, mesh_behaviours_runtime=[],
                      mesh_entity_data={"elevation": elevation_m * P,
                                        "components": {"collider": {"kind": "box", "auto": True}}})
 
@@ -83,8 +90,11 @@ def room_of(world: World | None, *sprites: Any, solids: tuple[Any, ...] = ()) ->
     """A window whose room has ``sprites``: its mover is the scene's own; its map (Studio's HD-2D rooms have one) is all
     open."""
     grid = NavGrid(32, 24, 32, 32, frozenset())
-    scene = SimpleNamespace(all_sprites=list(sprites), solid_sprites=list(solids), get_nav_grid=lambda: grid)
-    window = SimpleNamespace(hd2d_world=world, scene_controller=scene, event_bus=None, paused=False, game_over=False,
+    if world is not None:
+        world.tended, world.at_once = True, False  # (a new room of a running game)
+    scene = SimpleNamespace(all_sprites=list(sprites), solid_sprites=list(solids), get_nav_grid=lambda: grid,
+                            current_scene_path="", find_entity=lambda name: next(s for s in sprites if s.mesh_name == name))
+    window = SimpleNamespace(cutscene_controller=SimpleNamespace(is_running=False), hd2d_world=world, scene_controller=scene, event_bus=None, paused=False, game_over=False,
                              find_sprite_by_name=lambda name: next(s for s in sprites if s.mesh_name == name),
                              game_state_controller=None, day_night=None, engine_config=None, is_dialogue_active=None,
                              is_input_locked=None, emit_signal=lambda *_a, **_k: None, get_flag=None,
@@ -94,6 +104,16 @@ def room_of(world: World | None, *sprites: Any, solids: tuple[Any, ...] = ()) ->
     scene.move_entity_with_collision = MethodType(move_entity_with_collision, scene)
     window.move_entity_with_collision = scene.move_entity_with_collision
     return window
+
+
+def play(window: Any, frames: int, *behaviours: Any, each: Callable[[], bool] = lambda: True) -> None:
+    """The game loop: everybody's update, then whoever something else set down is put on a floor; ``each`` holds in every
+    frame."""
+    for _ in range(frames):
+        for behaviour in behaviours:
+            behaviour.update(DT)
+        put_down_the_moved(window, DT)
+        assert each()
 
 
 def stands(world: World, sprite: Any) -> bool:
@@ -177,7 +197,7 @@ def test_the_scenes_mover_itself_goes_by_the_floors_and_a_2d_rooms_does_not(worl
     before = (sprite.center_x, sprite.center_y)
     move_entity_with_collision(flat, sprite, 3.0, 4.0)
     assert (sprite.center_x, sprite.center_y) == (before[0] + 3.0, before[1] + 4.0)
-    assert sprite.mesh_entity_data["elevation"] == 0.0 and not hasattr(sprite, "mesh_hd2d_at")
+    assert sprite.mesh_entity_data["elevation"] == 0.0
 
 
 # ------------------------------------------------------------------ a companion, the bridge and under it
@@ -215,71 +235,54 @@ def test_an_enemy_from_up_the_stairs_comes_down_and_both_are_on_one_level(world:
 
 
 @pytest.mark.parametrize("z", [2.0, 0.6])
-def test_an_enemy_an_old_save_left_hanging_is_on_the_ground_before_it_attacks(world: World, z: float) -> None:
-    hero, goblin = character(10, 3, tag="player", name="hero"), character(10.9, 3, z)
-    ai = EnemyAI(goblin, room_of(world, hero, goblin), detect_radius=300, attack_radius=40, speed=60)
-    ai.update(DT)
+def test_an_enemy_an_old_save_left_hanging_is_on_the_ground_and_fights(world: World, z: float) -> None:
+    hero, goblin = character(10, 3, tag="player", name="hero"), character(12, 3, z)
+    window = room_of(world, hero, goblin)
+    ai = EnemyAI(goblin, window, detect_radius=300, attack_radius=40, speed=60)
+    play(window, MOMENT, ai)
     assert elevation_of(goblin) == 0.0 and same_level(world, hero, goblin)
-
-
-@pytest.mark.parametrize("ai", [EnemyAI, RangedEnemyAI])
-def test_an_enemy_placed_in_the_air_waits_on_the_ground(world: World, ai: Any) -> None:
-    hero, goblin = character(10, 3, tag="player", name="hero"), character(28, 3, 2.0)
-    waiting = ai(goblin, room_of(world, hero, goblin), detect_radius=100)
-    waiting.update(DT)
-    assert feet(goblin) == (28.0, 3.0, 0.0)
 
 
 def attacker(sprite: Any, window: Any, **config: Any) -> PatternAttacker:
     behaviour = PatternAttacker(sprite, window, **{"aggro_range": 400, "leash_range": 600, "speed": 60, "patterns": [
         {"name": "cut", "area": {"shape": "circle", "reach": 1.0, "radius": 0.8}}], **config})
     behaviour._emit = lambda *_a, **_k: None  # type: ignore[method-assign]
+    sprite.mesh_behaviours_runtime.append(behaviour)
     return behaviour
 
 
 @pytest.mark.parametrize("z", [2.0, -0.6])
-def test_a_pattern_attacker_placed_off_its_floor_is_put_on_it_once_and_fights(world: World, z: float) -> None:
+def test_a_pattern_attacker_placed_off_its_floor_is_put_on_it_and_fights(world: World, z: float) -> None:
     hero, goblin = character(10, 3, tag="player", name="hero"), character(14, 3, z)
-    it = attacker(goblin, room_of(world, hero, goblin))
-    for _ in range(int(SEAT_S / DT) - 1):
-        it.update(DT)
-        assert elevation_of(goblin) == z and it.target is None
-    for _ in range(4):
-        it.update(DT)
+    window = room_of(world, hero, goblin)
+    it = attacker(goblin, window)
+    play(window, 3, it)
+    assert elevation_of(goblin) == z and it.target is None, "not before nothing has moved it for a moment"
+    play(window, 30, it)
     assert elevation_of(goblin) == 0.0 and it.target is hero and stands(world, goblin)
     assert it.home[0] == pytest.approx(14, abs=1.0)
 
 
 def test_a_pattern_attacker_placed_partly_in_a_wall_gets_a_home_it_can_stand_on(world: World) -> None:
     goblin = character(13.2, 12)  # (its feet box reaches into the west platform's side at x 13)
-    it = attacker(goblin, room_of(world, goblin))
+    window = room_of(world, goblin)
+    it = attacker(goblin, window)
     assert not stands(world, goblin)
-    for _ in range(60):
-        it.update(DT)
+    play(window, 60, it)
     assert stands(world, goblin) and it.home == (pytest.approx(feet(goblin)[0]), pytest.approx(feet(goblin)[1]))
     assert goblin.mesh_velocity_x == goblin.mesh_velocity_y == 0.0, "and doesn't walk back into it"
 
 
 def test_a_pattern_attacker_set_down_elsewhere_keeps_its_home(world: World) -> None:
     goblin = character(24, 3)
-    it = attacker(goblin, room_of(world, goblin))
-    it.update(DT)
+    window = room_of(world, goblin)
+    it = attacker(goblin, window)
+    play(window, 1, it)
     home = it.home
-    goblin.center_x, goblin.center_y = at(16, 8)
+    _put(goblin, 16, 8)
     goblin.mesh_entity_data["elevation"] = 2 * P
-    for _ in range(40):
-        it.update(DT)
+    play(window, 40, it)
     assert it.home == home and stands(world, goblin) and feet(goblin)[0] > 16.2, "on its way home"
-
-
-def test_a_pattern_attacker_a_script_carries_through_the_air_is_left_to_it(world: World) -> None:
-    hero, climber = character(10, 3, tag="player", name="hero"), character(18.2, 15, 0.5)
-    it = attacker(climber, room_of(world, hero, climber))
-    for i in range(60):  # (2 s, four times SEAT_S)
-        climber.mesh_entity_data["elevation"] = (0.5 + i * 0.01) * P
-        x, y = climber.center_x, climber.center_y
-        it.update(DT)
-        assert (climber.center_x, climber.center_y, elevation_of(climber)) == (x, y, pytest.approx(0.5 + i * 0.01))
 
 
 def test_pattern_attackers_move_and_leash_are_as_a_game_calls_them(world: World) -> None:
@@ -295,12 +298,21 @@ def test_pattern_attackers_move_and_leash_are_as_a_game_calls_them(world: World)
     assert it._within_leash((15.9, 3.0)) and not it._within_leash((16.1, 3.0))
 
 
-# ------------------------------------------------------------------ set down from outside, after it has walked
+# ------------------------------------------------------------------ set down by something else than its own steps
+# (engine.hd2d.runtime.put_down_the_moved, once a frame after everybody's update)
 
 HUNTERS = {**{n: MOVERS[n] for n in ("EnemyAI", "RangedEnemyAI", "FollowTarget", "FollowPath")},
            "PatternAttacker": lambda s, w, hero: attacker(s, w, speed=120, leash_range=9999, aggro_range=9999),
            "Patrol": lambda s, w, hero: PatrolBehaviour(
                s, w, patrol_points=[{"x": hero.center_x, "y": hero.center_y}, {"x": 0, "y": 0}], patrol_speed=120)}
+WAITING = {  # (nobody near, or between two strolls: they take no step)
+    "Wander": lambda s, w: WanderBehaviour(s, w, idle_time_min=9, idle_time_max=9),
+    "ChaseTarget": lambda s, w: ChaseTargetBehaviour(s, w, target_tag="player", acquire_radius_tiles=2),
+    "FleeFromTarget": lambda s, w: FleeFromTargetBehaviour(s, w, target_tag="player", safe_distance=2, trigger_distance=1),
+    "PatrolPath": lambda s, w: PatrolPathBehaviour(s, w, waypoints=[[s.center_x, s.center_y], [0, 0]], wait_time=9),
+    "EnemyAI": lambda s, w: EnemyAI(s, w, detect_radius=50),
+    "RangedEnemyAI": lambda s, w: RangedEnemyAI(s, w, detect_radius=50),
+    "PatternAttacker": lambda s, w: attacker(s, w, aggro_range=50)}
 
 
 def _put(sprite: Any, x_m: float, y_m: float) -> None:
@@ -330,52 +342,120 @@ def _knocked(it: Any) -> None:
 @pytest.mark.parametrize("outside", [_off_the_hill, _into_the_hill, _lifted, _knocked])
 def test_whoever_is_set_down_at_another_height_goes_on_from_the_floor_there(world: World, mover: str, outside: Any) -> None:
     """A cutscene or a script moves one that has already walked: it hung, or stood in the hill, for good."""
-    hero, it = character(16, 3, tag="player", name="hero"), character(16.0 - 6, 14, 2.0)
+    hero, it = character(16, 3, tag="player", name="hero"), character(16.0 - 6, 14, 2.0, behaviour=mover)
     window = room_of(world, hero, it)
     behaviour = HUNTERS[mover](it, window, hero)
-    hero.center_x, hero.center_y = at(12, 14)  # (first a walk on the hill)
+    _put(hero, 12, 14)  # (first a walk on the hill)
     hero.mesh_entity_data["elevation"] = 2 * P
-    for _ in range(20):
-        behaviour.update(DT)
+    play(window, 20, behaviour)
     assert stands(world, it) and it.mesh_hd2d_floor == "crossing/col_platform_west"
     _put(hero, 16, 3)
     hero.mesh_entity_data["elevation"] = 0.0
     outside(it)
     assert not stands(world, it)
-    for _ in range(int(SEAT_S / DT) + 5):
-        behaviour.update(DT)
+    play(window, MOMENT + 2, behaviour)
     there = feet(it)
     assert stands(world, it), (mover, there)
     if mover != "PatternAttacker" or outside in (_off_the_hill, _lifted):  # (in the hill's shadow it sees nobody)
-        for _ in range(20):
-            behaviour.update(DT)
-            assert stands(world, it)
+        play(window, 60, behaviour, each=lambda: stands(world, it))
         assert feet(it)[:2] != there[:2], (mover, "it walks on")
+
+
+@pytest.mark.parametrize("waiting", WAITING)
+def test_one_that_waits_is_put_down_too(world: World, waiting: str) -> None:
+    """(It took no step, so it hung until its next stroll, or until somebody came near.)"""
+    hero, it = character(30, 22, tag="player", name="hero"), character(16, 8, behaviour=waiting)
+    window = room_of(world, hero, it)
+    behaviour = WAITING[waiting](it, window)
+    play(window, 2, behaviour)
+    it.mesh_entity_data["elevation"] = 3 * P
+    play(window, MOMENT, behaviour)
+    assert elevation_of(it) == 0.0 and stands(world, it), waiting
 
 
 @pytest.mark.parametrize("mover", HUNTERS)
 def test_one_carried_through_the_air_is_not_put_down_until_it_is_let_go(world: World, mover: str) -> None:
-    hero, it = character(16, 3, tag="player", name="hero"), character(16, 8)
-    behaviour = HUNTERS[mover](it, room_of(world, hero, it), hero)
-    behaviour.update(DT)
+    hero, it = character(16, 3, tag="player", name="hero"), character(16, 8, behaviour=mover)
+    window = room_of(world, hero, it)
+    behaviour = HUNTERS[mover](it, window, hero)
+    play(window, 1, behaviour)
     for i in range(60):  # (2 s: up and along, as a script that climbs a wall)
         place = (16 * P, 8 * P + 18 + i, (0.5 + i * 0.02) * P)
         it.center_x, it.center_y, it.mesh_entity_data["elevation"] = place
-        behaviour.update(DT)
+        play(window, 1, behaviour)
         assert (it.center_x, it.center_y, it.mesh_entity_data["elevation"]) == place, (mover, i)
-    for _ in range(int(SEAT_S / DT) + 5):
-        behaviour.update(DT)
+    play(window, MOMENT, behaviour)
     assert stands(world, it), mover
 
 
-def test_one_a_script_moves_while_it_waits_is_on_the_floor_again(world: World) -> None:
-    hero, it = character(30, 22, tag="player", name="hero"), character(16, 8)
-    waiting = EnemyAI(it, room_of(world, hero, it), detect_radius=50)
-    waiting.update(DT)
-    it.mesh_entity_data["elevation"] = 3 * P
-    for _ in range(8):
-        waiting.update(DT)
-    assert feet(it) == (16.0, 8.0, 0.0)
+@pytest.mark.parametrize("mover", HUNTERS)
+def test_one_a_script_holds_in_the_air_neither_flickers_nor_fills_the_log(world: World, mover: str,
+                                                                          said: pytest.LogCaptureFixture) -> None:
+    """The script sets its place anew every frame: it is put down once, and left there when it is put straight back."""
+    hero, it = character(16, 3, tag="player", name="hero"), character(16, 8, behaviour=mover)
+    window = room_of(world, hero, it)
+    behaviour, down = HUNTERS[mover](it, window, hero), 0
+    for _ in range(120):
+        it.center_x, it.center_y, it.mesh_entity_data["elevation"] = 16 * P, 8 * P + 18, 3 * P
+        play(window, 1, behaviour)
+        down += elevation_of(it) != 3.0
+    assert down <= 1 and len(said.records) == 1, (mover, down)
+    play(window, 2, behaviour)
+    it.mesh_entity_data["elevation"] = 2 * P
+    play(window, MOMENT, behaviour)
+    assert stands(world, it), "let go of elsewhere, it is put down again"
+
+
+@pytest.mark.parametrize("mover", HUNTERS)
+def test_a_cutscene_may_hold_anybody_in_the_air_and_when_it_is_over_they_stand_at_once(world: World, mover: str) -> None:
+    hero, it = character(16, 3, tag="player", name="hero"), character(16, 8, 3.0, behaviour=mover)
+    window = room_of(world, hero, it)
+    behaviour = HUNTERS[mover](it, window, hero)
+    window.cutscene_controller.is_running = True
+    play(window, 90, behaviour, each=lambda: feet(it) == (16.0, 8.0, 3.0))  # (3 s, from the room's first frame)
+    window.cutscene_controller.is_running = False
+    play(window, 1, behaviour)
+    assert stands(world, it), mover
+
+
+def test_a_conversation_or_a_locked_input_stops_the_clock(world: World) -> None:
+    it = character(16, 8, 3.0)
+    window = room_of(world, it)
+    window.is_dialogue_active = lambda: True
+    play(window, 60, each=lambda: elevation_of(it) == 3.0)
+    window.is_dialogue_active = None
+    play(window, 3, each=lambda: elevation_of(it) == 3.0)
+    play(window, MOMENT)
+    assert elevation_of(it) == 0.0
+
+
+def test_ones_own_sequence_may_hold_it_and_lets_go_of_it_at_its_end(world: World) -> None:
+    it = character(16, 8, 3.0)
+    window = room_of(world, it)
+    scene = SequencePlayer(it, window, steps=[{"type": "wait", "duration": 1.0}], lock_player_input=False)
+    it.mesh_behaviours_runtime.append(_playing(scene))
+    play(window, 29, scene, each=lambda: elevation_of(it) == 3.0)
+    play(window, 4, scene)
+    assert elevation_of(it) == 0.0
+
+
+def test_only_who_walks_is_put_down(world: World) -> None:
+    lamp, bird = character(16, 8, 3.0, behaviour="LightSource"), character(18, 8, 3.0, behaviour="Dialogue")
+    hidden, hero = character(20, 8, 3.0), character(22, 8, 3.0, tag="player", name="hero", behaviour="PlayerController")
+    hidden.visible = False
+    window = room_of(world, lamp, bird, hidden, hero)
+    play(window, 60, each=lambda: {elevation_of(s) for s in (lamp, bird, hidden, hero)} == {3.0})
+    hidden.visible = True
+    play(window, MOMENT)
+    assert elevation_of(hidden) == 0.0, "shown, it stands"
+
+
+def test_the_walkers_are_those_the_online_server_knows_as_movers() -> None:
+    """(A new behaviour that walks belongs in both.)"""
+    source = (Path(__file__).resolve().parents[1] / "mesh_net" / "scene_room.py").read_text(encoding="utf-8")
+    movers = next(ast.literal_eval(n.value) for n in ast.parse(source).body if isinstance(n, ast.Assign)
+                  and getattr(n.targets[0], "id", "") == "MOVERS")
+    assert set(movers) - {"NpcSchedule", "PlayerController", "SequencePlayer"} | {"PatternAttacker"} == WALKERS
 
 
 def test_one_whose_floor_a_flag_took_while_it_was_away_is_on_a_floor_when_it_is_back() -> None:
@@ -385,38 +465,72 @@ def test_one_whose_floor_a_flag_took_while_it_was_away_is_on_a_floor_when_it_is_
                                               (4.0, 0.0, 0.0), (8.0, 4.0, 1.0))])
     room = World(parse_hd2d({"ground": {"from": [0, 0], "to": [640, 640]},
                              "structures": [{"id": "d", "model": "d.glb", "x": 0, "y": 0}]}), {"d.glb": deck})
-    hero, it = character(18, 18, tag="player", name="hero"), character(6, 2, 1.0)
-    window = room_of(room, hero, it)
-    EnemyAI(it, window, detect_radius=50).update(DT)
-    assert elevation_of(it) == 1.0
+    it = character(6, 2, 1.0)
+    window = room_of(room, it)
+    play(window, MOMENT)
+    assert it.mesh_hd2d_stood[0] == (it.center_x, it.center_y, 1.0)
     room.set_hidden(frozenset({"d"}))
-    back = EnemyAI(it, window, detect_radius=50)
-    for _ in range(8):
-        back.update(DT)
+    play(window, MOMENT)
     assert feet(it) == (6.0, 2.0, 0.0)
 
 
-def test_waiting_costs_no_move(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_who_stands_where_its_own_steps_left_it_costs_a_comparison(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     hero, archer, goblin = character(16, 3, tag="player", name="hero"), character(16, 8), character(24, 3)
     window = room_of(world, hero, archer, goblin)
     waiting = [RangedEnemyAI(archer, window, detect_radius=2000, attack_radius=2000, flee_radius=0),
                EnemyAI(goblin, window, detect_radius=50)]
-    for each in waiting:
-        each.update(DT)
+    play(window, MOMENT, *waiting)
     monkeypatch.setattr(world, "move", lambda *_a: pytest.fail("a move of nothing"))
     monkeypatch.setattr(world, "stand", lambda *_a, **_k: pytest.fail("looked at the floor"))
-    for _ in range(10):
-        for each in waiting:
-            each.update(DT)
+    play(window, 10, *waiting)
+
+
+# ------------------------------------------------------------------ the player, after a cutscene or a load
+
+
+@pytest.mark.parametrize(("start", "goal", "height"), [
+    ((10, 12, 2.0), (16, 8), 0.0), ((16, 8, 0.0), (10, 12), 2.0), ((16, 3, 0.0), (24, 11), 2.0),
+    ((10, 12, 2.0), (16, 12), 2.0), ((16, 8, 0.0), (16, 12), 0.0)],
+    ids=["off a ledge", "onto a terrace", "to another level", "onto the bridge", "under the bridge"])
+def test_a_player_a_cutscene_moved_stands_where_it_set_them_down_and_can_walk(world: World, start: Any, goal: Any,
+                                                                              height: float) -> None:
+    hero = character(*start, tag="player", name="hero", behaviour="PlayerController")
+    window = room_of(world, hero)
+    scenes = CutsceneController(window)
+    window.cutscene_controller = scenes
+    x, y = at(*goal)
+    scenes.register_cutscenes([{"id": "walk", "steps": [{"type": "move_entity", "entity": "hero", "x": x, "y": y,
+                                                         "duration": 0.0}, {"type": "wait", "duration": 1.0}]}])
+    assert scenes.play_cutscene("walk")
+    while scenes.is_running:
+        scenes.update(DT)
+        if scenes.is_running:
+            play(window, 1)
+            assert elevation_of(hero) == start[2], "it may hold them in the air"
+    play(window, 1)
+    assert feet(hero) == (goal[0], goal[1], pytest.approx(height)) and stands(world, hero)
+    world.move(hero, (3.0, 0.0), [])
+    assert feet(hero)[0] > goal[0], "and they can walk"
+
+
+def test_a_player_a_games_own_script_lifts_is_left_as_it_is(world: World) -> None:
+    hero = character(16, 8, tag="player", name="hero", behaviour="PlayerController")
+    window = room_of(world, hero)
+    play(window, 5)
+    hero.mesh_entity_data["elevation"] = 3 * P
+    window.cutscene_controller.is_running = True  # (a cutscene that moves somebody else)
+    play(window, 5)
+    window.cutscene_controller.is_running = False
+    play(window, 60, each=lambda: elevation_of(hero) == 3.0)
 
 
 # ------------------------------------------------------------------ putting someone on a floor is not felt
 
 
-def test_in_a_running_game_one_a_frame_is_put_on_a_floor_and_the_search_is_spread(world: World) -> None:
-    hero = character(16, 3, tag="player", name="hero")
-    buried = [character(9 + i * 0.7, 12, 0.0, name=f"g{i}") for i in range(5)]  # (in the hill, metres from its edge)
-    window = room_of(world, hero, *buried)
+def test_the_search_is_spread_over_frames_and_a_long_one_holds_nobody_up(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    deep = [character(9.5 + i * 0.3, 12, 0.0, name=f"g{i}") for i in range(3)]  # (in the hill, metres from its edge)
+    easy = [character(26 + i * 0.5, 3, 2.0, name=f"h{i}") for i in range(5)]  # (a floor right under them)
+    window = room_of(world, *deep, *easy)
     looked = [0]
     stand = World.stand
 
@@ -424,49 +538,34 @@ def test_in_a_running_game_one_a_frame_is_put_on_a_floor_and_the_search_is_sprea
         looked[0] += 1
         return stand(self, *a, **k)
 
-    patch = pytest.MonkeyPatch()
-    patch.setattr(World, "stand", counted)
-    try:
-        frames = 0
-        while hanging := [s for s in buried if not world.stands(s)]:
-            world.spots, frames, looked[0] = SPOTS_A_FRAME, frames + 1, 0  # (the game loop: refresh_structures)
-            for s in buried:
-                walk(window, s, 0.0, 0.0)
-            assert looked[0] <= SPOTS_A_FRAME + 40, "no frame looks at more"
-            assert sum(world.stands(s) for s in hanging) <= 1, "one a frame"
-            assert frames < 100
-    finally:
-        patch.undo()
-        world.spots = None
-    assert frames >= 5
+    monkeypatch.setattr(World, "stand", counted)
+    done: dict[str, int] = {}
+    for frame in range(200):
+        looked[0] = 0
+        play(window, 1)
+        assert looked[0] <= SPOTS_A_FRAME + 60, "no frame looks at more"
+        done.update({s.mesh_name: frame for s in (*deep, *easy) if s.mesh_name not in done and world.stands(s)})
+    assert len(done) == 8, done
+    assert max(done[s.mesh_name] for s in easy) == min(done.values()) < min(done[s.mesh_name] for s in deep), done
 
 
-def test_a_search_begins_anew_when_the_character_is_moved_meanwhile(world: World) -> None:
+def test_a_look_round_is_paid_for(world: World) -> None:
+    """(A size where the search asks how far one gets from a spot: that costs as many spots as it is dear.)"""
+    room = deck_by_a_wall()
+    steps = sum(1 for _ in room.search(character(6, 3.4), []))
+    assert steps > REACH_SPOTS
+
+
+def test_a_search_begins_anew_when_the_character_is_moved_meanwhile(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("engine.hd2d.runtime.SPOTS_A_FRAME", 5)
     it = character(10, 12)
     window = room_of(world, it)
-    try:
-        for _ in range(3):
-            world.spots = 5
-            walk(window, it, 0.0, 0.0)
-        assert not stands(world, it)
-        _put(it, 28, 3)
-        it.mesh_entity_data["elevation"] = 3 * P
-        for _ in range(10):
-            world.spots = 5
-            walk(window, it, 0.0, 0.0)
-    finally:
-        world.spots = None
+    play(window, MOMENT + 2)
+    assert not stands(world, it)
+    _put(it, 28, 3)
+    it.mesh_entity_data["elevation"] = 3 * P
+    play(window, MOMENT)
     assert feet(it) == (28.0, 3.0, 0.0), "on the floor under it now, not by where it was"
-
-
-def test_the_game_loop_hands_out_each_frames_spots(world: World) -> None:
-    window = SimpleNamespace(hd2d_renderer=SimpleNamespace(gate_flags=()), hd2d_world=world)
-    try:
-        world.spots = 0
-        refresh_structures(window)
-        assert world.spots == SPOTS_A_FRAME
-    finally:
-        world.spots = None
 
 
 def test_the_walls_near_are_those_there_are_now() -> None:
@@ -480,40 +579,45 @@ def test_the_walls_near_are_those_there_are_now() -> None:
     assert [w.name for w in room._walls_in(3, 3, 5, 5)] == ["a/w"]
 
 
-def test_it_says_once_whom_it_put_where(world: World, caplog: pytest.LogCaptureFixture) -> None:
-    logger = logging.getLogger("engine.hd2d.world")
+@pytest.fixture
+def said(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixture]:
+    """caplog on ``engine.hd2d.runtime`` (engine loggers don't propagate: caplog would miss them)."""
+    logger = logging.getLogger("engine.hd2d.runtime")
     logger.addHandler(caplog.handler)
     try:
         with caplog.at_level(logging.INFO, logger=logger.name):
-            bat = character(28, 3, 2.0, name="Bat")
-            window = room_of(world, bat)
-            window.scene_controller.current_scene_path = "scenes/cave.json"
-            for _ in range(5):
-                walk(window, bat, 1.0, 0.0)
-            said = [r.getMessage() for r in caplog.records]
-            assert len(said) == 1 and "Bat" in said[0] and "scenes/cave.json" in said[0] and "2.00 m up" in said[0]
-            caplog.clear()
-            nowhere = World(parse_hd2d({"ground": {"from": [0, 0], "to": [64, 64]}, "structures": [
-                {"id": "w", "model": "w.glb", "x": 0, "y": 0}]}), {"w.glb": Model(Path("w.glb"), [], [
-                    Collider("w", "wall", [], (0.0, 0.0, 0.0), (2.0, 2.0, 4.0))])})
-            stuck = character(1, 1, name="Mole")
-            for _ in range(5):
-                walk(room_of(nowhere, stuck), stuck, 1.0, 0.0)
-            said = [r.getMessage() for r in caplog.records]
-            assert len(said) == 1 and "Mole" in said[0] and "no free spot" in said[0]
+            yield caplog
     finally:
         logger.removeHandler(caplog.handler)
+
+
+def test_it_says_once_whom_it_put_where(world: World, said: pytest.LogCaptureFixture) -> None:
+    bat = character(28, 3, 2.0, name="Bat")
+    window = room_of(world, bat)
+    window.scene_controller.current_scene_path = "scenes/cave.json"
+    play(window, 60)
+    lines = [r.getMessage() for r in said.records]
+    assert len(lines) == 1 and "Bat" in lines[0] and "scenes/cave.json" in lines[0] and "2.00 m up" in lines[0]
+    said.clear()
+    nowhere = World(parse_hd2d({"ground": {"from": [0, 0], "to": [64, 64]}, "structures": [
+        {"id": "w", "model": "w.glb", "x": 0, "y": 0}]}), {"w.glb": Model(Path("w.glb"), [], [
+            Collider("w", "wall", [], (0.0, 0.0, 0.0), (2.0, 2.0, 4.0))])})
+    window = room_of(nowhere, character(1, 1, name="Mole"))
+    play(window, 300)
+    lines = [r.getMessage() for r in said.records]
+    assert len(lines) == 1 and "Mole" in lines[0] and "no free spot" in lines[0]
 
 
 # ------------------------------------------------------------------ water
 
 
-def _stream(structures: list[dict[str, Any]] | None = None, models: dict[str, Model] | None = None) -> World:
-    """A flat room with a stream along y 19 m, 4 m wide and 1.1 m deep, its water 0.19 m under the ground."""
+def _stream(structures: list[dict[str, Any]] | None = None, models: dict[str, Model] | None = None,
+            depth: float = 1.1) -> World:
+    """A flat room with a stream along y 19 m, 4 m wide and ``depth`` m deep, its water 0.19 m under the ground."""
     scene: Any = {"entities": [], "settings": {"world_width": 1600, "world_height": 1200, "hd2d": {
         "ground": {"texture": "assets/textures/grass.png", "from": [0, 0], "to": [1600, 1200]}}}}
     scene = ops.add_river(scene, "stream", [[4.0, 608.0, 128.0, -6.0], [800.0, 608.0, 128.0, -6.0], [1596.0, 608.0, 128.0, -6.0]])
-    scene = ops.carve_river_bed(scene, "stream", depths=[1.1] * 3)
+    scene = ops.carve_river_bed(scene, "stream", depths=[depth] * 3)
     return World(parse_hd2d({**scene["settings"]["hd2d"], "structures": structures or []}), models or {})
 
 
@@ -528,8 +632,7 @@ def test_an_enemy_waiting_in_deep_water_stays_and_wades_out_to_fight(stream: Wor
     window = room_of(stream, hero, thing)
     it = attacker(thing, window, speed=90)
     hero.visible = False
-    for _ in range(60):
-        it.update(DT)
+    play(window, 60, it)
     assert feet(thing) == (25.0, 19.0, pytest.approx(bed, abs=1e-3)), "two seconds later it is still in the water"
     chaser = EnemyAI(character(20, 19, bed), window, detect_radius=2000, attack_radius=8, speed=90)
     for _ in range(60):
@@ -553,6 +656,36 @@ def test_a_boat_in_a_sequence_goes_down_the_river_and_a_guide_along_the_bank(str
     assert feet(guide)[1] < 18.5, "the guide stops where it gets too deep"
     walk(room_of(stream, guide), guide, 0.0, -3.0)
     assert not getattr(guide, "mesh_hd2d_floats", False)
+
+
+@pytest.mark.parametrize("depth", [0.1, 0.2, 0.35, 0.45])
+def test_a_guide_a_sequence_walks_through_a_ford_in_two_steps_stands_on_the_far_bank(depth: float) -> None:
+    """It stood in the ford between the steps, was taken for a boat and slid into the bank."""
+    ford = _stream(depth=depth)
+    guide = character(10, 14, name="guide")
+    steps = [{"type": "move_to", "x": at(10, y)[0], "y": at(10, y)[1], "speed": 120} for y in (19, 24)]
+    sequence = _playing(SequencePlayer(guide, room_of(ford, guide), steps=steps))
+    lowest = 0.0
+    for _ in range(150):
+        sequence.update(DT)
+        assert stands(ford, guide)
+        lowest = min(lowest, elevation_of(guide))
+    assert feet(guide) == (10.0, pytest.approx(24.0), pytest.approx(0.0)) and lowest < -depth
+
+
+def test_a_boat_a_sequence_sets_elsewhere_lies_on_the_water_there(stream: World) -> None:
+    boat = character(10, 19, -6 / P, name="boat")
+    x, y = at(20, 19)
+    _playing(SequencePlayer(boat, room_of(stream, boat), steps=[{"type": "move_to", "x": x, "y": y, "speed": 0}])).update(DT)
+    assert feet(boat) == (20.0, 19.0, -6 / P)
+
+
+def test_what_lies_on_a_pond_floats(world: World) -> None:
+    pond = {"id": "pond", "x": 640, "y": 640, "elevation": 6, "behaviours": ["WaterSurface"],
+            "behaviour_config": {"WaterSurface": {"width": 256, "height": 256}}}
+    room = World(parse_hd2d({"ground": {"from": [0, 0], "to": [1024, 1024]}}), {}, river.ponds_of([pond]))
+    assert room.floats(character(20, 20, 6 / P)), "on its water, a hand over its bed"
+    assert not room.floats(character(20, 20)) and not room.floats(character(28, 20)), "one wading, one beside it"
 
 
 def test_what_floats_and_what_stands(stream: World, world: World) -> None:
@@ -629,7 +762,6 @@ def test_an_enemy_or_companion_saved_where_it_is_now_too_low_frees_itself_on_its
     window = room_of(low, hero, it)
     behaviour = attacker(it, window) if who == "PatternAttacker" else MOVERS[who](it, window, hero)
     assert not stands(low, it)
-    for _ in range(30):
-        behaviour.update(DT)
+    play(window, 60, behaviour)
     x, y, z = feet(it)
     assert stands(low, it) and y < 4.0 and z == 0.0 and (x < 3.75 or x > 8.25 or y < 0), (who, x, y, z)

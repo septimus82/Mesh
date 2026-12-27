@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 from engine.combat_constants import EVENT_COMBAT_DEATH, EVENT_COMBAT_HIT
 from engine.combat_phases import FACING_VECTORS, TICK_HZ, AttackPattern, AttackRun, Cooldown, cardinal, in_reach, ticks
 from engine.event_emit import emit_gameplay_event
-from engine.hd2d.world import World, elevation_of, place_of, same_level, seat, world_of
+from engine.hd2d.world import World, elevation_of, same_level
 from engine.hud_model import find_player
 from engine.swallowed_exceptions import _log_swallow
 
@@ -53,7 +53,6 @@ if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
 
 MAX_TICKS_PER_FRAME = 5
-SEAT_S = 0.5  # s: one that can't stand where it is, and that nothing moves, is put on a floor after this long
 IMPACT_FLASH_TICKS = 3  # the telegraph stays this long after the impact, marked as landed
 
 _FIELDS = [
@@ -111,9 +110,6 @@ class PatternAttacker(Behaviour):
         self.facing = "down"
         self.tick_count = 0
         self._acc = 0.0
-        self._stood: tuple[float, float, float] | None = None  # (_find_floor: where it last stood: x, y px, elevation m)
-        self._hung: tuple[float, float, float] | None = None  # (... where it hangs)
-        self._hung_for = 0.0
         self._flash = 0
         self._hp: float | None = None  # (read on the first update: a loaded save may restore a lower one first)
         body: Any = entity  # (the entity, for its runtime attributes: mesh_telegraph, mesh_velocity_*)
@@ -265,7 +261,6 @@ class PatternAttacker(Behaviour):
         if self.blocked():
             self.body.mesh_velocity_x = self.body.mesh_velocity_y = 0.0
             return
-        self._find_floor(dt)
         hp = self._health_hp()
         if hp is not None and self._hp is not None and hp < self._hp:
             self.provoked = True
@@ -286,26 +281,13 @@ class PatternAttacker(Behaviour):
             self._acc -= 1.0 / TICK_HZ
             self.step()
         self._walk(dt)
-        if self._hung is None:
-            self._stood = place_of(self.entity)  # (by its own steps: nothing to look at)
 
-    def _find_floor(self, dt: float) -> None:
-        """An HD-2D room: one that can't stand where it is (placed, saved or set down hanging, in the ground or a wall, or
-        under a floor too low for it) can't take a step. It is put on a floor (``seat``) when it has been there for
-        SEAT_S: one that a game's script is carrying through the air (climbing a wall) moves every frame, and is left to
-        the script. One that was at its home there gets a home it can stand on."""
-        world, s = world_of(self.window), self.entity
-        at = place_of(s)
-        if world is None or at == self._stood or at == getattr(s, "mesh_hd2d_nowhere", None):
-            return
-        if at != self._hung:
-            hangs = not world.stands(s)
-            self._hung, self._hung_for, self._stood = (at, 0.0, None) if hangs else (None, 0.0, at)
-            return
-        self._hung_for += dt
-        me = centre_m(s)
-        if self._hung_for >= SEAT_S and seat(self.window, s) and math.dist(me, self.home) < 0.1:
-            self.home = centre_m(s)
+    def put_down(self, dx: float, dy: float) -> None:
+        """An HD-2D room put it on a floor, (dx, dy) px from where it couldn't stand (engine.hd2d.runtime): if that was its
+        home, its home is here now."""
+        me = centre_m(self.entity)
+        if math.dist((me[0] - dx / PX, me[1] - dy / PX), self.home) < 0.1:
+            self.home = me
 
     def _walk(self, dt: float) -> None:
         """Between attacks: towards the engaged target until a pattern reaches it, or home when there is none."""

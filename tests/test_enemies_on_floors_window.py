@@ -2,13 +2,17 @@
 the stone crossing's stairs to the player and the two hit each other (TD6: it stood 2 m up in the air over the grass, and
 neither could), one an old save left hanging is on the ground after loading, and one that a cutscene set down in the air, or
 that a condition brought back there, goes on from the ground. The World is the crossing's, given to
-the window as engine.hd2d.runtime would. Every mover's cases: tests/test_movers_hd2d.py. GL-gated: set MESH_GL_SMOKE=1."""
+the window as engine.hd2d.runtime would, with a stand-in renderer. The last tests play the HD-2D starter village itself: a
+cutscene may hold anybody in the air, and the player it moved can walk, also from a save made while they could not. Every mover's cases: tests/test_movers_hd2d.py. GL-gated: set MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
 
+import json
 import os
+import sys
 from pathlib import Path
 from typing import Any, Iterator
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -50,6 +54,7 @@ def _floors(window: Any) -> None:
 
     window.hd2d_world = World(parse_hd2d({"structures": [{"id": "crossing", "model": "c.glb", "x": 512, "y": 384}],
                                           "ground": {"to": [1024, 768]}}), {"c.glb": load_glb(CROSSING)})
+    window.hd2d_renderer = MagicMock(gate_flags=(), light_ease={})
 
 
 CHASE = {"detect_radius": 600, "lose_radius": 900, "attack_radius": 34, "speed": 120}
@@ -90,7 +95,8 @@ def test_an_enemy_an_old_save_left_in_the_air_is_on_the_ground_when_play_goes_on
     _floors(arena.window)
     goblin = arena.by_id("Goblin")
     assert (goblin.center_x, goblin.mesh_entity_data["elevation"]) == (448, 64), "the save has it 2 m up over the grass"
-    arena.window.on_update(0.05)
+    for _ in range(8):
+        arena.window.on_update(0.05)
     assert (goblin.center_x, goblin.center_y, goblin.mesh_entity_data["elevation"]) == (448, 104, 0.0)
 
 
@@ -146,3 +152,99 @@ def test_an_enemy_a_condition_brings_back_in_the_air_goes_on_from_the_ground(are
     for _ in range(10):
         arena.window.on_update(0.05)
     assert (goblin.center_x, goblin.center_y, goblin.mesh_entity_data["elevation"]) == (512, 264, 0.0)
+
+
+# ------------------------------------------------------------------ the starter village, drawn by its own renderer
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tooling"))
+
+
+@pytest.fixture()
+def village(tmp_path: Path) -> Iterator[Any]:
+    """The village's room, played after ``people`` joined it: ``enter(*people)``."""
+    import hd2d_visual_study as study
+
+    root = study.new_project(tmp_path, "project", stage6a=False)
+    game = study.HiddenGame(root, size=(320, 180))
+    room = root / study.SCENES / "start.json"
+
+    def enter(*people: dict[str, Any], player: tuple[float, float, float]) -> Any:
+        scene = json.loads(room.read_text(encoding="utf-8"))
+        hero = next(e for e in scene["entities"] if e.get("prefab_id") == "player")
+        hero.update(x=player[0] * 32, y=player[1] * 32 + 18, elevation=player[2] * 32)
+        scene["entities"] += people
+        room.write_text(json.dumps(scene), encoding="utf-8")
+        game.load(f"{study.SCENES}/start.json")
+        assert game.window.hd2d_world is not None
+        return game
+
+    try:
+        yield enter
+    finally:
+        game.close()
+
+
+def _carry(game: Any, *steps: dict[str, Any]) -> None:
+    scenes = game.window.cutscene_controller
+    scenes.register_cutscenes([{"id": "carry", "steps": list(steps)}])
+    assert scenes.play_cutscene("carry")
+
+
+def _height(sprite: Any) -> float:
+    return sprite.mesh_entity_data["elevation"] / 32
+
+
+def _to(who: str, x: float, y: float, seconds: float) -> dict[str, Any]:
+    return {"type": "move_entity", "entity": who, "x": x * 32, "y": y * 32 + 18, "duration": seconds}
+
+
+FLYERS = {"Goblin": {"EnemyAI": CHASE}, "Pal": {"FollowTarget": {"follow_target": "Nobody here", "follow_speed": 60}},
+          "Shield": {"PatternAttacker": {"patterns": []}}, "Stroller": {"Wander": {"idle_time_min": 30, "idle_time_max": 30}}}
+
+
+def test_a_cutscene_that_begins_with_the_room_holds_them_in_the_air_and_they_stand_when_it_is_over(village: Any) -> None:
+    people = [_person(name, "enemy", 8 + i * 2, 34, 96, "player", **config) for i, (name, config) in enumerate(FLYERS.items())]
+    game = village(*people, player=(20, 6, 0))
+    _carry(game, _to("Goblin", 8, 32, 0.5), {"type": "wait", "duration": 2.0}, _to("Goblin", 8, 34, 0.5))
+    frames = 0
+    while game.window.cutscene_controller.is_running:
+        game.step(1)
+        frames += 1
+        if game.window.cutscene_controller.is_running:
+            assert {name: _height(game.sprite(name)) for name in FLYERS} == dict.fromkeys(FLYERS, 3.0), frames
+    game.step(1)
+    assert frames > 170 and {name: _height(game.sprite(name)) for name in FLYERS} == dict.fromkeys(FLYERS, 0.0)
+
+
+@pytest.mark.parametrize(("start", "goal", "height"), [
+    ((14, 24, 2), (20, 20), 0.0), ((20, 20, 0), (11, 24), 2.0)], ids=["off the hill", "onto the hill"])
+def test_a_player_a_cutscene_moved_can_walk(village: Any, start: Any, goal: Any, height: float) -> None:
+    game = village(player=start)
+    game.step(5)
+    player = game.player()
+    _carry(game, _to(player.mesh_name, *goal, 0.0), {"type": "wait", "duration": 0.3})
+    game.step(5)
+    assert _height(player) == start[2], "not in the middle of it"
+    game.step(30)
+    x = player.center_x
+    assert _height(player) == pytest.approx(height)
+    game.hold(game.arcade.key.D, 20)
+    assert player.center_x > x + 10, "and the keys move them"
+
+
+def test_a_save_made_while_the_player_was_stuck_in_the_air_loads_on_the_ground(village: Any) -> None:
+    from engine.scene_lifecycle_controller import handle_pending_scene_load
+
+    game = village(player=(14, 24, 2))
+    game.step(5)
+    player = game.player()
+    player.center_x, player.center_y = 20 * 32, 20 * 32 + 18  # (as the game before this left them: nothing put them down)
+    game.step(30)
+    assert _height(player) == 2.0, "a game's own script may set the player's height: only a cutscene's end or a load looks"
+    assert game.window.save_manager.save_game("stuck") and game.window.save_manager.load_game("stuck")
+    handle_pending_scene_load(game.window.scene_controller)
+    game.step(40)
+    player = game.player()
+    assert _height(player) == 0.0 and player.center_x == 640
+    game.hold(game.arcade.key.D, 20)
+    assert player.center_x > 650

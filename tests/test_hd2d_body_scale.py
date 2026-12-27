@@ -475,6 +475,17 @@ def test_at_a_size_under_one_a_rail_they_cant_step_over_keeps_a_loaded_player_in
     assert (hero.center_x, hero.center_y) == (11.0 * P, 1.5 * P + 18)
 
 
+def test_off_a_kerb_goes_by_the_step_of_size_one_and_over_a_rail_by_their_own() -> None:
+    """(Both ways a rail is met: standing in it, and stepping over one thinner than the steps between two spots.)"""
+    walker = level(0.5, walls=((0.3, 10.0, 10.05, 0.0, 20.0),))
+    walker.step = STEP
+    assert walker.stand(10.0, 5.0, 0.0, 0.02, 0.02) is None
+    assert walker._walk_clear((9.9, 5.0, 0.0), (10.15, 5.0, 0.0), 0.01, 0.01, []) is False
+    walker.over = STEP
+    assert walker.stand(10.0, 5.0, 0.0, 0.02, 0.02) is not None
+    assert walker._walk_clear((9.9, 5.0, 0.0), (10.15, 5.0, 0.0), 0.01, 0.01, []) is True
+
+
 def test_at_a_size_under_one_open_ground_and_a_little_walled_yard_are_no_kerb(runtime_log: pytest.LogCaptureFixture) -> None:
     hero = player_at(12.0, 8.0)
     assert kerb(0.5).unstick(hero) == "fits"

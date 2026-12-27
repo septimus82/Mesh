@@ -83,18 +83,12 @@ def refresh_structures(window: Any) -> None:
     A character the change leaves unable to stand (a structure appeared over it, its floor went) is put on the
     nearest spot it can (``World.reseat``): the player, and whoever has moved on the room's floors."""
     renderer = getattr(window, "hd2d_renderer", None)
-    if renderer is None:
-        return
-    from engine.hd2d.world import SPOTS_A_FRAME, World  # noqa: PLC0415  (built only for HD-2D rooms)
-
-    world = getattr(window, "hd2d_world", None)
-    if isinstance(world, World):
-        world.spots = SPOTS_A_FRAME  # (what putting someone on a floor may look at in the next frame: world.seat)
-    if not renderer.gate_flags or renderer.gate_snapshot() == renderer.gate_seen:
+    if renderer is None or not renderer.gate_flags or renderer.gate_snapshot() == renderer.gate_seen:
         return
     hidden = renderer.hidden_now()
     if hidden != renderer.hidden:
         renderer.set_hidden_ids(hidden)
+    world = getattr(window, "hd2d_world", None)
     if world is not None and hidden != world.hidden:
         world.set_hidden(hidden)
         controller = getattr(window, "scene_controller", None)
@@ -102,6 +96,96 @@ def refresh_structures(window: Any) -> None:
         for sprite in list(getattr(controller, "all_sprites", None) or ()):
             if sprite is player or hasattr(sprite, "mesh_hd2d_floor"):
                 world.reseat(sprite)
+
+
+# Who walks on the ground, and so gets a floor where something else than their own steps left them off any (the player:
+# only where a cutscene or a loaded save did). Not a boat, a bird or a lamp: those keep the height they are given.
+WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "FollowPath", "FollowTarget", "Patrol",
+                     "PatrolChase", "PatrolPath", "PatternAttacker", "RangedEnemyAI", "Wander"))
+STILL_S = 0.25  # s: one that a game's script may be carrying is let be until nothing has moved it for this long
+SPOTS_A_FRAME = 120  # how many spots (World.search) are looked at in one frame, shared by all who wait
+
+
+def put_down_the_moved(window: Any, dt: float) -> None:
+    """Once a frame, after everybody's update: a character that isn't where its own steps left it (placed or saved there,
+    or set down there by a cutscene or a game's script), and can't stand there, is put on a floor, whether it chases,
+    waits or strolls, one log line each. Everybody else costs a comparison.
+
+    Nobody is touched while a cutscene runs (it may hold them in the air), or while their own sequence does; when it is
+    over, at once. Otherwise once nothing has moved them for STILL_S (a script may be carrying them, or a cutscene about to
+    begin with the room), and not while a conversation shows or input is locked. SPOTS_A_FRAME are shared by all who wait, so no frame is long and one
+    long search holds nobody up. One that a script puts straight back where it was taken from is left there."""
+    from engine.behaviours.utils import play_blocked  # noqa: PLC0415
+    from engine.hd2d.world import place_of, world_of  # noqa: PLC0415  (built only for HD-2D rooms)
+
+    world = world_of(window)
+    if world is None:
+        return
+    world.tended = True
+    if getattr(window.cutscene_controller, "is_running", False) is True:
+        world.at_once = True
+        return
+    at_once, controller = world.at_once, window.scene_controller
+    if not at_once and play_blocked(window):
+        return
+    world.at_once, world.frame = False, world.frame + 1
+    player, waiting = find_player_sprite(controller), []
+    for sprite in list(controller.all_sprites):
+        carried = getattr(sprite, "mesh_hd2d_carried", False)  # (by a cutscene, or a loaded player)
+        if not (carried if sprite is player else not WALKERS.isdisjoint(getattr(sprite, "mesh_behaviours", None) or ())):
+            continue
+        at = place_of(sprite), world.hidden
+        if (getattr(sprite, "mesh_hd2d_stood", None) == at and not carried) or not sprite.visible:
+            continue
+        left = getattr(sprite, "mesh_hd2d_left", None)
+        if left == (at, world.frame - 1):  # (put back where it was just taken from, or no spot near: it stays)
+            sprite.mesh_hd2d_left = at, world.frame
+            continue
+        wait = getattr(sprite, "mesh_hd2d_wait", None)
+        if wait is None or wait[0] != at:
+            wait = sprite.mesh_hd2d_wait = [at, 0.0, None]  # (where, for how long, its search)
+        if any(getattr(b, "talking", False) is True for b in sprite.mesh_behaviours_runtime):  # (its own sequence)
+            wait[1] = STILL_S
+            continue
+        wait[1] = STILL_S if at_once else wait[1] + dt
+        if wait[1] < STILL_S:
+            continue
+        sprite.mesh_hd2d_carried = False
+        if wait[2] is None:
+            stands = world.stands(sprite)
+            if (carried and world.settle_here(sprite)) or stands:  # (set down on a terrace: on it, not at its foot)
+                sprite.mesh_hd2d_stood = place_of(sprite), world.hidden
+                if not stands:
+                    _say_put_down(window, sprite, at[0])
+                continue
+            wait[2] = world.search(sprite, controller.solid_sprites or ())
+        waiting.append((sprite, wait))
+    for sprite, (at, _still, search) in waiting:
+        for _ in range(max(1, SPOTS_A_FRAME // len(waiting))):
+            if next(search, _DONE) is _DONE:
+                sprite.mesh_hd2d_left, sprite.mesh_hd2d_wait = (at, world.frame), None
+                _say_put_down(window, sprite, at[0])
+                break
+
+
+_DONE = object()
+
+
+def _say_put_down(window: Any, sprite: Any, before: tuple[float, float, float]) -> None:
+    from engine.hd2d.world import place_of  # noqa: PLC0415  (built only for HD-2D rooms)
+
+    now, room = place_of(sprite), window.scene_controller.current_scene_path or "this room"
+    who = getattr(sprite, "mesh_name", None) or getattr(sprite, "mesh_id", None) or "a character"
+    if now == before:
+        logger.warning("[Mesh][HD-2D] %s can't stand at (%.0f, %.0f), %.2f m up, in %s, and there is no free spot near: "
+                       "left there", who, *before, room)
+        return
+    logger.info("[Mesh][HD-2D] %s couldn't stand at (%.0f, %.0f), %.2f m up, in %s: put on the floor at (%.0f, %.0f), "
+                "%.2f m up", who, *before, room, *now)
+    for behaviour in sprite.mesh_behaviours_runtime:
+        tell = getattr(behaviour, "put_down", None)
+        if callable(tell):
+            tell(now[0] - before[0], now[1] - before[1])
 
 
 def settle_loaded_player(world: Any, player: Any, solids: Any = ()) -> None:
@@ -176,7 +260,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         except WindError as exc:  # (still air, the reason kept: the room stands, its decoration flutters as in calm)
             window.hd2d_motion_error = window.hd2d_motion_error or f"its wind is set aside (still air): {exc}"
             logger.error("[Mesh][HD-2D] this room's wind is set aside (still air): %s", exc)
-        from engine.hd2d.world import SPOTS_A_FRAME, build_world  # noqa: PLC0415
+        from engine.hd2d.world import build_world  # noqa: PLC0415
 
         resolve = _contained(resolve_path)
         # (the collision world and the models first: a structure that can't be read fails here, the room drawn 2D; a
@@ -209,7 +293,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             logger.error("[Mesh][HD-2D] this room's backdrop is set aside (off): %s", hd2d.backdrop_error)
         if collision is not None:  # (floors and walls authored in the GLBs; rivers' deep water, #461 R3)
             window.hd2d_world = collision
-            collision.spots = SPOTS_A_FRAME
+            collision.tended = True
             collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)
             window.hd2d_world.on_wade = partial(_wade, window)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
