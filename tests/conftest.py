@@ -4,6 +4,7 @@ import inspect
 import itertools
 import linecache
 import os
+import shutil
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -369,6 +370,22 @@ def lane_collection(pytestconfig):
     """``(whole, rows)``: whether this run collected the whole suite, and each collected test's module and marker names
     (before ``-m``/``-k`` deselect any), from which every lane's selection can be counted (#648)."""
     return (getattr(pytestconfig, "_mesh_whole_suite", False), list(getattr(pytestconfig, "_mesh_lane_rows", [])))
+
+
+@pytest.fixture(scope="session")
+def _hd2d_starter(tmp_path_factory):
+    from engine.project_scaffold import create_project
+
+    root = tmp_path_factory.mktemp("hd2d_starter") / "game"
+    create_project(root, "Game", template_id="hd2d_rpg")
+    return root
+
+
+@pytest.fixture
+def hd2d_game(_hd2d_starter, tmp_path):
+    """A new HD-2D starter project of the test's own, at ``tmp_path / "game"``: a copy of the session's one (making it takes
+    0.3 s). A test of the template itself makes its own."""
+    return shutil.copytree(_hd2d_starter, tmp_path / "game")
 
 
 @pytest.fixture(scope="session")

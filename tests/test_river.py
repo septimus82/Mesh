@@ -153,13 +153,11 @@ def test_the_river_ops_check_everything_before_writing_and_store_it_plainly() ->
         ops.add_river({"entities": [], "settings": {}}, "brook", GENTLE_S["points"])
 
 
-def test_ai_adds_reviews_and_saves_a_river(tmp_path: Path) -> None:
-    from engine.project_scaffold import create_project
+def test_ai_adds_reviews_and_saves_a_river(hd2d_game: Path) -> None:
     from engine.studio_project import Project
 
     assert {"add_river", "set_river", "remove_river"} <= set(authoring.operations())
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     project = Project(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
     room = project.current
     before = project.scene(room)

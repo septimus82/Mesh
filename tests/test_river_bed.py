@@ -197,13 +197,11 @@ def test_rooms_without_rivers_are_as_they_were() -> None:
 
 
 @pytest.mark.integration  # (#422 F13-D: integration)
-def test_ai_carves_and_clears_and_reviews_it_saved_and_undone(tmp_path: Path) -> None:
-    from engine.project_scaffold import create_project
+def test_ai_carves_and_clears_and_reviews_it_saved_and_undone(hd2d_game: Path) -> None:
     from engine.studio_project import Project
 
     assert {"carve_river_bed", "clear_scatter_in_rivers"} <= set(authoring.operations())
-    root = tmp_path / "game"
-    create_project(root, "Game", template_id="hd2d_rpg")
+    root = hd2d_game
     world_file = json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"]
     project = Project(root, world_file)
     room = project.current
