@@ -854,7 +854,7 @@ class Hd2dView:
         only after the player has stepped out of it)."""
         from engine.hd2d.world import NAV_HALF  # noqa: PLC0415
 
-        world = getattr(self.studio.window, "hd2d_world", None)
+        world = self.studio.window.hd2d_world
         lift = self._feet_below_centre(self.studio.project.player or {})
         for dx, dy in ((0.0, -96.0), (0.0, 96.0), (96.0, 0.0), (-96.0, 0.0)):
             x, y = at[0] + dx, at[1] + dy
