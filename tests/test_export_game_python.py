@@ -142,10 +142,14 @@ TRY_TOMLLIB = "try:\n    import tomllib\nexcept ImportError:\n    import tomli a
 OPTIONAL = [
     ("own folder on sys.path", "import os, sys\nsys.path.insert(0, os.path.join('src'))\nimport brain", {"src/brain.py": ""},
      "the exported game will stop at this line. Move it beside main.py or under assets/"),
-    ("sys.path into zip", "import sys\nsys.path.insert(0, 'assets/lib.zip')\nimport brain", {'assets/lib.zip': ''}, "`import brain`"),  # (it runs when exported)
-    ("sys.path into compiled", "import sys\nsys.path.insert(0, 'assets/code')\nimport brain", {'assets/code/brain.pyc': ''}, "`import brain`"),  # (it runs when exported)
-    ("sys.path into pictures only", "import sys\nsys.path.insert(0, 'assets')\nimport sprites", {'assets/sprites/hero.png': ''}, "`import sprites`"),  # (it runs when exported)
-    ("sys.path into scenes", "import sys\nsys.path.insert(0, 'scenes/code')\nimport brain", {'scenes/code/brain.py': ''}, "`import brain`"),  # (it runs when exported)
+    ("sys.path into zip", "import sys\nsys.path.insert(0, 'assets/lib.zip')\nimport brain",
+     {'assets/lib.zip': ''}, "`import brain`"),  # (it runs when exported)
+    ("sys.path into compiled", "import sys\nsys.path.insert(0, 'assets/code')\nimport brain",
+     {'assets/code/brain.pyc': ''}, "`import brain`"),  # (it runs when exported)
+    ("sys.path into pictures only", "import sys\nsys.path.insert(0, 'assets')\nimport sprites",
+     {'assets/sprites/hero.png': ''}, "`import sprites`"),  # (it runs when exported)
+    ("sys.path into scenes", "import sys\nsys.path.insert(0, 'scenes/code')\nimport brain",
+     {'scenes/code/brain.py': ''}, "`import brain`"),  # (it runs when exported)
     ("tomllib", TRY_TOMLLIB, {}, "main.py line 6: `import tomli as tomllib`"),
     ("version", "import sys\nif sys.version_info < (3, 11):\n    import tomli", {}, "main.py line 5: `import tomli`"),
     ("platform", "import sys\nif sys.platform == 'darwin':\n    import AppKit", {}, "`import AppKit`"),
