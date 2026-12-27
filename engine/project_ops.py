@@ -256,6 +256,9 @@ def ensure_entity_ids(scene: Doc, scene_key: str) -> Doc:
     return out
 
 
+ELEVATION_LIMITS = (-4000, 4000)  # px an object may stand above (or, in a hollow, below) the room's ground: one limit for every place
+
+
 def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, elevation: float = 0.0) -> tuple[Doc, str]:
     """A new object of a project object type (prefab), at ``(x, y)``; returns its id. In an HD-2D room
     ``elevation`` (px) puts it on a floor that far up (a platform 2 m up is 64): it stands on that floor."""
@@ -264,7 +267,7 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
     entity_id = unique_entity_id(out, make_entity_id(scene_key, prefab_id, x, y))
     entity = build_prefab_entity_definition(prefab, prefab_id, x, y, out, entity_id=entity_id)
     if elevation:
-        height = _number(elevation, "The height (elevation)", 0, 4000)
+        height = _number(elevation, "The height (elevation)", *ELEVATION_LIMITS)
         if height:
             entity["elevation"] = round(height, 2)
     out.setdefault("entities", []).append(entity)
@@ -289,7 +292,7 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     if elevation is not None:
         pasted.pop("elevation", None)
         if elevation:
-            pasted["elevation"] = round(_number(elevation, "The height (elevation)", 0, 4000), 2)
+            pasted["elevation"] = round(_number(elevation, "The height (elevation)", *ELEVATION_LIMITS), 2)
     pasted["id"] = unique_entity_id(out, make_entity_id(scene_key, slug(base), x, y))
     out.setdefault("entities", []).append(pasted)
     return _checked(scene, out), pasted["id"]
@@ -658,7 +661,7 @@ def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_
         "y": ay,
     }
     if elevation:  # (a floor above the ground: the door stands on it, and so does whoever arrives)
-        door["elevation"] = arrival["elevation"] = round(_number(elevation, "The height (elevation)", 0, 4000), 2)
+        door["elevation"] = arrival["elevation"] = round(_number(elevation, "The height (elevation)", *ELEVATION_LIMITS), 2)
     scene["entities"].append(arrival)
 
 

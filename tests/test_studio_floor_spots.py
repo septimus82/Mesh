@@ -25,11 +25,14 @@ CRATE = {"id": "crate", "display_name": "Crate", "entity": {"name": "Crate", "sp
 
 
 class _World:
+    def __init__(self, z: float = 2.0) -> None:
+        self.z = z
+
     def walkable_hit(self, origin: object, direction: object) -> tuple[tuple[float, float, float], str]:
         return (5.3, 3.1, 2.0), "deck"
 
     def stand(self, x: float, y: float, z: float, hw: float, hd: float) -> tuple[float, str]:
-        return 2.0, "deck"
+        return self.z, "deck"
 
 
 @pytest.fixture
@@ -41,11 +44,11 @@ def game(tmp_path: Path) -> Project:
     return project
 
 
-def _studio(project: Project, *, hd2d: bool, clipboard: dict[str, Any] | None = None) -> SimpleNamespace:
+def _studio(project: Project, *, hd2d: bool, clipboard: dict[str, Any] | None = None, z: float = 2.0) -> SimpleNamespace:
     said: list[tuple[str, bool]] = []
     view = SimpleNamespace(_feet_below_centre=lambda entity=None: 0.0, ground_px=lambda x, y: GROUND_BESIDE,
                            ray=lambda x, y: ("origin", "direction"),
-                           studio=SimpleNamespace(window=SimpleNamespace(hd2d_world=_World())))
+                           studio=SimpleNamespace(window=SimpleNamespace(hd2d_world=_World(z))))
     studio = SimpleNamespace(
         project=project, hd2d=SimpleNamespace(active=hd2d, newly_buried=[], object_spot=lambda x, y, entity=None:
                                               Hd2dView.object_spot(view, x, y, entity), ids_under=lambda x, y: []),
@@ -151,3 +154,14 @@ def test_a_2d_room_places_and_pastes_as_before(game: Project) -> None:
 def test_a_pasted_copy_on_the_ground_leaves_no_elevation_where_there_was_none(game: Project) -> None:
     scene, new_id = ops.paste_entity(game.scene(), game.current, _copied(game), 5.0, 6.0, elevation=0.0)
     assert "elevation" not in ops.find_entity(scene, new_id)
+
+
+def test_ground_below_the_rooms_zero_is_a_place_too(game: Project) -> None:
+    """A hollow dug 1 m deep: Place, Paste, Ctrl+V and Add door stand 32 px down, as the room format allows."""
+    studio = _studio(game, hd2d=True, clipboard=_copied(game), z=-1.0)
+    _choose(studio, "Place Crate here")
+    _choose(studio, "Paste Barrel here")
+    studio.paste_here()
+    _choose(studio, "Add door to Cellar")
+    got = [_entity(game, name)["elevation"] for name in ("Crate", "Barrel", "Barrel 2", "Door to Cellar", "Arrival from")]
+    assert got == [-32.0] * 5, (got, studio.said)
