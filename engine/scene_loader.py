@@ -1325,6 +1325,14 @@ def _odd_flags(settings: Any, *, nested: bool = False) -> Iterable[tuple[str, st
                 yield key, name
 
 
+def _player_stats_on() -> bool:
+    """Whether the project's config.json leaves the player stats on (they give the player's Health its maximum)."""
+    from .config import load_config_json  # noqa: PLC0415
+    from .paths import project_root  # noqa: PLC0415
+
+    return bool(load_config_json(str(project_root() / "config.json")).get("player_stats_enabled", True))
+
+
 def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
     """What the game would silently do nothing with, or refuse, although the room's objects are valid each by itself:
     fields the room format doesn't have, flags written in one piece, and a name no object of the room has. For
@@ -1363,6 +1371,11 @@ def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
                 near = difflib.get_close_matches(name.casefold(), [n.casefold() for n in names], n=1)
                 hint = next((f" (did you mean '{n}'?)" for n in sorted(names) if near and n.casefold() == near[0]), "")
                 out.append(f"{label}: {behaviour}'s {key} is '{name}', and nothing in this room has that name{hint}")
+    if player is not None and not _player_stats_on():
+        health = (build_behaviour_config_map(player, player["behaviours"]) or {}).get("Health")
+        if health is not None and "Health" in {row["type"] for row in player["behaviours"]} and "max_hp" not in health:
+            out.append("the player's Health names no maximum and the player stats are switched off (player_stats_enabled "
+                       "in config.json): the player has 1 hit point out of 1; set Health's max_hp")
     return list(dict.fromkeys(out))
 
 
