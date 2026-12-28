@@ -102,3 +102,42 @@ def test_the_online_server_loads_such_a_room(tmp_path: Path) -> None:
     path = tmp_path / "r.json"
     path.write_text(json.dumps(_room(lights=[OLD_LIGHT], background_planes=[OLD_PLANE])), encoding="utf-8")
     assert scene_room.load_scene(path)
+
+
+def test_the_guides_own_example_of_background_planes_is_a_room_the_game_opens() -> None:
+    import re
+
+    from engine.parallax_model import parse_background_planes
+
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "mesh_scene_spec.md").read_text(encoding="utf-8")
+    section = guide[guide.index("## Background Planes (2D parallax)"):guide.index("## Background Layers (Legacy)")]
+    example = re.search(r"```json\s*(\"background_planes\".*?)```", section, re.S)
+    assert example, "the guide shows an example"
+    room = _room(**json.loads("{" + example.group(1) + "}"))
+    assert not_in_the_format(room, "scene.schema.json") == ""
+    assert [p.id for p in parse_background_planes(room)] == ["Sky", "Mountains", "Trees"]
+    assert parse_background_planes(_room(background_planes=[{"asset_path": "a.png"}]))[0].parallax == 0.5  # the guide's default
+
+
+def test_the_old_editors_message_names_a_field_the_game_still_refuses() -> None:
+    odd = dict(OLD_LIGHT, mystery_key=1)
+    said = not_in_the_format(_room(lights=[odd]), "scene.schema.json")
+    assert "mystery_key" in said and "cookie_id" not in said and "color_rgba" not in said
+
+
+def test_one_lights_bad_cookie_value_skips_only_that_cookie() -> None:
+    manager = object.__new__(LightManager)
+    manager._dynamic_handles = []
+    base = {"x": 10.0, "y": 20.0, "radius": 30.0, "cookie_id": "a.png"}
+    manager._static_configs = [dict(base, cookie_scale="big"), dict(base, cookie_id="b.png")]
+    assert [s["cookie_id"] for s in manager._collect_cookie_draw_specs((0.0, 0.0))] == ["b.png"]
+
+
+def test_a_cookie_is_placed_by_the_screen_corner_and_the_zoom() -> None:
+    from types import SimpleNamespace
+
+    from engine.lighting.cookies import _screen_origin
+
+    window = SimpleNamespace(width=320, height=200, camera=SimpleNamespace(zoom=2.0))
+    manager = SimpleNamespace(window=window)
+    assert _screen_origin(manager, (500.0, 300.0)) == ((420.0, 250.0), 2.0)  # (the camera's middle less half the view)

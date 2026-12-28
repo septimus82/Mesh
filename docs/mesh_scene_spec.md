@@ -238,7 +238,7 @@ Each entry is an object (no other field is accepted):
 | ----- | ---- | ------- | ----------- |
 | `asset_path` | string | required | Image path (relative to the project). Export ships it. |
 | `id` | string | | Name, for ordering and messages. |
-| `parallax` | number | `1.0` | Movement factor (0 to 2). |
+| `parallax` | number | `0.5` | Movement factor (0 to 2). |
 | `render_layer` | int | `0` | Lower values draw earlier (further "behind"). |
 | `alpha` | number | `1.0` | Opacity, 0 to 1. |
 | `tint` | 3 or 4 numbers | | Colour multiplied over the picture. |
@@ -266,9 +266,9 @@ Example:
 
 ```json
 "background_planes": [
-  { "id": "Sky", "path": "assets/bg/sky.png", "z": -1000, "parallax": 0.0, "repeat_x": true },
-  { "id": "Mountains", "path": "assets/bg/mountains.png", "z": -900, "parallax": 0.3, "repeat_x": true },
-  { "id": "Trees", "path": "assets/bg/trees.png", "z": -800, "parallax": 0.6, "repeat_x": true }
+  { "id": "Sky", "asset_path": "assets/bg/sky.png", "render_layer": -1000, "parallax": 0.0, "repeat_x": true },
+  { "id": "Mountains", "asset_path": "assets/bg/mountains.png", "render_layer": -900, "parallax": 0.3, "repeat_x": true },
+  { "id": "Trees", "asset_path": "assets/bg/trees.png", "render_layer": -800, "parallax": 0.6, "repeat_x": true }
 ]
 ```
 
