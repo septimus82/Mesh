@@ -46,3 +46,36 @@ def test_a_live_proposals_staged_room_resolves_a_reference_the_same_way() -> Non
     assert _find_scene_entity(room, "guide")["name"] == "Guide"
     assert _find_scene_entity(room, "Guide")["id"] == "guide"
     assert _find_scene_entity(room, "Twin") is None  # (two objects: no reference)
+
+
+# --------------------------------------------------------------------------------------- panels that own the keys
+
+
+@pytest.mark.parametrize("panel", ["inventory_overlay", "shop_panel", "quest_log", "character_panel"])
+def test_an_ai_play_action_is_refused_while_a_panel_owns_the_keys(made: Any, panel: str) -> None:  # noqa: F811
+    """From the base: interact was sent to the open bag (which equips the item under its cursor) and reported done."""
+    from engine import runtime_debug
+    from engine.runtime_play import PlayDriver
+
+    studio = made(HERO, GUIDE)
+    driver = PlayDriver(studio)
+    menu = getattr(studio.window, "main_menu_overlay", None)
+    if menu is not None:
+        assert menu.visible and runtime_debug._panels(studio.window)[0]["kind"] == "MainMenuOverlay"  # (open: it has the keys)
+        menu.visible = False  # (a play-test has none; the test window starts at the menu)
+    assert runtime_debug._panels(studio.window) == []
+    element = getattr(studio.window.ui_controller, panel)
+    assert element is not None
+    (element.set_visible if hasattr(element, "set_visible") else lambda v: setattr(element, "visible", v))(True)
+    assert runtime_debug._panels(studio.window) != []
+    for action in ({"action": "interact"}, {"action": "move", "direction": "up", "frames": 3}, {"action": "attack"},
+                   {"action": "advance"}):
+        before = list(studio.window.input_controller.manager.get_keys_down())
+        refused = driver.start(action)
+        assert refused["ok"] is False and refused["reason"] == "panel_open", (panel, action, refused)
+        assert refused["panels"] == runtime_debug._panels(studio.window)
+        assert list(studio.window.input_controller.manager.get_keys_down()) == before and driver.running is None
+    (element.set_visible if hasattr(element, "set_visible") else lambda v: setattr(element, "visible", v))(False)
+    assert runtime_debug._panels(studio.window) == []
+    assert driver.start({"action": "interact"})["ok"] is True  # (closed: as before)
+    driver.cancel("test over")

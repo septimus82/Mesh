@@ -201,6 +201,14 @@ def _dialogue(window: Any) -> Doc:
     return dialogue_view(window)
 
 
+def _panels(window: Any) -> list[Doc]:
+    """The panels (bag, shop, menu, ...) that have the player's keys now: while one is open, an AI's play action is
+    refused (``runtime_play.open_panels``)."""
+    from engine.runtime_play import open_panels  # noqa: PLC0415
+
+    return open_panels(window)
+
+
 def _game_state(window: Any) -> Doc:
     controller = getattr(window, "game_state_controller", None)
     state = getattr(controller, "state", None)
@@ -319,7 +327,7 @@ def snapshot(studio: Any, *, sequence: int, events: int = EVENTS_DEFAULT) -> Doc
     token = _ROOTS.set((str(Path(root).resolve()), str(root)) if root else ())
     try:
         out.update(status="playing", playtest=playtest_view(playtest), scene=_scene(window, project),
-                   player=_player(window), nearby=_nearby(window), dialogue=_dialogue(window),
+                   player=_player(window), nearby=_nearby(window), dialogue=_dialogue(window), panels=_panels(window),
                    game_state=_game_state(window), quests=_quests(window),
                    events=_events(window, playtest.get("events_before"), limit), diagnostics=_diagnostics(playtest))
     finally:

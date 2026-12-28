@@ -102,6 +102,22 @@ def _not_the_choice(dialogue: Doc, target: int, text: str) -> str:
     return ""
 
 
+PANELS = {"InventoryOverlay": "the bag", "ShopPanel": "a shop", "QuestLog": "the quest log",
+          "CharacterPanel": "the character panel", "MenuStackOverlay": "a menu", "MonsterBattleOverlay": "a battle"}
+
+
+def open_panels(window: Any) -> list[Doc]:
+    """The panels that have the player's keys now (a bag, a shop, a menu, ...): what the game itself calls blocking
+    (``UIElement.blocks_input``, as ``UIController.input_blocked`` reads it), except the conversation box, which
+    ``dialogue_view`` reports. While one is open, pressing interact does that panel's own thing (equips an item), not
+    what it does in the world."""
+    ui = getattr(window, "ui_controller", None)
+    elements = getattr(ui, "ui_elements", None)
+    return [{"panel": PANELS.get(type(element).__name__, type(element).__name__), "kind": type(element).__name__}
+            for element in (elements if isinstance(elements, list) else [])
+            if element is not getattr(ui, "dialogue_box", None) and bool(getattr(element, "blocks_input", False))]
+
+
 def _player(window: Any) -> Any:
     finder = getattr(window.scene_controller, "_find_player_sprite", None)
     return finder() if callable(finder) else None
@@ -136,7 +152,7 @@ class PlayDriver:
         if self.running is not None:
             return _refused("action_running", "Another action is still running; wait for it (its result says when "
                                               "it's done).", action_id=self.running["id"])
-        problem = self._game_problem()
+        problem = self._game_problem() or self._panel_problem()
         if problem:
             return problem
         planned = self._plan(request)
@@ -333,6 +349,18 @@ class PlayDriver:
         if run is not None and run.get("held") is not None:
             key, run["held"] = run["held"], None
             self.window.dispatch_event("on_key_release", key, 0)
+
+    def _panel_problem(self) -> Doc | None:
+        """Why no action may start: a panel has the keys, so what the action presses would go to it (interact would
+        equip an item in the bag), not to the world. Checked when an action starts, not while one runs: an interact
+        that opens a shop has done what it was for."""
+        panels = open_panels(self.window)
+        if not panels:
+            return None
+        names = ", ".join(p["panel"] for p in panels)
+        return _refused("panel_open", f"{names[0].upper() + names[1:]} is open and takes the player's keys: what this "
+                                      "action presses would go to it, not to the game world. Nothing was pressed. "
+                                      "The person closes it (its own key, or Escape) first.", panels=panels)
 
     def _game_problem(self) -> Doc | None:
         window = self.window

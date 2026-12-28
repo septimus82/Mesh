@@ -14,6 +14,11 @@ There is one MCP tool, `debug_play_action(action, direction, frames, choice)`, w
 | `choose` | Moves the choice cursor with `move_up` / `move_down`, then confirms with `interact`. `choice` is a choice's `index` or its exact words. | No choices on screen (`no_choices`); not one of them, or one that can't be made now (`choice_not_available`). |
 | `attack` | Taps the key bound to `attack`, as a player's attack. Combat's cooldown applies (a second attack inside it hits nothing), and so does its aim: it follows the player's movement when the attack lands, else the entity's angle, so a player standing still attacks the same way every time (right, by default). The snapshot shows the result: a defeated enemy is gone from `nearby`, and quest progress is in `game_state`. (`nearby` does not show health, so a hit that doesn't kill is not visible there.) | A conversation is on screen (`dialogue_open`). |
 
+Every action is also refused while a **panel has the player's keys** (`panel_open`): the bag, a shop, the quest log, the
+character panel or a menu takes the same key for its own use (interact in the bag equips an item), so nothing is
+pressed, and the refusal names what is open (`panels`). The snapshot lists them too (`panels`, empty when none is
+open). A person's own keys are unchanged: the panel still takes them as it always did.
+
 It answers `{ok, action, snapshot}`:
 
 - `action` gives the action's `status` (`done` or `cancelled`), where the player and room were `before` and are
