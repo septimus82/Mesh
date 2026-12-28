@@ -58,7 +58,7 @@ from .auto_attack import PX, alive, behaviour_named, centre_m, line_clear, pad_m
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 from .utils import play_blocked
-from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, apart, route_home
+from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, plan, poll
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -129,6 +129,7 @@ class PatternAttacker(Behaviour):
         self.resting = Cooldown()
         self.home = centre_m(entity)
         self._way = WayHome()  # (the way home when its straight walk is blocked)
+        self._home_z, self._home_z_of = elevation_of(entity), self.home  # (the level its home is on, and the home it is for)
         self.target: Any | None = None
         self.run: AttackRun | None = None
         self._warned_short = False
@@ -328,6 +329,8 @@ class PatternAttacker(Behaviour):
     def _walk(self, dt: float) -> None:
         """Between attacks: towards the engaged target until a pattern reaches it, or home when there is none."""
         vx = vy = 0.0
+        if self.target is not None and self._way.home is not None:
+            self._way.clear()  # (a new chase: nothing of the last walk home may spoil the next)
         if self.run is None and self.resting.ready:
             me = centre_m(self.entity)
             goal, short = None, 0.0
@@ -339,13 +342,12 @@ class PatternAttacker(Behaviour):
             elif math.hypot(self.home[0] - me[0], self.home[1] - me[1]) > 0.1:
                 vx, vy = self._home_step(me, dt)
             else:
-                self._way.home = None  # (it is home: the next walk home starts afresh)
+                self._way.clear()  # (it is home: the next walk home starts afresh)
             if goal is not None:
                 d = math.hypot(goal[0] - me[0], goal[1] - me[1])
                 step = min(d - short, self.speed / PX * dt)
                 nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step
-                nx, ny = apart(me, (nx, ny), self._mates())  # (chasers keep a body apart: it slides, nobody is pushed)
-                if self.target is None or self._within_leash((nx, ny)):
+                if self._within_leash((nx, ny)):
                     vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
                     # the step the leash check passed, capped at the goal: a long frame never carries it past
                     # its leash or beyond home
@@ -354,27 +356,34 @@ class PatternAttacker(Behaviour):
         if vx or vy:
             self.facing = cardinal(vx, vy)
 
-    def _mates(self) -> list[tuple[tuple[float, float], float]]:
-        """The other living bodies of its own tag on its level (centre m, half width m): who a chasing enemy keeps apart from."""
-        tag = getattr(self.entity, "mesh_tag", None)
-        if not tag:
-            return []
-        mine = pad_m(self.entity)
-        return [(centre_m(s), mine + pad_m(s)) for s in getattr(self.window.scene_controller, "all_sprites", None) or ()
-                if s is not self.entity and getattr(s, "mesh_tag", None) == tag and alive(s) and self._same_level(s)]
-
     def _home_step(self, me: tuple[float, float], dt: float) -> tuple[float, float]:
-        """One frame of the walk home with no target: straight; held up for BLOCKED_S, by a route the room's navigation
-        finds; none, it stands STAND_S and its home is where it stands. Returns its velocity (``speed`` units)."""
+        """One frame of the walk home with no target: straight; held up for BLOCKED_S, by a route the room shares a search
+        for (it stands while that is looked for, and the search is spread over frames); no way, it stands STAND_S and its
+        home is where it stands. Returns its velocity (``speed`` units)."""
         way = self._way
         if way.home != self.home:  # (a new home, set from outside too: the real game's own workaround sets ``attack.home``)
             way.start(self.home)
+            if self._home_z_of != self.home:  # (set from outside: where it is now, that is the level it is on)
+                self._home_z, self._home_z_of = elevation_of(self.entity), self.home
         if way.standing is not None:
             way.standing += dt
             if way.standing >= STAND_S:
                 self.home = me
+                self._home_z, self._home_z_of = elevation_of(self.entity), me
                 way.start(me)
             return 0.0, 0.0
+        if way.search is not None:
+            state = poll(self.window, way.search)
+            if state == "found":
+                way.route, way.search = way.search.route, None
+            elif state == "stale":  # (the room changed under it: ask again)
+                way.search = plan(self, self.window, me, elevation_of(self.entity), self.home, self._home_z)
+                return 0.0, 0.0
+            elif state != "searching":  # none, or cancelled: no way home
+                way.search, way.standing = None, 0.0
+                return 0.0, 0.0
+            else:
+                return 0.0, 0.0  # (it stands while its way is looked for: no steps, no running on the spot)
         goal = way.route[0] if way.route else self.home
         d = math.hypot(goal[0] - me[0], goal[1] - me[1])
         step = min(d, self.speed / PX * dt)
@@ -385,16 +394,17 @@ class PatternAttacker(Behaviour):
         self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
         now = centre_m(self.entity)
         if way.route and math.hypot(goal[0] - now[0], goal[1] - now[1]) <= REACHED:
-            way.route = way.route[1:]
+            way.route, way.tries = way.route[1:], 0  # (on: the failures were not in a row)
         if step > 0 and math.hypot(now[0] - me[0], now[1] - me[1]) < 0.25 * step:
             way.held += dt
             if way.held >= BLOCKED_S:
                 way.held = 0.0
                 way.tries += 1
-                way.route = route_home(self.entity, self.window, now, self.home) if way.tries <= TRIES else []
-                if not way.route:
+                way.route = []
+                way.search = plan(self, self.window, now, elevation_of(self.entity), self.home, self._home_z) if way.tries <= TRIES else None
+                if way.search is None:
                     way.standing = 0.0  # (no way: it stands, and its home is here after a while)
-                    return 0.0, 0.0
+                return 0.0, 0.0
         else:
             way.held = 0.0
         return (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
