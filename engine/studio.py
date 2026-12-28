@@ -1466,7 +1466,7 @@ class Studio(InspectorMixin, SoundMixin):
             if key:
                 self._held[key], self._held_why[key] = (self._field_context(), value), self.message
                 if key in self._says_beside:
-                    rebuild = True
+                    rebuild, self._scroll_to = True, "refused"
                     if field.active:  # (Enter: it stays the box being typed in)
                         self._focus_after_build = key
             if any(f is field for f, _, _ in self._fields):  # still on screen: still to commit
@@ -1965,7 +1965,8 @@ class Studio(InspectorMixin, SoundMixin):
         heights = [row_height(widget) + 4 for widget in items]
         room = self.window.height - TOP_H - STATUS_H - 24 - reserve
         if not left:
-            if self._scroll_to in rows.anchors:
+            refused = rows.anchors.get("refused") if self._scroll_to == "refused" else None
+            if self._scroll_to in rows.anchors and refused is None:
                 self.panel_scroll = max(0, rows.anchors[self._scroll_to] - 1)
             self._scroll_to = None
         scroll = self.left_scroll if left else self.panel_scroll
@@ -1982,6 +1983,9 @@ class Studio(InspectorMixin, SoundMixin):
             last_page -= 1
             used += heights[last_page]
         start = min(max(0, scroll), last_page)
+        if not left and refused is not None:  # (why a box refused its value: scrolled in from below, no further)
+            while start < refused and sum(heights[start:refused + 1]) > room:
+                start += 1
         shown: list[int] = []
         used = 0.0
         for index in range(start, len(items)):

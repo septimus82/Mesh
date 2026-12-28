@@ -93,3 +93,23 @@ def test_what_an_answer_costs_is_what_it_needs_and_takes_alike() -> None:
     for choice, cost, said in cases:
         got, note = gold_cost(choice)
         assert got == cost and (said in note if said else note == ""), (choice, got, note)
+
+
+@needs_gui
+def test_a_shop_or_loot_row_shows_what_the_game_does_with_it() -> None:
+    from engine.combat_model import drop_odds
+    from engine.studio_items import drop_of, stock_of
+
+    assert [stock_of(e) for e in ({"item_id": "axe"}, {"item_id": "axe", "price": 3.0, "quantity": -1},
+                                  {"item_id": "axe", "price": 3, "quantity": 2, "x": 1})] == [("axe", 0, None), ("axe", 3, None), ("axe", 3, 2)]
+    assert [stock_of(e) for e in ("axe", {}, {"item_id": "axe", "price": "3"}, {"item_id": "axe", "price": -1},
+                                  {"item_id": "axe", "quantity": None}, {"item_id": "axe", "price": 1.5})] == [None] * 6
+    shown: list[tuple[dict[str, Any], Any]] = [
+        ({"item_id": "axe"}, ("axe", 100, 1, 1)), ({"item_id": "axe", "chance": 0.07, "quantity": 2}, ("axe", 7, 2, 2)),
+        ({"item_id": "axe", "min_quantity": 3, "max_quantity": 1}, ("axe", 100, 3, 3)), ({"gold": 7, "chance": 0.5}, (7, 50, 1, 1)),
+        ({"gold": 7, "item_id": "axe"}, None), ({"gold": 7, "max_quantity": 3}, None), ({}, None), ({"item_id": "axe", "chance": "x"}, None)]
+    for entry, want in shown:
+        assert drop_of(entry) == want, entry
+        if want is not None:
+            chance, low, high = drop_odds(entry)
+            assert (chance * 100, low, high) == pytest.approx(want[1:]), "what the game rolls"

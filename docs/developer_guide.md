@@ -445,6 +445,9 @@ item picker, and **+ New item** there asks for its name and what it is for. For 
 select the person, **Dialogue**, click the line, **+ Choice**, then **Takes** > **+ Item**, type `Wolf Pelt`, **+ Make "Wolf
 Pelt"**, **Make it**, and type 5 beside it; **Gives** > **+ Item** > the sword. **Test conversation** tries it with pretend
 items. For a pickup, give an object a picture and the behaviour **Can be picked up**, then **Choose an item...**.
+A shop is an object with a picture and **Shopkeeper**: **+ Item**, then its price, and how many are left (empty: it never runs
+out). For what an enemy leaves behind, give it **Drops items when defeated**: **+ Item** or **+ Gold**, the chance in percent, and
+from how many to how many.
 
 By hand, edit `assets/data/items.json`. One that heals when used from the bag, for a player with `Health`:
 
