@@ -86,3 +86,23 @@ def test_a_cookie_is_laid_over_the_lights_circle(arena: Arena) -> None:
     shaded = _lit(arena, color="#ffffff", cookie_id=cookie, cookie_scale=1.0, cookie_rotation_deg=0.0,
                   cookie_offset_px=[0.0, 0.0])
     assert sum(shaded) < sum(plain) - 60, (plain, shaded)  # (a black cookie darkens the lamp)
+
+
+def _lit_zoomed(arena: Arena, zoom: float, **light: Any) -> tuple[int, int, int]:
+    """A small lamp at world (200, 100) seen at ``zoom`` (camera on (160, 100)): the pixel 60 screen pixels right of where it is."""
+    white = _picture(arena.root / "wall.png", (255, 255, 255))
+    lamp = {"id": "lamp", "type": "point", "x": 200, "y": 100, "radius": 40, "mode": "soft", "intensity": 1.0, **light}
+    _room(arena, background_planes=[{"id": "wall", "asset_path": white, "parallax": 0.0}], lights=[lamp],
+          settings={"lighting_ambient_color": [0, 0, 0]})
+    arena.window.camera.zoom = zoom
+    _frame(arena)
+    _frame(arena)
+    return _frame(arena).getpixel((int(160 + 40 * zoom) + 60, 100))
+
+
+def test_a_cookie_is_laid_over_the_lights_circle_when_zoomed(arena: Arena) -> None:
+    plain = _lit_zoomed(arena, 2.0, color="#ffffff")
+    cookie = _picture(arena.root / "shade.png", (0, 0, 0))
+    shaded = _lit_zoomed(arena, 2.0, color="#ffffff", cookie_id=cookie, cookie_scale=1.0, cookie_rotation_deg=0.0,
+                         cookie_offset_px=[0.0, 0.0])
+    assert sum(plain) > 60 and sum(shaded) < sum(plain) - 30, (plain, shaded)  # (the circle is twice as wide on screen)
