@@ -16,7 +16,7 @@ import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Collection, Iterator
+from typing import Any, Callable, Collection, Iterable, Iterator
 
 from engine import project_context
 from engine.scene_loader import SceneLoader, copy_json
@@ -46,17 +46,37 @@ def find_entity(scene: Doc, entity_id: str) -> Doc:
     raise OpError(f"There is no object with id '{entity_id}' in this room.")
 
 
-def entity_ref(scene: Doc, ref: Any) -> str:
-    """The id of the object ``ref`` names: its id, or its name when exactly one object has it."""
+def find_by_ref(items: Iterable[Any], ref: Any, *, id_of: Callable[[Any], Any] = lambda e: e.get("id"),
+                name_of: Callable[[Any], Any] = lambda e: e.get("name")) -> Any:
+    """The one object ``ref`` means, the way every tool that reads, edits, debugs or deletes an object resolves it (one
+    rule, here): its id first, then its name when exactly one object has it. An id that two objects have (an older room),
+    or a name that several do, is refused with those objects named, never settled by order. An object whose name is
+    another's id is still reached by its own id; the id of the first wins that text."""
     text = str(ref or "").strip()
-    if any(e.get("id") == text for e in entities(scene)):
-        return text
-    named = [e for e in entities(scene) if e.get("name") == text]
-    if len(named) == 1 and named[0].get("id"):
-        return str(named[0]["id"])
+    items = list(items)
+
+    def who(found: list[Any]) -> str:
+        return ", ".join(f"id '{id_of(e)}' (called '{name_of(e)}')" for e in found)
+
+    by_id = [e for e in items if id_of(e) == text]
+    if len(by_id) > 1:
+        raise OpError(f"{len(by_id)} objects have the id '{text}': {who(by_id)}.")
+    if by_id:
+        return by_id[0]
+    named = [e for e in items if name_of(e) == text]
     if len(named) > 1:
-        raise OpError(f"{len(named)} objects are called '{text}'; use an id.")
-    raise OpError(f"There is no object '{text}' in this room.")
+        raise OpError(f"{len(named)} objects are called '{text}'; use an id. They are {who(named)}.")
+    if not named:
+        raise OpError(f"There is no object '{text}' in this room.")
+    return named[0]
+
+
+def entity_ref(scene: Doc, ref: Any) -> str:
+    """The id of the object ``ref`` names: its id, or its name when exactly one object has it (``find_by_ref``)."""
+    found = find_by_ref(entities(scene), ref)
+    if not found.get("id"):
+        raise OpError(f"There is no object '{str(ref or '').strip()}' in this room.")
+    return str(found["id"])
 
 
 # --- id allocation and its #462 R3 scoping; the project being edited -----------------------

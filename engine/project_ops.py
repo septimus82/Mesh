@@ -54,6 +54,7 @@ from engine.project_ops_base import build_prefab_entity_definition as build_pref
 from engine.project_ops_base import entities as entities
 from engine.project_ops_base import entity_behaviours as entity_behaviours
 from engine.project_ops_base import entity_ref as entity_ref
+from engine.project_ops_base import find_by_ref as find_by_ref
 from engine.project_ops_base import find_entity as find_entity
 from engine.project_ops_base import in_project as in_project
 from engine.project_ops_base import in_room as in_room
@@ -346,6 +347,10 @@ def rename_entity(scene: Doc, entity_id: str, name: str) -> Doc:
         raise OpError("A name can't be empty.")
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
+    taken = next((e for e in entities(out) if e is not entity and e.get("id") == name), None)
+    if taken is not None:  # (an id is always found first: a name that is another's id would point tools at it, not here)
+        raise OpError(f"'{name}' is the id of another object (called '{taken.get('name')}'): a tool that is given "
+                      f"'{name}' would reach that object, not this one. Choose another name.")
     old = entity.get("name")
     entity["name"] = name
     # A person called "Elder" should introduce themselves as Elder, unless the

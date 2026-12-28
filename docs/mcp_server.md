@@ -110,7 +110,7 @@ A batch is a list of changes:
 ```
 
 - **`room`**: each change can name a room (room keys come from `read_project`); the default is the current room. A room key names one room for the whole Studio session. A room made again after an undo, with the same name, gets a new key (`cellar_2`), so a proposal for the old room never changes the new one (#462 S4). Read the project again for the new key.
-- **`entity_id`**: takes an object's id or its unique name.
+- **`entity_id`**: takes an object's id or its unique name, the id first. Every tool that names an object (`inspect_entity`, `read_dialogue`, `delete_entity`, `set_behaviour_params`, `debug_interaction`, these changes) resolves it the same way: an id is found before a name, so an object only *called* like another's id is reached by its own id; a name that two objects have is refused, naming both (use an id). Renaming an object to another's id is refused.
 - **`@N`**: the id of the object made by change `N` of the same batch, counting from 0.
 - **All or nothing:** a batch applies completely or not at all, and is one Undo step in the Studio.
 
@@ -182,7 +182,7 @@ Read (the AI's eyes):
 | `list_lights` | List a scene's lights with their `index` and key fields. |
 | `list_quests` | List quest definitions (`id`, title, stage count) from `assets/data/quests.json`. |
 | `inspect_quest` | Return one quest in full detail (stages + raw quest). |
-| `read_dialogue` | Return an entity's dialogue block (keyed on entity `name`). |
+| `read_dialogue` | Return an entity's dialogue block (keyed on the entity `id`, or its unique `name`). |
 | `read_world` | Return the world graph: `start_scene`/`start_spawn`, scenes, links. |
 | `read_tilemap` | Return a scene's tilemap: layers (name/z), per-layer tile arrays, collision layer. |
 | `list_prefabs` | List prefabs (`id` + `display_name`) from `assets/prefabs.json`. |
@@ -190,11 +190,11 @@ Read (the AI's eyes):
 
 The inspect tools key on whatever identifier the matching action op uses, so the
 AI can build, list what's there, inspect one in detail, then refine it precisely:
-`list_entities`/`inspect_entity` on the entity `name` (matching `delete_entity`,
+`list_entities`/`inspect_entity` on the entity `id` or its unique `name`, the id first (matching `delete_entity`,
 `set_behaviour_params`); `list_quests`/`inspect_quest` on the quest `id` (matching
 `edit_quest`, `update_quest_definition`, `delete_quest_definition`); and
 `list_lights` on the light `index` (matching `update_light`, `delete_light`).
-`read_dialogue` keys on the entity `name` (matching `edit_dialogue`), `read_world`
+`read_dialogue` keys on the entity `id` or unique `name` (matching `edit_dialogue`), `read_world`
 on the `world_path` (matching `add_world_scene`/`link_world_scenes`/
 `set_world_start`), and `read_tilemap` on the `scene_path` (matching
 `paint_tiles`). The **build → inspect → refine** loop is now closed

@@ -48,6 +48,7 @@ from engine.behaviours.utils import build_behaviour_config_map, merge_entity_dat
 from engine.hd2d.world import World as Hd2dWorld
 from engine.hd2d.world import elevation_of, same_level
 from engine.prefabs import with_prefab
+from engine.project_ops_base import OpError, find_by_ref
 from engine.runtime_debug import _ROOTS, plain, playtest_view
 from engine.scene_entity_gating import _normalize_flag_list, activator_flags, gate_flags, is_player_entity_payload
 from engine.scene_runtime import room_memory
@@ -80,12 +81,16 @@ def _behaviour_name(behaviour: Any) -> str:
 # --------------------------------------------------------------------- the project as written
 
 def _authored(project: Any, entity_id: str) -> list[tuple[str, str, Doc]]:
-    """``(room key, label, entity)`` for each room of the project holding ``entity_id``, as the person wrote it."""
+    """``(room key, label, entity)`` for each room of the project holding the object ``entity_id`` means (its id, else
+    its unique name: ``find_by_ref``, as every tool resolves it; a room where it is ambiguous raises ``OpError``)."""
     found = []
     for key, label, _path in project.rooms():
-        for entity in (project.scene(key) or {}).get("entities", []) or []:
-            if isinstance(entity, dict) and str(entity.get("id")) == entity_id:
-                found.append((key, label, entity))
+        room = [e for e in (project.scene(key) or {}).get("entities", []) or [] if isinstance(e, dict)]
+        try:
+            found.append((key, label, find_by_ref(room, entity_id)))
+        except OpError as err:
+            if "There is no object" not in str(err):
+                raise
     return found
 
 
@@ -141,11 +146,17 @@ def _flag_sources(project: Any, window: Any, flags: set[str]) -> dict[str, list[
 # --------------------------------------------------------------------- the running game
 
 def _find_sprite(window: Any, entity_id: str) -> Any:
-    for sprite in list(getattr(window.scene_controller, "all_sprites", None) or []):
-        data = getattr(sprite, "mesh_entity_data", None) or {}
-        if str(getattr(sprite, "mesh_id", None) or data.get("id") or "") == entity_id:
-            return sprite
-    return None
+    """The running object ``entity_id`` means (``find_by_ref``: its id, else its unique name; ambiguous: ``OpError``)."""
+    def sprite_id(sprite: Any) -> str:
+        return str(getattr(sprite, "mesh_id", None) or (getattr(sprite, "mesh_entity_data", None) or {}).get("id") or "")
+
+    try:
+        return find_by_ref(list(getattr(window.scene_controller, "all_sprites", None) or []), entity_id, id_of=sprite_id,
+                           name_of=lambda sprite: getattr(sprite, "mesh_name", None))
+    except OpError as err:
+        if "There is no object" in str(err):
+            return None
+        raise
 
 
 def _running_room(window: Any, project: Any) -> str | None:
@@ -181,7 +192,7 @@ def _not_in_room(project: Any, window: Any, entity_id: str, flag: Any) -> tuple[
         return observed, causes, set()
     _key, _label, entity = here[0]
     removed = room_memory.removed_ids(window, str(getattr(window.scene_controller, "room_path", "") or ""))
-    if entity_id in removed and not is_player_entity_payload(entity):  # (#750: never the player)
+    if str(entity.get("id")) in removed and not is_player_entity_payload(entity):  # (#750: never the player)
         observed.append(_cond("in_room", False, "It was collected or defeated earlier in this game (the room "
                                                 "remembers it), so it isn't brought back.", running_room=room))
         return observed, causes, set()
@@ -324,6 +335,14 @@ def diagnose(studio: Any, entity_id: str) -> Doc:
     if not entity_id:
         return {"ok": False, "mode": "live_studio", "reason": "invalid_request",
                 "message": "debug_interaction needs an entity_id (the id a snapshot's `nearby` lists)."}
+    try:
+        return _diagnose(out, studio, window, project, entity_id, playtest)
+    except OpError as err:  # (the reference means several objects: refused, with them named)
+        return {"ok": False, "mode": "live_studio", "reason": "ambiguous_reference", "entity_id": entity_id,
+                "message": str(err)}
+
+
+def _diagnose(out: Doc, studio: Any, window: Any, project: Any, entity_id: str, playtest: Any) -> Doc:
     if studio.mode != "play" or not isinstance(playtest, dict):
         authored = _authored(project, entity_id)
         return {**out, "status": "not_playing", "authored_in": [{"room": k, "label": label} for k, label, _ in authored],
@@ -351,6 +370,8 @@ def _diagnose_playing(out: Doc, studio: Any, window: Any, project: Any, entity_i
     not_analysed: list[Doc] = []
     flags: set[str] = set()
     sprite = _find_sprite(window, entity_id)
+    if sprite is not None:  # (named by its id or its name: from here on, its id)
+        entity_id = out["entity_id"] = str(getattr(sprite, "mesh_id", None) or (sprite.mesh_entity_data or {}).get("id") or entity_id)
     actor = interaction._find_actor(window)
     if sprite is None:
         observed, causes, flags = _not_in_room(project, window, entity_id, flag)

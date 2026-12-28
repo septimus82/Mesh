@@ -5,6 +5,9 @@ play-test, and why not. It reads the running game, through the engine's own inte
 written. It is read-only: no frame advances, no key is pressed, and nothing is set, saved or proposed. It needs no
 permission, like `debug_runtime_snapshot`.
 
+`entity_id` is resolved as every AI tool resolves a reference: the object's id first, then its name when only one
+object has it. A name two objects have is refused (`reason: "ambiguous_reference"`), naming both.
+
 The code is in `engine/runtime_diagnose.py`. It is reached through `StudioAIHost.debug_interaction` and the bridge's
 `GET /live/debug/interaction?entity=...`, on the same authenticated loopback bridge, main-thread queue, timeout and
 refusals as the D1 tools.

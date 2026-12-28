@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from engine.ai_ops import _deep_merge, find_prefab_palette_entry
-from engine.project_ops_base import build_prefab_entity_definition
+from engine.project_ops_base import OpError, build_prefab_entity_definition, find_by_ref
 
 
 @dataclass(frozen=True)
@@ -716,6 +716,9 @@ class EditorLiveOpsController:
             entity = finder_by_id(entity_ref)
             if entity is not None:
                 return entity
+        sprites = getattr(getattr(self._editor.window, "scene_controller", None), "all_sprites", None) or ()
+        if sum(1 for s in sprites if getattr(s, "mesh_name", None) == entity_ref) > 1:
+            return None  # (a name several objects have is no reference: the id first, then a name only when it is one's alone)
         finder_by_name = getattr(self._editor, "_find_entity_by_name", None)
         if callable(finder_by_name):
             return finder_by_name(entity_ref)
@@ -803,14 +806,12 @@ def _find_scene_entity(scene: dict[str, Any], entity_ref: str) -> dict[str, Any]
     entities = scene.get("entities")
     if not isinstance(entities, list):
         return None
-    for entity in entities:
-        if isinstance(entity, dict) and _entity_matches(entity, entity_ref):
-            return entity
-    return None
-
-
-def _entity_matches(entity: dict[str, Any], entity_ref: str) -> bool:
-    return any(entity.get(key) == entity_ref for key in ("id", "entity_id", "name", "mesh_name"))
+    try:  # (the one rule: id first, then a name that is one object's alone; an ambiguous reference finds none)
+        return find_by_ref([e for e in entities if isinstance(e, dict)], entity_ref,
+                           id_of=lambda e: e.get("id") or e.get("entity_id"),
+                           name_of=lambda e: e.get("name") or e.get("mesh_name"))
+    except OpError:
+        return None
 
 
 def _find_scene_entity_by_stable_id(scene: dict[str, Any], entity_ref: str) -> dict[str, Any] | None:
