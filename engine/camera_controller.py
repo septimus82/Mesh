@@ -399,6 +399,13 @@ class CameraController:
         self.default_zoom_speed: float = 5.0
         self.default_padding: float = 0.0
         self.bounds: tuple[float, float, float, float] | None = None
+        # Where the camera stood as a room loaded (configure_from_scene), until its first follow puts it on the
+        # character at once. None: nothing is to be cut (it has been; or the camera was put back on purpose, a hot
+        # reload's, and a camera something else moved since, a game's own on entry, is not cut either).
+        self.arrival_at: tuple[float, float] | None = None
+        # A cutscene's camera_focus or camera_pan (engine.cutscene_controller) in a 2D room: the camera stays here, no
+        # follow, until the cutscene ends (or the next room loads).
+        self.hold: tuple[float, float] | None = None
 
     def initialize_window_cameras(self) -> None:
         """Apply HiDPI viewport/projection matching at boot before the first draw."""
@@ -495,7 +502,15 @@ class CameraController:
 
         self._update_camera_effects(dt)
 
+        if self.hold is not None:  # (the shake still moves it)
+            self.arrival_at = None
+            held_x, held_y = self.clamp_camera_to_world(*self.hold, padding=effective_padding)  # (inside the room, as HD-2D)
+            self._place_camera(held_x + self.shake_state.offset_x, held_y + self.shake_state.offset_y)
+            return
+
         current_x, current_y = self.get_camera_center()
+        arriving = self.arrival_at is not None and self.arrival_at == (current_x, current_y)
+        self.arrival_at = None
         zoom_value = max(1e-6, float(self.zoom_state.current))
         if deadzone_w is not None or deadzone_h is not None:
             dz_w = max(0.0, float(deadzone_w or 0.0))
@@ -506,6 +521,9 @@ class CameraController:
             effective_deadzone = max(0.0, deadzone_px if deadzone_px is not None else self.default_deadzone)
             half_w = effective_deadzone / zoom_value if effective_deadzone > 0.0 else 0.0
             half_h = half_w
+
+        if arriving:  # (a new room's first follow: the character, wherever the last room left the camera)
+            half_w = half_h = 0.0
 
         if half_w > 0.0:
             if target_x > current_x + half_w:
@@ -525,7 +543,9 @@ class CameraController:
         move_x = (target_x - current_x) * max(0.0, effective_lerp) * dt
         move_y = (target_y - current_y) * max(0.0, effective_lerp) * dt
         effective_max_speed = max_speed if max_speed is not None else self.default_max_speed
-        if effective_max_speed is not None and effective_max_speed > 0.0:
+        if arriving:
+            move_x, move_y = target_x - current_x, target_y - current_y
+        elif effective_max_speed is not None and effective_max_speed > 0.0:
             max_step = effective_max_speed * max(0.0, dt)
             dist = math.hypot(move_x, move_y)
             if dist > max_step and dist > 0.0:
@@ -541,14 +561,15 @@ class CameraController:
         else:
             clamped_x, clamped_y = self.clamp_camera_to_world(new_x, new_y, padding=effective_padding)
 
-        final_x = clamped_x + self.shake_state.offset_x
-        final_y = clamped_y + self.shake_state.offset_y
+        self._place_camera(clamped_x + self.shake_state.offset_x, clamped_y + self.shake_state.offset_y)
 
+    def _place_camera(self, x: float, y: float) -> None:
+        camera = self.camera
         move_to = getattr(camera, "move_to", None)
         if callable(move_to):
-            move_to((final_x, final_y), 1.0)
+            move_to((x, y), 1.0)
         else:
-            setattr(camera, "position", (final_x, final_y))
+            setattr(camera, "position", (x, y))
 
     def get_camera_area_for_point(self, x: float, y: float) -> CameraArea | None:
         for area in self.areas:
@@ -847,6 +868,8 @@ class CameraController:
 
     def configure_from_scene(self, settings: dict[str, Any]) -> None:
         camera_settings = settings.get("camera") if isinstance(settings, dict) else None
+        self.arrival_at = self.get_camera_center()  # (the first follow puts the camera on the character: arrival_at)
+        self.hold = None  # (a cutscene's camera step doesn't carry into another room)
         self.areas = []
         self.active_area = None
         self.bounds = None

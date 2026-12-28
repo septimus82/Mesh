@@ -409,6 +409,7 @@ def restore_camera_state(controller: SceneController, snapshot: dict[str, Any] |
     if camera is None:
         return
 
+    controller.window.camera_controller.arrival_at = None  # (put back on purpose: the first follow doesn't cut it)
     pos = snapshot.get("position")
     if pos:
         move_to = getattr(camera, "move_to", None)
