@@ -49,6 +49,13 @@ def test_a_wrong_value_is_refused_and_told_by_validate_never_a_crash(room: dict[
     assert any("the game refuses this room" in w for w in setting_warnings(room, SceneLoader()))
 
 
+def test_the_old_editors_new_light_is_in_the_format_as_it_is_held_in_memory() -> None:
+    """Held in memory, before it is written: a tuple is no array to the room format."""
+    from engine.editor_light_occluder_ops import new_light_payload
+
+    assert not_in_the_format(_room(lights=[new_light_payload(10.0, 20.0)]), "scene.schema.json") == ""
+
+
 def test_a_good_room_loads_whole_and_validate_has_nothing_to_say(tmp_path: Path) -> None:
     room = _room(lights=[json.loads(json.dumps(OLD_LIGHT))], background_planes=[OLD_PLANE])
     path = tmp_path / "r.json"
