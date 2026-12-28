@@ -956,11 +956,12 @@ class Project:
                 changed[map_rel] = updated
         return changed
 
-    def link_rooms(self, key_a: str, at_a: tuple[float, float], key_b: str, at_b: tuple[float, float],
+    def link_rooms(self, key_a: str, at_a: tuple[float, float], key_b: str, at_b: tuple[float, float] | None = None,
                    elevation_a: float = 0.0, arrival_a: tuple[float, float] | None = None) -> None:
         """Connect two rooms with a door in each (at ``at_a`` in room ``key_a``, ``at_b`` in ``key_b``), each with its
         arrival spot. ``elevation_a`` (px; an HD-2D room): the floor the door in ``key_a`` stands on, and ``arrival_a`` where
-        whoever comes back arrives there (None: the usual spot)."""
+        whoever comes back arrives there (None: the usual spot). ``at_b`` None: a spot of ``key_b`` the player can stand on
+        and walk to, near where its player starts (``ops.link_rooms``)."""
         before = self._snapshot()
         ids_a, ids_b = ops.shared_player_ids(self._room(key_a)), ops.shared_player_ids(self._room(key_b))
         # (Studio's door tool: its doors' ids never given back either; an HD-2D arrival spot looks at this project's models)
