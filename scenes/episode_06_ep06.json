@@ -1,6 +1,25 @@
 {
   "entities": [
     {
+      "behaviour_config": {
+        "Combat": {
+          "cooldown": 0.35,
+          "damage": 5,
+          "hitbox_size": 44,
+          "range": 38,
+          "target_tag": "enemy"
+        },
+        "Health": {
+          "hp": 20,
+          "max_hp": 20
+        }
+      },
+      "behaviours": [
+        "PlayerController",
+        "Health",
+        "Combat",
+        "CameraFollow"
+      ],
       "id": "episode_06_ep06_player",
       "layer": "entities",
       "name": "Episode06Player",
