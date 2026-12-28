@@ -11,8 +11,10 @@ its height, and its head and feet can differ (half under a bridge, half in the s
   the map begins, it is drawn at the map's near edge (depth clamping). The map stays as fine as it was, but above the
   box nothing is shaded (such a tree's own top);
 - each shadow-casting lamp's (at most ``MAX_SHADOW_LIGHTS``): six 90-degree faces of distance-to-the-lamp, packed
-  in one atlas (``POINT_FACE`` px a face; a row per such lamp). Lamps and structures don't move, so these are drawn once, when the room's
-  first frame is drawn, and only again when asked (``invalidate``). Characters don't cast lamp shadows. A lamp's own
+  in one atlas (``POINT_FACE`` px a face; a row per such lamp). Lamps don't move and structures seldom do, so
+  these are drawn once, when the room's first frame is drawn, and only again when asked (``invalidate``): all of them,
+  or, told where something changed, the faces that can see it. Into a face goes only what it can see
+  (``faces_reached``). Characters don't cast lamp shadows. A lamp's own
   fixture (``lamp_fixtures``: the lamp post whose lantern it hangs in, or within 0.15 m of) is left out of that
   lamp's map, and only that lamp's: its light starts inside the lantern's closed box, so the box's six faces,
   0.1-0.35 m away, would otherwise be the first thing it meets in every direction and it would light nothing
@@ -35,7 +37,7 @@ from __future__ import annotations
 
 import math
 from array import array
-from typing import Any, Callable
+from typing import Any, Callable, Container, Iterable
 
 from engine.hd2d.camera import _mul
 from engine.hd2d.placement import PIXELS_PER_METRE, model_space
@@ -51,6 +53,8 @@ GL_DEPTH_CLAMP = 0x864F  # (OpenGL 3.2's; arcade has no name for it)
 # The reach stays under the 0.23 m at which an independent panel must still cast the lamp's shadow (#458's test).
 FIXTURE_MAX_M = 1.0
 FIXTURE_REACH_M = 0.15
+Box = tuple[tuple[float, float, float], tuple[float, float, float]]  # (lowest corner, highest corner), m
+EDGE_M = 0.01  # m: how much bigger than it is a box counts when asked what sees it (the GPU's rounding stays inside)
 SOFTNESS_PCF = {"sharp": 0, "soft": 1, "softer": 2}  # filter radius in texels (1, 3 x 3, 5 x 5 samples)
 
 LIGHTING_GLSL = """
@@ -308,20 +312,36 @@ def lamp_fixtures(lamp: tuple[float, float, float], structures: Any, models: dic
     return frozenset(out)
 
 
-def _kept_ranges(spans: Any, skip: frozenset[str]) -> list[tuple[int, int]] | None:
+def _kept_ranges(spans: Any, skip: frozenset[str], unseen: Container[Any] = frozenset()) -> list[tuple[int, int]] | None:
     """The index ranges (first, count) of a draw to keep when the structures in ``skip`` are left out, given its
-    spans (structure id, first, count) in index order; None: draw it whole (no spans, or none of them skipped)."""
-    if not spans or not skip or not any(sid in skip for sid, _, _ in spans):
+    spans (structure id, first, count) in index order; None: draw it whole (no spans, or none of them left out).
+    ``unseen``: structures that wouldn't show: left out too where that costs no further draw (not between two kept)."""
+    if not spans or not any(sid in skip or sid in unseen for sid, _, _ in spans):
         return None
     ranges: list[tuple[int, int]] = []
+    joined = False  # (nothing in ``skip`` since the last range)
     for sid, first, count in spans:
         if sid in skip:
-            continue
-        if ranges and ranges[-1][0] + ranges[-1][1] == first:
-            ranges[-1] = (ranges[-1][0], ranges[-1][1] + count)
-        else:
-            ranges.append((first, count))
+            joined = False
+        elif sid not in unseen:
+            start = ranges.pop()[0] if joined else first
+            ranges.append((start, first + count - start))
+            joined = True
     return ranges
+
+
+def faces_reached(lamp: tuple[float, float, float], radius: float, box: Box) -> frozenset[int]:
+    """The faces (FACES) of the lamp's shadow map that something inside ``box`` can show in (lamp, radius: m); it may
+    name one too many, never one too few. None if all of it is past the radius: a map holds distance / radius, at most
+    1, which is what an empty one holds. Else each face the box has a point in: one farther along the face's axis
+    than across it."""
+    lo = [box[0][k] - lamp[k] - EDGE_M for k in range(3)]
+    hi = [box[1][k] - lamp[k] + EDGE_M for k in range(3)]
+    near = [max(lo[k], -hi[k], 0.0) for k in range(3)]  # its least distance from the lamp along each axis
+    if near[0] ** 2 + near[1] ** 2 + near[2] ** 2 >= radius ** 2:
+        return frozenset()
+    return frozenset(face for face in range(6) if (hi[face // 2] if face % 2 == 0 else -lo[face // 2])
+                     >= max(near[k] for k in range(3) if k != face // 2))
 
 
 def face_matrices(lamp: tuple[float, float, float], radius: float) -> list[list[list[float]]]:
@@ -365,9 +385,16 @@ class Lighting:
         self.sprite_caster = ctx.program(vertex_shader=SPRITE_CASTER_VS, fragment_shader=SPRITE_CASTER_FS)
         self.probe_prog = ctx.program(vertex_shader=PROBE_VS, fragment_shader=PROBE_FS)
         self._lamp_maps_ready = False
+        # While they aren't: the faces (slot, face) to draw again; empty: all of them
+        self._stale_faces: set[tuple[int, int]] = set()
+        # (slot, face) -> what of the static batches is drawn into it (geometry, matrix, ranges), worked out once for as
+        # long as they are the ones ``_standing_of`` describes (their spans)
+        self._standing: dict[tuple[int, int], list[tuple[Any, tuple[float, ...], list[tuple[int, int]] | None]]] = {}
+        self._standing_of: Any = None
         self.fixtures: list[frozenset[str]] = [frozenset()] * len(self.lamps)  # per lamp: its own fixture's ids
         self.shadow_draws = 0  # last frame's draw calls into shadow maps
-        self.lamp_map_renders = 0  # how many times the lamps' maps were drawn
+        self.lamp_map_renders = 0  # how many times the lamps' maps were drawn, whole or in part
+        self.lamp_face_renders = 0  # ... and how many of their faces, in all
 
     @staticmethod
     def _lamp_pos(lamp: Any) -> tuple[float, float, float]:
@@ -408,9 +435,23 @@ class Lighting:
         self._targets += made
         self.sun_map, self.sun_fbo, self.point_map, self.point_fbo = sun_map, sun_fbo, point_map, point_fbo
 
-    def invalidate(self) -> None:
-        """Draw the lamps' shadow maps again before the next frame (after structures or lamps change)."""
-        self._lamp_maps_ready = False
+    def invalidate(self, boxes: Iterable[Box] | None = None) -> None:
+        """Draw the lamps' shadow maps again before the next frame (after structures or lamps change). ``boxes`` (m): all
+        that changed was in these, before or now, so only the faces that can see into one are drawn again."""
+        if boxes is None:
+            self._lamp_maps_ready, self._standing_of = False, None
+            self._stale_faces.clear()
+            return
+        if not self._lamp_maps_ready and not self._stale_faces:
+            return  # (all of them, already)
+        boxes = list(boxes)
+        for lamp, slot in zip(self.lamps, self.lamp_slots):
+            if slot >= 0:
+                for box in boxes:
+                    self._stale_faces.update((slot, face) for face in faces_reached(
+                        self._lamp_pos(lamp), lamp.radius / PIXELS_PER_METRE, box))
+        if self._stale_faces:
+            self._lamp_maps_ready = False
 
     def set_fixtures(self, structures: Any, models: dict[str, Any]) -> None:
         """Find each shadow-casting lamp's own fixture among the room's structures (``lamp_fixtures``)."""
@@ -459,54 +500,36 @@ class Lighting:
     # ------------------------------------------------------------------ shadow passes
     def render_shadows(self, statics: list[tuple[Any, Any, tuple[float, ...]]], sprites: Any | None,
                        sprite_ranges: list[tuple[Any, int, int]],
-                       extra: Callable[[tuple[float, ...]], int] | None = None, spans: Any = None) -> None:
+                       extra: Callable[[tuple[float, ...]], int] | None = None, spans: Any = None,
+                       boxes: Callable[[], dict[Any, Box]] | None = None) -> None:
         """The sun's map (structures and billboards: every frame) and, once, the lamps' maps (structures).
         ``extra(sun_vp)``: draws more into the sun's map (swaying canopies: Milestone 20E), returns how many.
         ``spans``: id(draw) -> its structures' index spans (structure id, first, count), so a lamp's map can leave
-        out its own fixture (the renderer's ``static_spans``); a draw without them is drawn whole."""
+        out its own fixture (the renderer's ``static_spans``); a draw without them is drawn whole.
+        ``boxes()``: structure id, or id(draw) for a draw without spans -> its box (m), asked for when a lamp's map is
+        drawn, so what can't show in it isn't; without a box: always drawn."""
         self.shadow_draws = 0
         if not self.enabled:
             return
         ctx = self.ctx
         previous = ctx.active_framebuffer
         try:
-            self._render_shadows(statics, sprites, sprite_ranges, extra, spans or {})
+            self._render_shadows(statics, sprites, sprite_ranges, extra, spans or {}, boxes)
         finally:
             ctx.disable(GL_DEPTH_CLAMP)
             previous.use()  # whatever was being drawn into before
 
     def _render_shadows(self, statics: list[tuple[Any, Any, tuple[float, ...]]], sprites: Any | None,
                         sprite_ranges: list[tuple[Any, int, int]],
-                        extra: Callable[[tuple[float, ...]], int] | None, spans: Any) -> None:
+                        extra: Callable[[tuple[float, ...]], int] | None, spans: Any,
+                        boxes: Callable[[], dict[Any, Box]] | None) -> None:
         ctx = self.ctx
         self._maps()
+        if spans is not self._standing_of:  # (the static batches were made again)
+            self._standing, self._standing_of = {}, spans
         ctx.enable(ctx.DEPTH_TEST)
         if not self._lamp_maps_ready and self.point_fbo is not None:
-            self.point_fbo.use()
-            self.point_fbo.clear(depth=1.0)
-            prog = self.lamp_caster
-            for i, lamp in enumerate(self.lamps):
-                slot = self.lamp_slots[i]
-                if slot < 0:
-                    continue
-                prog["u_lamp"] = (*self._lamp_pos(lamp), lamp.radius / PIXELS_PER_METRE)
-                skip = self.fixtures[i]
-                kept = [(draw, _kept_ranges(spans.get(id(draw)), skip)) for draw in statics]
-                for face in range(6):
-                    self.point_fbo.viewport = (face * POINT_FACE, slot * POINT_FACE, POINT_FACE, POINT_FACE)
-                    prog["u_vp"] = _column_major(self.face_vps[slot * 6 + face])
-                    for (geometry, _texture, matrix), ranges in kept:
-                        prog["u_model"] = matrix
-                        if ranges is None:
-                            geometry.render(prog)
-                            self.shadow_draws += 1
-                            continue
-                        for first, count in ranges:  # this lamp's own fixture left out (lamp_fixtures)
-                            geometry.render(prog, first=first, vertices=count)
-                            self.shadow_draws += 1
-            self.point_fbo.viewport = (0, 0, *self.point_map.size)
-            self._lamp_maps_ready = True
-            self.lamp_map_renders += 1
+            self._render_lamp_maps(statics, spans, boxes() if boxes is not None else {})
         self.sun_fbo.use()
         self.sun_fbo.clear(depth=1.0)
         ctx.enable(GL_DEPTH_CLAMP)  # (what stands above the room's box, a tall scattered tree say, still casts: #392)
@@ -527,6 +550,47 @@ class Lighting:
                 self.shadow_draws += 1
         if extra is not None:
             self.shadow_draws += extra(vp)
+
+    def _render_lamp_maps(self, statics: list[tuple[Any, Any, tuple[float, ...]]], spans: Any, boxes: dict[Any, Box]) -> None:
+        """The lamps' maps: the stale faces, each cleared and drawn with what it can see, the others as they stand."""
+        fbo, prog, stale = self.point_fbo, self.lamp_caster, self._stale_faces
+        fbo.use()
+        others = [draw for draw in statics if id(draw) not in spans]  # (live structures, scatter, the ground)
+        for i, lamp in enumerate(self.lamps):
+            slot = self.lamp_slots[i]
+            faces = [face for face in range(6) if slot >= 0 and (not stale or (slot, face) in stale)]
+            if not faces:
+                continue
+            at, radius = self._lamp_pos(lamp), lamp.radius / PIXELS_PER_METRE
+            prog["u_lamp"] = (*at, radius)
+            theirs = [(draw, faces_reached(at, radius, boxes[id(draw)]) if id(draw) in boxes else faces) for draw in others]
+            seen: dict[Any, frozenset[int]] = {}  # (the structures')
+            for face in faces:
+                cell = (face * POINT_FACE, slot * POINT_FACE, POINT_FACE, POINT_FACE)
+                fbo.clear(depth=1.0, viewport=cell)  # (that face alone)
+                fbo.viewport = cell
+                prog["u_vp"] = _column_major(self.face_vps[slot * 6 + face])
+                standing = self._standing.get((slot, face))
+                if standing is None:
+                    seen = seen or {key: faces_reached(at, radius, box) for key, box in boxes.items()}
+                    unseen = {key for key, reached in seen.items() if face not in reached}
+                    kept = ((draw, _kept_ranges(spans[id(draw)], self.fixtures[i], unseen)) for draw in statics
+                            if id(draw) in spans)
+                    standing = self._standing[slot, face] = [(draw[0], draw[2], r) for draw, r in kept if r != []]
+                for geometry, matrix, ranges in standing + [(d[0], d[2], None) for d, reached in theirs if face in reached]:
+                    prog["u_model"] = matrix
+                    if ranges is None:
+                        geometry.render(prog)
+                        self.shadow_draws += 1
+                        continue
+                    for first, count in ranges:  # (this lamp's own fixture left out: lamp_fixtures)
+                        geometry.render(prog, first=first, vertices=count)
+                        self.shadow_draws += 1
+                self.lamp_face_renders += 1
+        fbo.viewport = (0, 0, *self.point_map.size)
+        self._lamp_maps_ready = True
+        stale.clear()
+        self.lamp_map_renders += 1
 
     # ------------------------------------------------------------------ measuring
     def probe(self, points: list[tuple[float, float, float, float, float, float, bool]],
@@ -566,3 +630,4 @@ class Lighting:
         for obj in self._targets + [self.caster, self.lamp_caster, self.sprite_caster, self.probe_prog]:
             obj.delete()
         self._targets, self.sun_map, self.point_map, self.sun_fbo, self.point_fbo = [], None, None, None, None
+        self._standing, self._standing_of = {}, None

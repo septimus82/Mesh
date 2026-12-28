@@ -54,7 +54,7 @@ from engine.hd2d.glb import Model, load_glb, model_bytes
 from engine.hd2d.haze import light_of
 from engine.hd2d.haze import onset as haze_onset
 from engine.hd2d.haze import uniforms as haze_uniforms
-from engine.hd2d.lighting import LIGHTING_GLSL, Lighting, lamp_head
+from engine.hd2d.lighting import LIGHTING_GLSL, Box, Lighting, lamp_head
 from engine.hd2d.placement import PIXELS_PER_METRE, billboard_stretch, elevation_px, placement
 from engine.hd2d.precipitation import PrecipitationMaps, key_for
 from engine.hd2d.settings import MAX_LIGHTS, Hd2dSettings
@@ -335,6 +335,15 @@ def _box_in_view(lo: tuple[float, ...], hi: tuple[float, ...], vp: list[list[flo
 
 def _column_major(m: list[list[float]]) -> tuple[float, ...]:
     return tuple(float(m[r][c]) for c in range(4) for r in range(4))
+
+
+def _placed_box(model: Model, matrix: tuple[float, ...]) -> Box:
+    """The box (m) round ``model`` placed by ``matrix`` (column-major)."""
+    lo, hi = model.bounds()
+    ends = [[sorted((matrix[4 * c + r] * lo[c], matrix[4 * c + r] * hi[c])) for c in range(3)] for r in range(3)]
+    (x0, x1), (y0, y1), (z0, z1) = ((matrix[12 + r] + sum(e[0] for e in ends[r]), matrix[12 + r] + sum(e[1] for e in ends[r]))
+                                    for r in range(3))
+    return (x0, y0, z0), (x1, y1, z1)
 
 
 def _linear(c: float) -> float:
@@ -676,6 +685,7 @@ class Hd2dRenderer:
         self._heads: dict[tuple[str, int], tuple[float, float, float]] | None = None  # (_lamp_heads)
         self._glow: dict[int, tuple[float, float, float]] = {}  # id(static draw) -> its lamp-driven glow (lamp heads)
         self.live: dict[str, tuple[str, tuple[float, ...]]] = {}  # id -> (model, matrix)
+        self._authored_boxes: dict[str, Box] | None = None  # (_structure_boxes)
         self.particles: Any = None  # the room's environmental particles (engine.scene_particles), if it has any
         self.fire_sprites: Any = None  # its campfires' logs and flames (engine.fire: a scatter layer, always moving)
         self.fire_particles: Any = None  # ... and their embers and smoke (engine.scene_particles.FireParticles)
@@ -1024,6 +1034,7 @@ class Hd2dRenderer:
             self._build_terrain(self._resolve)
             self.ground = None  # (its quad's buffers stay with the renderer's until it's released)
             self.terrain_version += 1
+            self.lighting.invalidate()  # (sculpted ground casts, all of it; the flat ground never did)
         return self.terrain
 
     def _terrain_casters(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
@@ -1082,12 +1093,13 @@ class Hd2dRenderer:
         self.terrain = terrain
         self.terrain_version += 1
         chunks = list(chunks)
+        before = [self._terrain_boxes[k] for k in chunks if k in self._terrain_boxes]
         try:
             for key in chunks:
                 self._terrain_chunk(key)
         finally:  # (a refused upload stops here: what was rebuilt stands, and rain looks at the ground afresh)
             self.precipitation.invalidate()
-            self._follow_terrain(chunks)
+            self._follow_terrain(chunks, before)
             for layer in (self.scatter, self.fire_sprites):  # scatter (and campfires) stand on the ground as it is now
                 if layer is None or not chunks:
                     continue
@@ -1098,20 +1110,14 @@ class Hd2dRenderer:
                 layer.follow_ground(ox + min(c[0] for c in chunks) * span, oy + min(c[1] for c in chunks) * span,
                                     ox + (max(c[0] for c in chunks) + 1) * span, oy + (max(c[1] for c in chunks) + 1) * span)
 
-    def _follow_terrain(self, chunks: list[tuple[int, int]]) -> None:
-        """The room's box and the lamps' shadow maps after an in-place edit of the ground."""
+    def _follow_terrain(self, chunks: list[tuple[int, int]], before: list[Any]) -> None:
+        """The room's box and the lamps' shadow maps after an in-place edit of the ground (``before``: the chunks'
+        boxes until then: a hill gone casts no more)."""
         box = self._measure_world_box()  # (as a fresh load measures it: it grows and shrinks with the ground)
         if box != self.world_box():
             self._world_box = box
             self.lighting.set_world_box(*box)
-        boxes = [self._terrain_boxes[k] for k in chunks if k in self._terrain_boxes]
-        for lamp, slot in zip(self.lighting.lamps, self.lighting.lamp_slots):
-            if slot < 0:
-                continue
-            p, r = self.lighting._lamp_pos(lamp), lamp.radius / PIXELS_PER_METRE
-            if any(all(b_lo[i] - r <= p[i] <= b_hi[i] + r for i in range(3)) for b_lo, b_hi in boxes):
-                self.lighting.invalidate()  # (its map is drawn again before the next frame)
-                break
+        self.lighting.invalidate(before + [self._terrain_boxes[k] for k in chunks if k in self._terrain_boxes])
 
     def _ground_draws(self, vp: list[list[float]] | None = None) -> list[tuple[Any, Any, tuple[float, ...]]]:
         """The ground: the flat quad, or the sculpted ground's chunks (with ``vp``, only those in the picture)."""
@@ -1457,10 +1463,12 @@ class Hd2dRenderer:
         ids = set(ids)
         if ids == set(self.live) or not self.batched:
             return
+        changed = ids | set(self.live)
+        boxes = self._boxes_now(changed)
         self.live = {st.id: (st.model, _column_major(_placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE,
                                                                 st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
                      for st in self.settings.structures if st.id in ids}
-        self._rebuild_static()
+        self._rebuild_static(boxes + self._boxes_now(changed))
 
     def gate_snapshot(self) -> tuple[bool, ...] | None:
         """The flags the structures' ``show_when`` read, as they are now (None: no flags to read, all shown)."""
@@ -1483,33 +1491,64 @@ class Hd2dRenderer:
     def set_hidden_ids(self, ids: frozenset[str]) -> None:
         """Draw without these structures (batched again, from what an earlier room state baked if it is the same)."""
         if ids != self.hidden:
-            self.hidden = ids
-            self._rebuild_static()
+            changed, self.hidden = ids ^ self.hidden, ids
+            self._rebuild_static(self._boxes_now(changed))
 
-    def _rebuild_static(self) -> None:
+    def _structure_boxes(self) -> dict[str, Box]:
+        """Each structure's box (m) where the room has it (worked out once)."""
+        if self._authored_boxes is None:
+            self._authored_boxes = {st.id: _placed_box(self.models[st.model], _column_major(_placement(
+                st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
+                for st in self.settings.structures}
+        return self._authored_boxes
+
+    def _boxes_now(self, ids: Iterable[str]) -> list[Box]:
+        """The boxes (m) of these structures where they are now: a live one's, where it was moved."""
+        placed = self._structure_boxes()
+        return [_placed_box(self.models[self.live[sid][0]], self.live[sid][1]) if sid in self.live else placed[sid]
+                for sid in ids if sid in self.live or sid in placed]
+
+    def _caster_boxes(self, live: list[tuple[Any, Any, tuple[float, ...]]],
+                      scatter: list[tuple[Any, Any, tuple[float, ...]]]) -> dict[Any, Box]:
+        """``Lighting.render_shadows``'s boxes: the structures' by id, and by id(draw) those of this frame's ``live``
+        draws and ``scatter`` casters. (The sculpted ground has none: it is one draw, under every lamp.)"""
+        boxes: dict[Any, Box] = dict(self._structure_boxes())
+        at = {id(matrix): _placed_box(self.models[model], matrix)  # (a live draw holds its structure's matrix itself)
+              for model, matrix in [*self.live.values(), *([self.preview] if self.preview is not None else [])]}
+        boxes.update((id(draw), at[id(draw[2])]) for draw in live)
+        if self.scatter is not None:
+            boxes.update((id(draw), box) for draw, box in zip(scatter, self.scatter.caster_boxes()))
+        return boxes
+
+    def _rebuild_static(self, boxes: Iterable[Box]) -> None:
+        """Batch the structures again; ``boxes`` (m): of those that come or go, before and now."""
         for buffer in self._static_buffers:
             buffer.delete()
         gone = {id(b) for b in self._static_buffers}
         self._buffers = [b for b in self._buffers if id(b) not in gone]
         self.static, self.static_spans, self.triangles = [], {}, 0
         self._build_structures(skip=set(self.live) | self.hidden)
-        self.lighting.invalidate()
+        self.lighting.invalidate(boxes)
         self.precipitation.invalidate()
 
     def set_live(self, structure_id: str, x: float, y: float, elevation: float, rotation: float, scale: float) -> None:
         """Move a live structure (px, degrees) for this and later frames; its shadows follow."""
-        model = self.live[structure_id][0]
-        self.live[structure_id] = (model, _column_major(_placement(x / PIXELS_PER_METRE, y / PIXELS_PER_METRE,
-                                                                   elevation / PIXELS_PER_METRE, rotation, scale)))
-        self.lighting.invalidate()
+        model, was = self.live[structure_id]
+        matrix = _column_major(_placement(x / PIXELS_PER_METRE, y / PIXELS_PER_METRE, elevation / PIXELS_PER_METRE,
+                                          rotation, scale))
+        if matrix == was:  # (a game may say so every frame of something at rest: every shadow stands)
+            return
+        self.live[structure_id] = (model, matrix)
+        self.lighting.invalidate(_placed_box(self.models[model], m) for m in (was, matrix))
         self.precipitation.invalidate()  # rain falls on it where it is now
 
     def set_preview(self, model: str | None, x: float = 0.0, y: float = 0.0, elevation: float = 0.0,
                     rotation: float = 0.0, scale: float = 1.0) -> None:
         """Show ``model`` (already read into ``models``) where it would be placed, or nothing (None)."""
-        self.preview = None if model is None else (model, _column_major(_placement(
+        was, self.preview = self.preview, None if model is None else (model, _column_major(_placement(
             x / PIXELS_PER_METRE, y / PIXELS_PER_METRE, elevation / PIXELS_PER_METRE, rotation, scale)))
-        self.lighting.invalidate()
+        if self.preview != was:
+            self.lighting.invalidate(_placed_box(self.models[p[0]], p[1]) for p in (was, self.preview) if p is not None)
 
     # ------------------------------------------------------------------ overlay lines (Mesh Studio)
     def draw_lines(self, vp: tuple[float, ...], points: list[tuple[float, float, float]],
@@ -1678,12 +1717,13 @@ class Hd2dRenderer:
         geometry_sprites = self._upload_dynamic(verts, idx) if sprites else None
         live = self.live_draws()
         if solid is None:  # the flat ground receives, never casts; sculpted ground's hills cast too
-            casters = (self.static + live + (self._terrain_casters() if self.terrain is not None else [])
-                       + (self.scatter.casters() if self.scatter is not None else []))
+            strewn = self.scatter.casters() if self.scatter is not None else []
+            casters = self.static + live + (self._terrain_casters() if self.terrain is not None else []) + strewn
             scatter = self.scatter
             extra = (None if scatter is None or not scatter.cast_quads else  # (trees' canopies, as they sway)
                      lambda sun_vp: scatter.draw_casters(sun_vp, self.motion_time, cam.right(), stretch))
-            lighting.render_shadows(casters, geometry_sprites, casting, extra=extra, spans=self.static_spans)
+            lighting.render_shadows(casters, geometry_sprites, casting, extra=extra, spans=self.static_spans,
+                                    boxes=lambda: self._caster_boxes(live, strewn))
         weather = self.particles is not None and solid is None and (camera is None or self.weather_preview)
         maps = self.precipitation_maps() if weather else []  # before the frame's target is in use: cached, mostly
         bloom = self._bloom_frame() if solid is None else None  # (off: anything it held is freed)
