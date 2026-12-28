@@ -766,14 +766,19 @@ class Dialogue(Behaviour):
     def _choice_shortfalls(self, choice: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """What ``choice`` needs and the player is short of: ``(items, counters)``, each a row of what is called for
         (``needed``) and what the player holds (``held``)."""
+        items: list[dict[str, Any]] = []
+        counters: list[dict[str, Any]] = []
         values = getattr(getattr(self.window, "game_state", None), "values", None)
-        held = _held(values).get_count if values is not None else None
-        items = [{"item": item, "needed": count, "held": held(item)}
-                 for item, count in (choice_items_missing(choice, held) if held is not None else [])]
+        if values is not None:
+            held = _held(values).get_count
+            items = [{"item": item, "needed": count, "held": held(item)} for item, count in choice_items_missing(choice, held)]
         get_counter = self.window.get_counter
-        have = (lambda name: float(get_counter(name, 0.0))) if callable(get_counter) else None
-        counters = [{"counter": name, "needed": amount, "held": have(name)}
-                    for name, amount in (counters_missing(choice.get("require_counters") or {}, have) if have else [])]
+        if callable(get_counter):
+            def have(name: str) -> float:
+                return float(get_counter(name, 0.0))
+
+            counters = [{"counter": name, "needed": amount, "held": have(name)}
+                        for name, amount in counters_missing(choice.get("require_counters") or {}, have)]
         return items, counters
 
     def _spends(self, choice: dict[str, Any]) -> bool:
