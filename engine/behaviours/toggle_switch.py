@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Dict
 
 if TYPE_CHECKING:
@@ -39,7 +40,13 @@ from .registry import register_behaviour
     ],
 )
 class ToggleSwitch(Behaviour):
-    """Toggles an internal state and emits an event when interacted with."""
+    """Toggles an internal state and emits an event when interacted with.
+
+    Its position is a fact in room memory (``state``, keyed by the object's authored id): after leaving the room, in a save
+    and until a new game it is as the player left it. Nothing is sent again when it is restored: what it set going
+    keeps its own state (a flag, a counter, a door that remembers). Without an id of its own in the room it starts again."""
+
+    FACT_FIELDS = ("state",)
 
     PARAM_DEFS = {
         "allowed_tag": ParamDef(str, default="player", description="Sprite tag allowed to toggle the switch"),
@@ -59,13 +66,17 @@ class ToggleSwitch(Behaviour):
         self.label = str(label_source)
         self.state = bool(self.config.get("initial_state", False))
 
+    def apply_facts(self, facts: Mapping[str, Any]) -> None:
+        if "state" in facts:
+            self.state = bool(facts["state"])
+
     def on_interact(self, window: BehaviourWindow, actor: Sprite) -> None:
         if self.allowed_tag:
             actor_tag = getattr(actor, "mesh_tag", None)
             if actor_tag != self.allowed_tag:
                 return
 
-        self.state = not self.state
+        self.record_fact("state", not self.state)
         payload = {
             "name": getattr(self.entity, "mesh_name", "<unnamed>"),
             "label": self.label,

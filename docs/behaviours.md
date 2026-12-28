@@ -1889,6 +1889,7 @@ Sells items: E opens its shop (on an object that also talks, once the conversati
 | sell_enabled | If false, vendor will not buy items. | bool | True |
 | sell_whitelist | List of item_ids allowed to sell (if empty, allow all). | array | [] |
 | sell_blacklist | List of item_ids vendor will never buy. | array | [] |
+| restock | false: limited stock that was bought stays sold out (after leaving the room, in a save, until a new game). true: the shop refills each time the room is entered or a save loaded. | bool | False |
 
 Example configuration snippet:
 ```json

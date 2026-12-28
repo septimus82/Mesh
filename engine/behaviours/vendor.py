@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,8 @@ if TYPE_CHECKING:
 # only listen_event opens it, e.g. a conversation choice that sends open_shop ("Let me see your wares").
 OPEN_ON_HELP = ('"interact": E opens it; on an object that also talks, after the conversation. '
                 '"event": only listen_event does (e.g. a conversation choice that sends it).')
+RESTOCK_HELP = ("false: limited stock that was bought stays sold out (after leaving the room, in a save, until a new game). "
+                "true: the shop refills each time the room is entered or a save loaded.")
 _COMPLETED = frozenset({"advance_complete", "choice_complete"})  # (Dialogue's dialogue_finished reasons)
 
 
@@ -41,9 +44,18 @@ def _entity_id(entity: Any) -> Any:
         {"name": "sell_enabled", "type": "bool", "default": True, "description": "If false, vendor will not buy items."},
         {"name": "sell_whitelist", "type": "array", "default": [], "description": "List of item_ids allowed to sell (if empty, allow all)."},
         {"name": "sell_blacklist", "type": "array", "default": [], "description": "List of item_ids vendor will never buy."},
+        {"name": "restock", "type": "bool", "default": False, "description": RESTOCK_HELP},
     ],
 )
 class Vendor(Behaviour):
+    """A shop. What was bought from a limited stock is a fact in room memory (``bought``: how many of each item id, keyed by
+    the object's authored id), so the shop stays sold out after leaving the room, in a save, and until a new game; a
+    game update that changes a quantity counts from the new number. ``restock`` turns that off: it refills as it always
+    did. An object without an id of its own in the room keeps nothing (it refills). Items sold to the shop are not put
+    on its shelf. A shop a game opens with a stock list of its own (``open_shop``) is not remembered."""
+
+    FACT_FIELDS = ("bought",)
+
     PARAM_DEFS = {
         "shop_id": ParamDef(str, default="", description="Logical id of this shop."),
         "currency_counter": ParamDef(str, default="gold", description="GameState counter used as currency."),
@@ -57,6 +69,7 @@ class Vendor(Behaviour):
         "sell_enabled": ParamDef(bool, default=True, description="If false, vendor will not buy items."),
         "sell_whitelist": ParamDef(list, default=[], description="Allowed item_ids to sell (empty=all)."),
         "sell_blacklist": ParamDef(list, default=[], description="Disallowed item_ids."),
+        "restock": ParamDef(bool, default=False, description=RESTOCK_HELP),
     }
 
     def __init__(self, entity, window: BehaviourWindow, **config: Any) -> None:
@@ -74,7 +87,23 @@ class Vendor(Behaviour):
         self._sell_whitelist = [str(x) for x in self.config.get("sell_whitelist", []) or []]
         self._sell_blacklist = [str(x) for x in self.config.get("sell_blacklist", []) or []]
         self._item_db = load_item_database()
+        self.restock = bool(self.config.get("restock", False))
+        self.bought: dict[str, int] = {}  # item id -> how many were bought from a limited stock (a fact)
         self.stock: list[dict[str, Any]] = [self._normalize_entry(entry) for entry in (self.config.get("stock") or [])]
+
+    def apply_facts(self, facts: Mapping[str, Any]) -> None:
+        """Take what was bought off the limited stock now authored (never below 0; an unlimited entry or an item the
+        stock no longer lists is left alone). A shop that restocks takes nothing."""
+        recorded = facts.get("bought")
+        if self.restock or not isinstance(recorded, dict):
+            return
+        bought = {str(k): int(n) for k, n in recorded.items() if isinstance(n, int) and not isinstance(n, bool) and n > 0}
+        self.bought, left = dict(bought), dict(bought)
+        for entry in self.stock:
+            item_id, quantity = entry.get("item_id"), entry.get("quantity", -1)
+            if quantity > 0 and left.get(item_id, 0) > 0:
+                taken = min(quantity, left[item_id])
+                entry["quantity"], left[item_id] = quantity - taken, left[item_id] - taken
 
     def _normalize_entry(self, entry: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
@@ -183,6 +212,9 @@ class Vendor(Behaviour):
         # Decrement stock if finite
         if quantity > 0:
             item["quantity"] = quantity - 1
+            self.bought = {**self.bought, item_id: self.bought.get(item_id, 0) + 1}
+            if not self.restock:
+                self.record_fact("bought", dict(self.bought))
         name = self._resolve_item_name(item_id, item)
         return self._result(
             True,
