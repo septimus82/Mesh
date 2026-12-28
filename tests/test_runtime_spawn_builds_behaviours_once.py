@@ -140,3 +140,29 @@ def test_spawn_effect_leaves_its_effect_on_the_sprite(arena: Arena) -> None:
     effect = effect_of(sprite)
     assert effect is not None and effect in sprite.mesh_behaviours_runtime
     assert sum(type(b).__name__ == "Effect" for b in sprite.mesh_behaviours_runtime) == 1
+
+
+def test_an_object_whose_settings_hold_a_live_object_is_made_and_keeps_it(arena: Arena) -> None:
+    """A game may hand a behaviour the very sprite it is about; the settings are never copied (a sprite can't be)."""
+    hero = arena.by_id("hero")
+    sprite = arena.spawn({**TORCH, "behaviour_config": {"LightSource": {"radius": 120.0, "target": hero}}})
+    assert sprite is not None and sprite in arena.sprites()
+    torch, = sprite.mesh_behaviours_runtime
+    assert torch.config["target"] is hero and _lights_of(arena, sprite) == 1
+
+
+def test_an_object_made_before_a_room_change_and_added_after_it_shines_and_listens(arena: Arena) -> None:
+    sprite = arena.controller._create_sprite({
+        **TORCH, "behaviours": ["LightSource", "SetGameStateOnEvent"],
+        "behaviour_config": {**TORCH["behaviour_config"],
+                             "SetGameStateOnEvent": {"event_type": "bell", "inc_counters": {"heard": 1}}}})
+    arena.enter()  # (the room is left and built anew: what listened and shone in it has ended)
+
+    def ring() -> float:
+        arena.window.event_bus.emit("bell")
+        return float(arena.window.game_state_controller.get_counter("heard", 0))
+
+    arena.controller.add_sprite_to_layer(sprite, "entities")
+    assert _lights_of(arena, sprite) == 1 and ring() == 1
+    sprite.remove_from_sprite_lists()
+    assert _lights_of(arena, sprite) == 0 and ring() == 1, "gone: neither"
