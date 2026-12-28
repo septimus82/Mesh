@@ -22,8 +22,8 @@ ENGINE_EVENTS: frozenset[str] = frozenset({
     "auto_attack_cancelled", "auto_attack_engaged", "auto_attack_hit", "auto_attack_miss", "auto_attack_step",
     "auto_attack_swing", "combat_attack", "combat_damage", "combat_death", "combat_hit", "combat_miss",
     "damage_applied", "died", "encounter_cleared", "enemy_attack", "enemy_attack_commit", "enemy_attack_done",
-    "enemy_attack_impact", "enemy_attack_recovery", "enemy_attack_windup", "enemy_disengaged", "enemy_engaged",
-    "enemy_hurt", "guard_ended", "guard_started", "level_up", "monster_battle_capture_attempt", "monster_battle_ended",
+    "enemy_attack_blocked", "enemy_attack_impact", "enemy_attack_recovery", "enemy_attack_windup", "enemy_disengaged",
+    "enemy_engaged", "enemy_hurt", "guard_ended", "guard_started", "level_up", "monster_battle_capture_attempt", "monster_battle_ended",
     "player_defeated", "player_respawned", "projectile_fired", "projectile_hit",
     # things picked up, opened and used
     "collect", "collected", "collectible_picked", "door_unlocked", "inventory_overlay_closed",
