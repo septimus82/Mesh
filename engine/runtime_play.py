@@ -225,8 +225,13 @@ class PlayDriver:
         if not talking or not choices:
             return _refused("no_choices", "There's no choice on screen to make.", dialogue=dialogue)
         wanted = request.get("choice")
-        target = next((c for c in choices if c["index"] == wanted or (isinstance(wanted, str) and c["text"] == wanted)),
-                      None) if not isinstance(wanted, bool) else None
+        matches = [c for c in choices if c["index"] == wanted or (isinstance(wanted, str) and c["text"] == wanted)] \
+            if not isinstance(wanted, bool) else []
+        can = [c for c in matches if c["available"]]
+        if len(can) > 1:  # (the same words twice, and either can be chosen: not for this to guess)
+            return _refused("choice_ambiguous", f"{wanted!r} is the words of choices {', '.join(str(c['index']) for c in can)}"
+                                                ": choose by its number.", dialogue=dialogue)
+        target = can[0] if can else (matches[0] if matches else None)  # (of the same words, the one that can be chosen)
         if target is None or not target["available"]:
             return _refused("choice_not_available", f"{wanted!r} isn't one of the choices that can be made now.",
                             dialogue=dialogue)
