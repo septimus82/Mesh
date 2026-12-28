@@ -9,6 +9,17 @@ def update(self, delta_time: float) -> None:
     self.updater.handle_update(delta_time, self)
 
 
+def settle_camera(self, delta_time: float) -> None:
+    """The camera follows (once) in a room that has just loaded, whose behaviours did not run this frame."""
+    for sprite in self._iter_layered_sprites():
+        if getattr(sprite, "frozen", False):
+            continue
+        for behaviour in getattr(sprite, "mesh_behaviours_runtime", ()):
+            settle = getattr(behaviour, "settle_arrival", None)
+            if callable(settle):
+                settle(delta_time)
+
+
 def _layer_update_order(self) -> list[str]:
     preferred = ["background", "entities", "foreground"]
     ordered: list[str] = []
@@ -139,6 +150,7 @@ def _late_update_stage(self, delta_time: float) -> None:
 
 
 def bind_runtime_hooks_methods(cls) -> None:
+    cls.settle_camera = settle_camera
     cls._layer_update_order = _layer_update_order
     cls._iter_layered_sprites = _iter_layered_sprites
     cls._deliver_events_to_behaviours = _deliver_events_to_behaviours

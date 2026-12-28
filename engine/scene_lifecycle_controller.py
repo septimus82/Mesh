@@ -38,6 +38,7 @@ logger = get_logger(__name__)
 
 
 def _restore_camera(window: Any, pos: tuple[float, float], zoom: float | None) -> None:
+    window.camera_controller.arrival_at = None  # (put back on purpose: the room's first follow doesn't cut it)
     camera = window.camera
     if camera:
         move_to = getattr(camera, "move_to", None)
@@ -175,6 +176,7 @@ def handle_pending_scene_load(controller: Any) -> bool:
     plan = build_scene_load_plan(inputs)
 
     # Prefer explicitly preserved state (from request_scene_reload), fallback to current
+    hot_reload = controller._preserved_camera_state is not None  # (a load of the room one is in, a respawn's, isn't one)
     controller._preserved_camera_state = None
 
     # A queued reload checks the scene before anything is cleared (F7): refused, the running scene stays as it was.
@@ -220,7 +222,7 @@ def handle_pending_scene_load(controller: Any) -> bool:
     finally:
         reload_check.take(controller, path)
 
-    if plan.is_reload and plan.saved_camera_pos is not None:
+    if hot_reload and plan.is_reload and plan.saved_camera_pos is not None:
         print(f"[Mesh][Scene] Restoring camera to {plan.saved_camera_pos}")
         _restore_camera(controller.window, plan.saved_camera_pos, plan.saved_zoom)
     if plan.is_reload:

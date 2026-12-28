@@ -150,6 +150,9 @@ def _try_fade_scene_change(controller: Any, scene_path: str, spawn_id: str | Non
                     waiting = drop_old_room_events(window)
                 if not perform_scene_change(controller, str(target[0]), spawn_id=target[1]) and waiting is not None and window is not None:
                     window._mesh_event_queue = waiting  # refused: the room that runs on keeps its events (C-05a)
+                settle = getattr(controller, "settle_camera", None)  # (no fade-in: the next picture shows the room)
+                if callable(settle):
+                    settle(1 / 60)
         finally:  # (also when the load raised: the screen comes back; and not over a change asked for during the load)
             if not overlay.is_fading_out:
                 overlay.start_fade_in(fade_in_s, after_load=True)

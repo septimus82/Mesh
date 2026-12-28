@@ -232,6 +232,9 @@ without a line here.
 - **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms. The player is the entity tagged
   `player` (any case, tag or tags), else the one with a `PlayerController`; in a multiplayer client, only this window's
   own avatar (`engine/player_identity.py`).
+  A 2D room's camera is on the player in the first picture after a room change (door, Continue, respawn, New Game: no
+  glide from where the last room left it; HD-2D rooms always did); moving the player inside the room, or a camera your
+  game's own code moved before the first follow, still glides.
 - **Movement AI** - `Wander`, `Patrol`, `PatrolPath`, `FollowPath`, `FollowTarget`, `ChaseTarget`, `FleeFromTarget`,
   `PatrolChase`, `NpcSchedule`, `FloorRoute` (routes over HD-2D floors). In an HD-2D room with floors (a World:
   structures with colliders, sculpted ground or rivers) all of them, `EnemyAI`, `RangedEnemyAI`, `PatternAttacker` and
@@ -610,9 +613,10 @@ without a line here.
   Limits: no gamepad buttons; keys written into a room's own texts stay ("talk with E").
 - **Languages** - engine and project locales (`engine/i18n.py`); exports ship them.
 - **Tweens and cutscenes** - `engine/tweens.py`, `engine/cutscene_runtime`, `CutsceneTrigger`. The camera steps
-  `camera_focus` (cuts to an object) and `camera_pan` (to `x`, `y` in `duration` seconds) work in 2D and HD-2D rooms. An
-  HD-2D camera stays where the step put it, inside the room's camera bounds, until the next camera step or the end of
-  the cutscene, then glides back to the player; in a 2D room `CameraFollow` starts pulling it back at once. Limits: no
+  `camera_focus` (cuts to an object) and `camera_pan` (to `x`, `y` in `duration` seconds) work in 2D and HD-2D rooms. The
+  camera stays where the step put it until the next camera step or the end of the cutscene (a 2D room's `CameraFollow`
+  does not pull it back), inside the room's camera bounds, then glides back to the player.
+  A cutscene cut off by a defeat or another cutscene gives the camera back; a room change puts it on the player, and a `camera_pan` that is still running carries on without holding the new room. A camera step that comes right after a step that changes the room isn't held either (put a short `wait` before it). Limits: no
   zoom or shake step; a save made in the middle loads with the camera on the player until the next camera step.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read. It also bundles the game's own Python files that `main.py` imports (`import helpers`, `from rules import combat`, `from rules import *` with a literal `__all__`; through packages, relative imports and imports inside functions), and nothing else of the project's Python: the build prints their names. It refuses, naming the line, only an import that certainly runs (module level of `main.py` or of a file such imports reach) and is found neither in the project nor installed, a file reached through a link pointing out of the project, and `mods/`, which is never exported. An import that may not run (in a `try` that catches `ImportError`, an `if`, `with contextlib.suppress`, a function, or a name found in `assets/`, `packs/`, `scenes/` or `worlds/`, which ship whole, or in a folder of the game that a file puts on `sys.path`) that is not found is a printed warning and the export goes on. Names made at run time (`importlib.import_module`) and files a module reads beside itself (`table.json`) are not followed or shipped. Its `bundle_manifest.json` names the engine's own git commit (`git_commit`) and the game's (`game_git_commit`): [versioning_and_provenance.md](versioning_and_provenance.md).
 - **Which Mesh is this** - one line with Mesh's version and git commit, Python, arcade, pyglet and the system (no path or
