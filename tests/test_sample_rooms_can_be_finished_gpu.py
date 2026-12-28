@@ -180,3 +180,20 @@ def test_episode_6_is_finished_either_way(person: Person, answer: str, sentry: s
     person.use(reward)
     person.use("Episode06ExitDoor")
     assert person.flag("ep06.complete")
+
+
+@_room("episode_06_ep06")
+@pytest.mark.parametrize("answer, sentry, reward", [
+    ("Fight through.", "Episode06FightSentry", "Episode06RewardCache"),
+    ("Solve first.", "Episode06PuzzleSentry", "Episode06RewardBonusCache")])
+def test_episode_6_is_finished_with_the_runes_solved_before_the_fight(person: Person, answer: str, sentry: str,
+                                                                      reward: str) -> None:
+    person.answer(answer)
+    person.use("Episode06RuneA")
+    person.use("Episode06RuneB")
+    assert person.flag("ep06.puzzle_solved") and not person.flag("ep06.exit_unlocked")
+    person.fight(sentry)
+    assert person.flag("ep06.exit_unlocked")
+    person.use(reward)
+    person.use("Episode06ExitDoor")
+    assert person.flag("ep06.complete")
