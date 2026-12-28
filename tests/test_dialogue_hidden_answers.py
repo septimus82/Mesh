@@ -246,11 +246,24 @@ def test_two_choices_with_one_id_answer_with_the_one_that_is_shown() -> None:
     assert "wrong" not in window.game_state.flags and not dialogue._active  # (answered, ended by the shown one)
 
 
-def test_a_misspelt_value_greys_it_with_one_log_line_naming_the_value(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level("WARNING"):
+def test_a_misspelt_value_greys_it_with_one_log_line_naming_the_value() -> None:
+    import logging
+
+    seen: list[str] = []
+
+    class _Keep(logging.Handler):  # (its own handler: the same on every pytest, whether caplog sees Mesh's loggers or not)
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.getMessage())
+
+    log = logging.getLogger("engine.behaviours.dialogue")
+    handler = _Keep(logging.WARNING)
+    log.addHandler(handler)
+    try:
         _dialogue, window = _talk([{"id": "a", "text": "a", "when_unmet": "gone", "require_flags": ["x"], "end": True}])
+    finally:
+        log.removeHandler(handler)
     assert _listed(window) == {"a": True}
-    lines = [r.getMessage() for r in caplog.records if "when_unmet" in r.getMessage()]
+    lines = [m for m in seen if "when_unmet" in m]
     assert len(lines) == 1 and "'gone'" in lines[0], lines
 
 
@@ -302,3 +315,65 @@ def test_a_shared_id_is_looked_up_among_the_answers_shown_even_if_flags_change_m
     window.game_state.flags["rich"] = True  # (while the box is up: the hidden one is allowed now, the shown one no longer)
     dialogue._handle_submitted_choice({"id": "pay"})
     assert "wrong" not in window.game_state.flags and dialogue._active, "(the shown answer is gone: nothing is answered)"
+
+
+ODD = (5, True, None, "text", ["a"], [1, [2]], {"a": 1}, {"nodes": 5}, {"nodes": ["x", 3, {"choices": 5}]}, -1.5, [])
+
+
+def test_mesh_validate_never_raises_on_odd_shapes_in_any_place_it_reads(tmp_path: Any) -> None:
+    """The check once crashed `mesh validate` on `"behaviours": 5` and a list `prefab_id`: whatever sits where it reads, it reports or stays quiet."""
+    import copy
+    import json
+
+    from engine.scene_loader import SceneLoader
+
+    base = _scene({"id": "a", "text": "a", "when_unmet": "gone"})
+    entity_keys = ("behaviours", "prefab_id", "variant_id", "dialogue", "dialogue_nodes", "behaviour_config", "name", "id")
+    inner = ("dialogue", "nodes", "start", "root", "choices", "text", "when_unmet", "params", "type")
+    cases: list[Any] = []
+    for key in entity_keys:
+        for value in ODD:
+            scene = copy.deepcopy(base)
+            scene["entities"][0][key] = value
+            cases.append(scene)
+    for value in ODD:
+        for where in range(3):
+            scene = copy.deepcopy(base)
+            entity = scene["entities"][0]
+            config = entity["behaviour_config"]["Dialogue"]
+            if where == 0:
+                config["dialogue"] = value
+            elif where == 1:
+                config["dialogue"]["nodes"]["root"]["choices"] = value
+            else:
+                config["dialogue"]["nodes"]["root"]["choices"] = [value, {"text": "b", "when_unmet": value}]
+            cases.append(scene)
+            inline = copy.deepcopy(base)
+            inline["entities"][0].update(behaviour_config={}, behaviours=[{"type": "Dialogue", "params": {inner[where]: value}}, value])
+            cases.append(inline)
+    for key in inner:
+        for value in ODD:
+            scene = copy.deepcopy(base)
+            scene["entities"][0].update(behaviour_config={}, behaviours=[{"type": "Dialogue", "params": {"dialogue": {"nodes": [{"id": "r", key: value}]}}}])
+            cases.append(scene)
+    loader = SceneLoader()
+    path = tmp_path / "room.json"
+    for scene in cases:
+        path.write_text(json.dumps(scene), encoding="utf-8")
+        loader.validate_scene_file(str(path))  # (any exception here fails the test, naming the room)
+    assert len(cases) > 250
+    scene = copy.deepcopy(base)
+    scene["entities"][0]["behaviours"] = 5
+    path.write_text(json.dumps(scene), encoding="utf-8")
+    assert any("'behaviours' must be an array" in e for e in loader.validate_scene_file(str(path)).errors)  # (still says what is wrong)
+
+
+def test_greyed_answers_sharing_an_id_are_told_apart_by_their_words() -> None:
+    cheap = {"id": "pay", "text": "Pay 5", "forbid_flags": ["late"], "set_flags": {"cheap": True}, "end": True}
+    dear = {"id": "pay", "text": "Pay 100", "require_flags": ["late"], "set_flags": {"dear": True}, "end": True}
+    for order in ((cheap, dear), (dear, cheap)):
+        dialogue, window = _talk(list(order))
+        window.set_flag = lambda name, value, w=window: w.game_state.flags.__setitem__(name, value)
+        window.game_state.flags["late"] = True  # (while the box is up: "Pay 5" is no longer allowed, "Pay 100" is)
+        dialogue._handle_submitted_choice({"id": "pay", "text": "Pay 5"})
+        assert "dear" not in window.game_state.flags and "cheap" not in window.game_state.flags, order

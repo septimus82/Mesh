@@ -168,7 +168,8 @@ def _dialogues_of(*entities: dict[str, Any]) -> list[Any]:
         config = entity.get("behaviour_config")
         configured = config.get("Dialogue") if isinstance(config, dict) else None
         found += [entity.get("dialogue"), {"nodes": entity.get("dialogue_nodes")}, configured.get("dialogue") if isinstance(configured, dict) else None]
-        for entry in entity.get("behaviours") or []:
+        behaviours = entity.get("behaviours")
+        for entry in behaviours if isinstance(behaviours, list) else []:
             if isinstance(entry, dict) and entry.get("type") == "Dialogue":
                 params = entry.get("params")
                 inline = {**entry, **(params if isinstance(params, dict) else {})}
@@ -379,7 +380,7 @@ class SceneLoader:
             if not isinstance(entity, dict):
                 continue
             where = f"Entity '{entity.get('name') or entity.get('id')}'"
-            for problem in dict.fromkeys(p for d in _dialogues_of(get_prefab_manager().resolve(entity), entity) for p in choice_when_unmet_errors(d)):
+            for problem in dict.fromkeys(p for d in _dialogues_of(self.apply_entity_defaults(entity)) for p in choice_when_unmet_errors(d)):
                 report.add_error(f"{where}: {problem}")
         for problem in environment_problems(scene):  # (checked here, not on load: there each is set aside instead)
             report.add_error(problem)

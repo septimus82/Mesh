@@ -76,7 +76,8 @@ def choice_when_unmet_errors(dialogue: Any) -> list[str]:
     validator in ``mesh validate`` only: the game itself greys such a choice and the person stays in the room)."""
     errors: list[str] = []
     for node_id, node in _dialogue_entries(dialogue):
-        for choice in (node.get("choices") if isinstance(node, dict) else None) or []:
+        choices = node.get("choices") if isinstance(node, dict) else None
+        for choice in choices if isinstance(choices, list) else []:
             if isinstance(choice, dict) and choice.get("when_unmet") is not None and choice.get("when_unmet") not in WHEN_UNMET_VALUES:
                 errors.append(f"dialogue line '{node_id}', choice '{choice.get('text')}': when_unmet must be \"hide\" "
                               f"(or \"grey\", the default), not {choice.get('when_unmet')!r}")
@@ -85,7 +86,9 @@ def choice_when_unmet_errors(dialogue: Any) -> list[str]:
 
 def _dialogue_entries(dialogue: Any) -> list[tuple[Any, Any]]:
     nodes = dialogue.get("nodes") if isinstance(dialogue, dict) else None
-    return list(nodes.items()) if isinstance(nodes, dict) else [(n.get("id"), n) for n in nodes or [] if isinstance(n, dict)]
+    if isinstance(nodes, dict):
+        return list(nodes.items())
+    return [(n.get("id"), n) for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else []
 
 
 def choice_item_errors(dialogue: Any) -> list[str]:
@@ -93,7 +96,8 @@ def choice_item_errors(dialogue: Any) -> list[str]:
     choice of a ``dialogue`` config (``{"nodes": {...}}``, nodes as an object or a list), for the scene validator."""
     errors: list[str] = []
     for node_id, node in _dialogue_entries(dialogue):
-        for choice in (node.get("choices") if isinstance(node, dict) else None) or []:
+        choices = node.get("choices") if isinstance(node, dict) else None
+        for choice in choices if isinstance(choices, list) else []:
             if not isinstance(choice, dict):
                 continue
             for key in ("give_item", "take_item", "require_items"):
@@ -890,7 +894,8 @@ class Dialogue(Behaviour):
         choice_id = submitted_choice.get("id")
         choice = None
         for candidate in self._offered:  # (same id twice: the one shown that is allowed, never a hidden one that has become allowed since)
-            if candidate.get("id") == choice_id and self._choice_is_available(candidate):
+            if (candidate.get("id") == choice_id and candidate.get("text") == submitted_choice.get("text", candidate.get("text"))
+                    and self._choice_is_available(candidate)):  # (greyed twins: the words tell them apart)
                 choice = candidate
                 break
         if choice is None or not self._choice_is_available(choice):
