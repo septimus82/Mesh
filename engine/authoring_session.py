@@ -170,10 +170,13 @@ def read_project(root: str | Path = ".") -> Doc:
     docs = project.all_documents()
     # Rooms with the shared player filled in, as Studio shows them; ``player`` is its one definition.
     rooms = {key: {"label": label, "path": path, "room": project.scene(key)} for key, label, path in project.rooms()}
-    return {"ok": True, "source": "files", "revision": None, "revision_id": None, "current_room": project.current,
-            "world": docs["world"],
-            "rooms": rooms, "player": docs["player"], "data": docs["data"], "items": authoring.items(project),
-            "models": authoring.models(project)}
+    result = {"ok": True, "source": "files", "revision": None, "revision_id": None, "current_room": project.current,
+              "world": docs["world"],
+              "rooms": rooms, "player": docs["player"], "data": docs["data"], "items": authoring.items(project),
+              "models": authoring.models(project)}
+    if (why := authoring.items_error(project)) is not None:  # (no items listed because the file can't be read: said)
+        result["items_error"] = why
+    return result
 
 
 def propose(root: str | Path, changes: list[Doc], *, title: str = "", base_revision: int | None = None,

@@ -187,8 +187,8 @@ lives and who owns each decision.
   holds the room's 2D environment ops (weather, water, fire, sound, light and wind). It imports no op module but the
   base; otherwise only its features' own modules, lazily (`engine.water`, `engine.fire`, ...).
   `engine.project_ops_data` holds the items file's ops (`add_item`, `set_item`, `remove_item`: functions on the items
-  document, run by `Project` through `Project.data`; it imports no op module but the base, and `engine.inventory`) and where rooms use items
-  (`item_uses`, `item_warnings`). `engine.project_data` is how a data document is read and saved: only the changed
+  document, run by `Project` through `Project.data`; it imports no op module but the base, and `engine.inventory`) and where rooms, templates and the shared player
+  use items (`item_uses`, read by one table of behaviour settings, `ITEM_SETTINGS`; `item_warnings`). `engine.project_data` is how a data document is read and saved: only the changed
   entries, spliced into the file as text, so its layout stays (the same all-or-none save as rooms).
   `engine.project_ops_hd2d` holds the room's `settings.hd2d` ops (structures, rivers and waterfalls, decoration
   motion, the look, camera, sun and shadows, terrain and scatter). It imports no op module but the base and

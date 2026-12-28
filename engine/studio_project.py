@@ -370,13 +370,44 @@ class Project:
         doc = self.data_document(rel)
         before = self._snapshot()
         updated, result = change(doc)
+        if updated == doc:
+            return result  # (nothing differs: no undo step, no revision, not dirty)
         self._record(before)
         self.data[rel] = updated
         return result
 
-    def _packs_items(self) -> list[tuple[str, Doc]]:
-        """The items packs bring (``packs/<name>/assets/data/items.json``): read-only, never changed here."""
-        return project_data.pack_entries(self.root, project_data.DATA_FILES[project_data.ITEMS])
+    def _learn(self, rel: str, entries: list[Any]) -> None:
+        """Entries something else put on the file, which a save has merged and kept: Studio holds them from now on, in
+        its document, in what a save compares with and in every undo and redo state (an undo past this save must not
+        take them away: they were never Studio's to remove)."""
+        key = project_data.DATA_FILES[rel].key
+        holders = [self.data[rel], self._data_base[rel], self._data_first[rel],
+                   *(s.data[rel] for s in (*self._undo, *self._redo) if rel in s.data)]
+        for doc in holders:
+            held = {e.get("id") for e in doc.get(key, []) if isinstance(e, dict)}
+            doc.setdefault(key, []).extend(copy_json(e) for e in entries if e["id"] not in held)
+
+    def _templates(self) -> list[tuple[str, Doc]]:
+        """``(name, entity)`` of every template the game can make an object from (the project's ``assets/prefabs.json``
+        and its packs'): what an object made from one gets, items named there included. One that can't be read has none."""
+        sources = [self.root / self.PREFABS, *sorted((self.root / "packs").glob("*/data/prefabs.json"))]
+        found: list[tuple[str, Doc]] = []
+        for path in sources:
+            try:
+                data = read_json(path)
+            except (OSError, ValueError):
+                continue
+            for entry in data if isinstance(data, list) else ():
+                if isinstance(entry, dict) and isinstance(entry.get("entity"), dict) and not (
+                        path.name == "prefabs.json" and path.parent.name == "assets" and self.player is not None
+                        and entry.get("id") == ops.PLAYER_PREFAB):  # (the shared player is held as ``self.player``)
+                    found.append((str(entry.get("display_name") or entry.get("id") or "a template"), entry["entity"]))
+        return found
+
+    def _uses_of_items(self, keys: Iterable[str]) -> list[Doc]:
+        """Where ``keys``' rooms, the templates and the shared player name an item (``project_ops_data.item_uses``)."""
+        labels = {key: label for key, label, _path in self.rooms()}
+        return ops.item_uses({key: self._room(key) for key in keys}, labels, self._templates(), self.player)
 
     def add_item(self, name: str, use: str = "nothing", amount: Any = ops._UNSET, slot: Any = ops._UNSET,
                  carry: Any = ops._UNSET, description: str = "", picture: str | None = None) -> str:
@@ -385,9 +416,18 @@ class Project:
         (eat/drink: ``amount`` health, default 5), ``weapon`` (``amount`` attack, default 5) or ``worn`` (``amount``
         defence, default 2, ``slot`` default armor); equipment carries 1 unless ``carry`` says. ``picture``: a project
         picture, shown when the item lies on the ground. The name can't be empty or another item's."""
-        packs = [entry for _pack, entry in self._packs_items()]
-        added: str = self._edit_data(project_data.ITEMS, lambda doc: ops.add_item_to(
-            doc, name, use, amount, slot, carry, description, picture, root=self.root, packs=packs))
+        spec = project_data.DATA_FILES[project_data.ITEMS]
+
+        def make(doc: Doc) -> tuple[Doc, str]:
+            out, new = ops.add_item_to(doc, name, use, amount, slot, carry, description, picture, root=self.root)
+            clash = [e for e in project_data.outside_entries(self.root, spec, doc) if e["id"] == new]
+            if clash:  # (something else put one with that id on the file since it was read: not written over unseen)
+                raise ops.OpError(f"{spec.rel} already has an item with the id '{new}' ('{clash[0].get('name') or new}'), "
+                                  "added by something else since Studio read it. Use another name, or reopen the project "
+                                  "to see it.")
+            return out, new
+
+        added: str = self._edit_data(project_data.ITEMS, make)
         return added
 
     def set_item(self, item_id: str, name: Any = ops._UNSET, use: Any = ops._UNSET, amount: Any = ops._UNSET,
@@ -395,18 +435,15 @@ class Project:
                  picture: Any = ops._UNSET) -> None:
         """Change what is given of an item (its id or name; the id itself never changes). Fields Mesh's forms don't know
         are kept. See ``add_item`` for the settings; heals must be above 0 and carry at least 1."""
-        packs = self._packs_items()
         self._edit_data(project_data.ITEMS, lambda doc: (ops.set_item_in(
             doc, item_id, name=name, use=use, amount=amount, slot=slot, carry=carry, description=description,
-            picture=picture, root=self.root, packs=packs), None))
+            picture=picture, root=self.root), None))
 
     def remove_item(self, item_id: str) -> None:
         """Remove an item (its id or name). Refused, with the places, while a room still gives, asks for, sells, drops or
         holds it: a save of the game that holds one keeps it, but nothing can use it."""
-        packs = self._packs_items()
-        uses = ops.item_uses({key: self._room(key) for key, _label, _path in self.rooms()},
-                             {key: label for key, label, _path in self.rooms()})
-        self._edit_data(project_data.ITEMS, lambda doc: (ops.remove_item_from(doc, item_id, uses, packs), None))
+        uses = self._uses_of_items(key for key, _label, _path in self.rooms())
+        self._edit_data(project_data.ITEMS, lambda doc: (ops.remove_item_from(doc, item_id, uses), None))
 
     def item_warnings(self, rooms: Iterable[str] | None = None) -> list[str]:
         """What looks wrong about how ``rooms`` (default: all) use the items, in plain words: an item that isn't there, one
@@ -415,8 +452,7 @@ class Project:
             return []  # (an unreadable items file: nothing can be said about what names it)
         items = project_data.entries(self.data[project_data.ITEMS], project_data.DATA_FILES[project_data.ITEMS])
         keys = [key for key, _label, _path in self.rooms()] if rooms is None else list(rooms)
-        uses = ops.item_uses({key: self._room(key) for key in keys}, {key: label for key, label, _path in self.rooms()})
-        return ops.item_warnings(items, uses)
+        return ops.item_warnings(items, self._uses_of_items(keys))
 
     # --- editing ----------------------------------------------------------------------------
     def _freeze(self, key: str, room: Doc) -> Doc:
@@ -1168,7 +1204,7 @@ class Project:
                 data = project_data.merged_bytes(self.root, project_data.DATA_FILES[rel], self._data_base[rel], self.data[rel])
             except project_data.DataError as err:
                 involved = [(r, kind) for r, kind, _doc in documents] + [(rel, "data")]
-                raise self._refused(refused("data_file_unreadable", str(err), involved, self.root)) from err
+                raise self._refused(refused(err.code, str(err), involved, self.root)) from err
             if data is not None:
                 documents.append((rel, "data", data))
         foreign = [rel for rel, _kind, _doc in documents if owner is not None and not owner.owns(self.root / rel)]
@@ -1203,6 +1239,9 @@ class Project:
         saved, world, player = frozenset(self.dirty), self.world_dirty, self.player_dirty
         for rel in changed_data:  # (what is on the file now, as far as Studio knows: the next save compares with it)
             self._data_base[rel] = copy_json(self.data[rel])
+            kept = project_data.outside_entries(self.root, project_data.DATA_FILES[rel], self.data[rel])
+            if kept:  # (what something else added meanwhile and the merge kept: Studio knows it now)
+                self._learn(rel, kept)
         listed = set(self.world.get("scenes") or {})
         self._undo, self._redo = [[replace(s, dirty=(s.dirty | saved | (set(s.world.get("scenes") or {}) - listed))
                                            .intersection(s.world.get("scenes") or {}),

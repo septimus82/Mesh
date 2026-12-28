@@ -72,6 +72,7 @@ from engine.project_ops_base import world_rooms as world_rooms
 # The data documents' ops (the items: engine.project_ops_data) live there; re-exported here as the same objects,
 # permanently.
 from engine.project_ops_data import CARRY as CARRY
+from engine.project_ops_data import ITEM_SETTINGS as ITEM_SETTINGS
 from engine.project_ops_data import USES as USES
 from engine.project_ops_data import add_item_to as add_item_to
 from engine.project_ops_data import carry_of as carry_of

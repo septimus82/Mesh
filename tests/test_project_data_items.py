@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -139,6 +140,18 @@ def test_a_new_item_gets_a_unique_id_from_its_name_and_never_a_changed_one(root:
     ([{"op": "set_item", "item_id": "old_key", "slot": "armor"}], "slot only goes with worn"),
     ([{"op": "remove_item", "item_id": "ghost"}], "There is no item 'ghost'"),
     ([{"op": "add_item", "name": "Fine"}, {"op": "set_item", "item_id": "old_key", "carry": 0}], "carry must be"),
+    ([{"op": "add_item", "name": "Tonic", "use": "heal", "slot": "armor"}], "slot only goes with worn"),
+    ([{"op": "add_item", "name": "Two\nLines"}], "can't hold the character"),
+    ([{"op": "add_item", "name": "Half \ud800"}], "can't hold the character"),
+    ([{"op": "add_item", "name": "Rock", "description": 5}], "must be text"),
+    ([{"op": "add_item", "name": "Rock", "description": {"a": 1}}], "must be text"),
+    ([{"op": "add_item", "name": "Rock", "picture": "assets/data/items.json"}], "must be a picture file"),
+    ([{"op": "add_item", "name": "Sword", "use": "weapon", "amount": 10 ** 400}], "can't be more than"),
+    ([{"op": "add_item", "name": "Sword", "use": "weapon", "amount": 1e308}], "can't be more than"),
+    ([{"op": "add_item", "name": "Rock", "carry": 10 ** 9}], "carry can't be more than"),
+    ([{"op": "set_item", "item_id": "old_key", "description": "a\ud800"}], "can't hold the character"),
+    ([{"op": "add_item", "name": "Helm", "use": "worn"}, {"op": "set_item", "item_id": "helm", "slot": None}],
+     "slot must be a word"),
 ], ids=lambda value: value if isinstance(value, str) else value[-1]["op"] + ":" + str(sorted(value[-1])))
 def test_a_refused_item_change_changes_no_file(root: Path, changes: list[dict[str, Any]], words: str) -> None:
     before = _tree(root)
@@ -535,21 +548,14 @@ def test_the_mcp_tool_adds_an_item_and_reads_it_back(root: Path) -> None:
     assert {d["op"] for d in authoring.describe()} >= {"add_item", "set_item", "remove_item"}
 
 
-def test_items_from_a_pack_are_listed_read_only_and_never_changed(root: Path) -> None:
+def test_items_a_pack_brings_are_not_the_games_so_not_listed_and_not_in_the_way(root: Path) -> None:
     pack = root / "packs" / "extras" / "assets" / "data"
     pack.mkdir(parents=True)
     (pack / "items.json").write_text(json.dumps({"items": [{"id": "pack_gem", "name": "Pack Gem"}]}), encoding="utf-8")
-    read = authoring_session.read_project(root)
-    gem = next(i for i in read["items"] if i["id"] == "pack_gem")
-    assert gem["read_only"] is True and gem["pack"] == "extras" and gem["name"] == "Pack Gem"
-    assert [i["read_only"] for i in read["items"] if i["id"] in STARTER] == [False] * 3
-    before = _tree(root)
-    for change in ({"op": "set_item", "item_id": "pack_gem", "name": "Mine"}, {"op": "remove_item", "item_id": "Pack Gem"}):
-        result = authoring_session.apply(root, [change])
-        assert result["ok"] is False and "comes from the pack 'extras', which is read-only" in result["message"]
-    for taken in ("Pack Gem", "pack gem"):  # (a name or an id a pack has is not given to another item)
-        assert authoring_session.apply(root, [{"op": "add_item", "name": taken}])["ok"] is False
-    assert _tree(root) == before
+    assert "pack_gem" not in [i["id"] for i in authoring_session.read_project(root)["items"]], "the game reads none"
+    done = authoring_session.apply(root, [{"op": "add_item", "name": "Pack Gem"}])  # (the name is free)
+    assert done["ok"] and done["created"] == {"0": "pack_gem"}, done
+    assert authoring_session.apply(root, [{"op": "set_item", "item_id": "pack_gem", "carry": 4}])["ok"]
 
 
 def test_mesh_validate_warns_about_items_a_scene_names_and_refuses_nothing_new(root: Path) -> None:
@@ -590,3 +596,329 @@ def test_studios_game_uses_unsaved_items_and_never_another_projects(root: Path, 
     finally:
         paths._project_changed()
     assert (root / ITEMS).read_bytes() == before
+
+
+# --- set_item writes what it is given and nothing else (review r1, P1) ----------------------------------------------
+def _entry(**fields: Any) -> dict[str, Any]:
+    return {"id": fields["name"].lower().replace(" ", "_"), "stackable": False, "max_stack": 1, **fields}
+
+
+SHIELD = _entry(name="Spiked Shield", tags=["equipment"], slot="offhand", effects={"damage": 2, "defense": 3})
+DAGGER = _entry(name="Dagger", tags=["equipment", "weapon"], slot="offhand", effects={"damage": 2})
+HOLY = _entry(name="Holy Armour", tags=["equipment"], slot="armor", effects={"heal": 5, "defense": 3})
+RING = _entry(name="Ring", tags=["equipment"], effects={"max_hp": 5})
+
+
+def _only(root: Path, *entries: dict[str, Any]) -> None:
+    _write(root, json.dumps({"items": list(entries)}, indent=2).encode())
+
+
+@pytest.mark.parametrize("entry, change, expected", [
+    (SHIELD, {"amount": 4}, {**SHIELD, "effects": {"damage": 4, "defense": 3}}),
+    (DAGGER, {"amount": 4}, {**DAGGER, "effects": {"damage": 4}}),
+    (HOLY, {"amount": 9}, {**HOLY, "effects": {"heal": 9, "defense": 3}}),
+    (RING, {"slot": "accessory"}, {**RING, "slot": "accessory"}),
+    (SHIELD, {"slot": "hand"}, {**SHIELD, "slot": "hand"}),
+], ids=["shield-amount", "dagger-amount", "holy-amount", "ring-slot", "shield-slot"])
+def test_set_item_writes_exactly_what_it_is_given(root: Path, entry: dict[str, Any], change: dict[str, Any],
+                                                  expected: dict[str, Any]) -> None:
+    _only(root, entry)
+    done = authoring_session.apply(root, [{"op": "set_item", "item_id": entry["id"], **change}])
+    assert done["ok"], done
+    assert _items(root) == [expected], "no effect, slot or default defence lost or made up"
+
+
+def test_only_a_change_of_use_takes_away_what_the_old_use_put_there(root: Path) -> None:
+    _only(root, SHIELD)
+    project = _open(root)
+    project.set_item("spiked_shield", use="worn")  # (a weapon by its damage, made a shield on purpose)
+    project.save()
+    assert _items(root) == [{**SHIELD, "effects": {"defense": 3}}], "its own defence kept, the attack went"
+    project.set_item("spiked_shield", use="heal")
+    project.save()
+    now = _items(root)[0]
+    assert (now["effects"], now["tags"]) == ({"heal": 5}, ["consumable"]) and "slot" not in now, "the old use's own effect went"
+
+
+SHIPPED = [REPO / "assets" / "data" / "items.json", REPO / "mesh_net" / "expedition" / "items.json"]
+
+
+@pytest.mark.parametrize("source", SHIPPED, ids=lambda p: p.parent.name)
+def test_setting_every_field_of_every_shipped_item_to_its_own_value_changes_nothing(root: Path, source: Path) -> None:
+    _write(root, source.read_bytes())
+    project = _open(root)
+    before = _tree(root)
+    listed = authoring.items(project)
+    assert listed
+    for item in listed:
+        given = {"name": item["name"], "use": item["use"], "carry": item["carry"],
+                 **{k: item[k] for k in ("amount", "slot", "description", "picture") if item[k] not in (None, "")}}
+        for field, value in given.items():
+            project.set_item(item["id"], **{field: value})
+        project.set_item(item["id"], **given)
+    assert not project.is_dirty and not project.can_undo() and project.revision == 0, "no change, no undo step"
+    assert project.save() == [] and _tree(root) == before
+    # ... and the AI's way in
+    done = authoring_session.apply(root, [{"op": "set_item", "item_id": i["id"], "name": i["name"], "carry": i["carry"]}
+                                          for i in listed])
+    assert done["ok"] and _tree(root) == before
+
+
+@pytest.mark.parametrize("source", SHIPPED, ids=lambda p: p.parent.name)
+def test_changing_one_field_of_a_shipped_item_changes_that_field_only(root: Path, source: Path) -> None:
+    (root / "assets" / "sprites").mkdir(parents=True, exist_ok=True)
+    (root / "assets" / "sprites" / "new_pic.png").write_bytes(b"png")
+    _write(root, source.read_bytes())
+    project = _open(root)
+    for item in authoring.items(project):
+        changes: list[tuple[dict[str, Any], set[str]]] = [
+            ({"name": item["name"] + " II"}, {"name"}), ({"description": item["description"] + " More"}, {"description"}),
+            ({"carry": item["carry"] + 1}, {"max_stack", "stackable"}), ({"picture": "assets/sprites/new_pic.png"}, {"icon"})]
+        if item["amount"] is not None:
+            changes.append(({"amount": item["amount"] + 1}, {"effects"}))
+        if item["use"] == "worn":
+            changes.append(({"slot": "accessory"}, {"slot"}))
+        for change, fields in changes:
+            before = json.loads(json.dumps(next(e for e in project.data[ITEMS]["items"] if e["id"] == item["id"])))
+            project.set_item(item["id"], **change)
+            after = next(e for e in project.data[ITEMS]["items"] if e["id"] == item["id"])
+            assert {k for k in {*before, *after} if before.get(k) != after.get(k)} <= fields, (item["id"], change)
+            if "amount" in change:
+                assert {k for k in {*before["effects"], *after["effects"]}
+                        if before["effects"].get(k) != after["effects"].get(k)} == {{"heal": "heal", "weapon": "damage", "worn": "defense"}[item["use"]]}
+
+
+# --- every place that names an item counts as a use (review r1, P2-1) -----------------------------------------------
+def _thing(**config: Any) -> dict[str, Any]:
+    return {"id": "thing", "name": "Thing", "x": 8, "y": 8, **config}
+
+
+def _chest(items: Any) -> dict[str, Any]:
+    return _thing(behaviour_config={"InventoryHolder": {"items": items}})
+
+
+PELT = "wolf_pelt"
+USED = {
+    "reward-chest": _thing(behaviour_config={"RewardChest": {"item_id": PELT}}),
+    "chest-text": _chest([PELT]), "chest-object": _chest([{"id": PELT, "amount": 2}]),
+    "chest-amounts": _chest({PELT: 2}), "chest-pair": _chest([[PELT, 2]]), "chest-item": _chest([{"item": PELT}]),
+    "chest-item-id": _chest([{"item_id": PELT}]), "chest-one-text": _chest(PELT),
+    "pickup-item-id": _thing(behaviour_config={"PickupCollectible": {"item_id": PELT}}),
+    "pickup-item": _thing(behaviour_config={"PickupCollectible": {"item": PELT}}),
+    "loot": _thing(behaviour_config={"DropTable": {"drops": [{"item_id": PELT}]}}),
+    "stock": _thing(behaviour_config={"Vendor": {"stock": [{"item_id": PELT, "price": 1}]}}),
+    "sells-only": _thing(behaviour_config={"Vendor": {"sell_whitelist": [PELT]}}),
+    "never-buys": _thing(behaviour_config={"Vendor": {"sell_blacklist": [PELT]}}),
+    "in-the-list-params": _thing(behaviours=[{"type": "DropTable", "params": {"drops": [{"item_id": PELT}]}}]),
+    "in-the-list-beside-type": _thing(behaviours=[{"type": "Vendor", "stock": [{"item_id": PELT}]}]),
+    "own-field": _thing(behaviours=["RewardChest"], item_id=PELT),
+}
+
+
+@pytest.mark.parametrize("entity", USED.values(), ids=USED.keys())
+def test_removing_an_item_any_setting_names_is_refused_with_the_place(root: Path, entity: dict[str, Any]) -> None:
+    project = _open(root)
+    project.add_item("Wolf Pelt")
+    project.add_item("Spare")
+    _put(project, entity)
+    before = json.dumps(project.all_documents(), sort_keys=True)
+    with pytest.raises(ops.OpError) as caught:
+        project.remove_item(PELT)
+    assert "still used in: Start: Thing" in str(caught.value) and "It wasn't removed" in str(caught.value)
+    assert json.dumps(project.all_documents(), sort_keys=True) == before
+    project.remove_item("spare")  # (what nothing names goes)
+    assert [e["id"] for e in project.data[ITEMS]["items"]][-1] == PELT
+
+
+@pytest.mark.parametrize("field", ["give_item", "take_item", "require_items"])
+def test_removing_an_item_a_conversation_gives_or_asks_for_is_refused(root: Path, field: str) -> None:
+    project = _open(root)
+    project.add_item("Wolf Pelt")
+    _put(project, _hunter(field=field))
+    with pytest.raises(ops.OpError, match="still used in: Start: Hunter's answer"):
+        project.remove_item(PELT)
+
+
+def test_templates_the_shared_player_and_a_packs_templates_are_uses_too(root: Path) -> None:
+    def template(name: str, **config: Any) -> dict[str, Any]:
+        return {"id": name, "display_name": name.title(), "entity": {"name": name, "behaviour_config": config}}
+
+    (root / "assets" / "prefabs.json").write_text(json.dumps([
+        template("player", InventoryHolder={"items": ["player_gem"]}),
+        template("treasure", RewardChest={"item_id": "chest_gem"}), template("ghosty", PickupCollectible={"item": "ghost"})]),
+        encoding="utf-8")
+    pack = root / "packs" / "extras" / "data"
+    pack.mkdir(parents=True)
+    (pack / "prefabs.json").write_text(json.dumps([template("packchest", PickupCollectible={"item": "pack_gem"})]), encoding="utf-8")
+    project = _open(root)
+    assert project.player is not None
+    for gem in ("Player Gem", "Chest Gem", "Pack Gem"):
+        project.add_item(gem)
+    _put(project, {"id": "c1", "name": "C1", "x": 1, "y": 1, "prefab_id": "treasure"})  # (an object made from a template)
+    for ref, place in (("player_gem", "The player: player's chest"), ("chest_gem", "Templates: Treasure (a treasure chest)"),
+                       ("pack_gem", "Templates: Packchest (a pickup)")):
+        with pytest.raises(ops.OpError) as caught:
+            project.remove_item(ref)
+        assert place in str(caught.value), caught.value
+    assert project.item_warnings() == ["Templates: Ghosty (a pickup) names the item 'ghost', but this project has no such item."]
+    assert project.item_warnings(["start"]) == project.item_warnings()
+
+
+def test_a_new_behaviour_with_an_item_setting_is_not_forgotten() -> None:
+    """Every setting of a built-in behaviour whose name or description speaks of items is in ``ITEM_SETTINGS`` (or here,
+    with the reason it names no item). A behaviour made later with an item setting fails this until it is listed."""
+    from engine import behaviours  # noqa: PLC0415
+    from engine.behaviours import registry  # noqa: PLC0415
+
+    behaviours.load_builtin_behaviours()
+    not_ids = {("PickupCollectible", "item_amount"), ("InventoryHolder", "consume_on_transfer"),
+               ("RewardChest", "unlock_event"), ("RewardChest", "gold"), ("Vendor", "sell_rate"), ("Vendor", "sell_enabled"),
+               ("Vendor", "restock"), ("GrantExperience", "target_tag"), ("DropTable", "coins")}  # (a count, a flag, an event, a tag: no item id)
+    looks_like = {(b, k) for b, params in registry.BEHAVIOUR_PARAM_DEFS.items() for k, p in params.items()
+                  if re.search(r"item|drop|stock|sell|loot|reward|weapon|inventory", f"{k} {p.description}", re.I)}
+    listed = {(b, row[0]) for b, rows in ops.ITEM_SETTINGS.items() for row in rows}
+    assert not (looks_like - not_ids - listed), f"list these in ITEM_SETTINGS: {sorted(looks_like - not_ids - listed)}"
+    real = {(b, k) for b, params in registry.BEHAVIOUR_PARAM_DEFS.items() for k in params}
+    assert listed - real - {("PickupCollectible", "item"), ("Dialogue", "dialogue")} == set(), "a setting that isn't one"
+
+
+# --- an odd but legal items file (review r1, P2-2) --------------------------------------------------------------------
+ODD_FILE = (b'{"items": [null, 7, {"id": ["x"], "name": "List id"}, {"id": "tagless", "name": "Tagless", "tags": null, '
+            b'"max_stack": null}, {"id": "five", "name": "Five", "tags": 5}, {"id": "word", "name": "Word", '
+            b'"tags": "quest"}, {"id": "ok", "name": "Ok"}]}\n')
+
+
+def test_an_odd_but_legal_items_file_never_ends_studio_a_save_or_an_undo(root: Path) -> None:
+    from engine.studio import Studio  # noqa: PLC0415
+
+    _write(root, ODD_FILE)
+    read = authoring_session.read_project(root)
+    assert read["ok"] and {"tagless", "five", "word", "ok"} <= {i["id"] for i in read["items"]}, "the project reads"
+    project = _open(root)
+    project.add_item("New One")
+    project.set_item("ok", description="fine")
+    Studio._install_items(SimpleNamespace(project=project))  # (a field that isn't a list: the game reads the file, as it is)
+    for ref in ("tagless", "five", "word"):
+        before = json.dumps(project.data[ITEMS], sort_keys=True)
+        with pytest.raises(ops.OpError, match="can't be changed here without losing what is there"):
+            project.set_item(ref, use="weapon")
+        assert json.dumps(project.data[ITEMS], sort_keys=True) == before, "kept as it is"
+    assert project.save() == [ITEMS]
+    data = (root / ITEMS).read_bytes()
+    for kept in (b'null, 7, {"id": ["x"], "name": "List id"}', b'"tags": null, "max_stack": null}',
+                 b'{"id": "five", "name": "Five", "tags": 5}', b'"tags": "quest"}'):
+        assert kept in data, kept
+    assert project.undo() and project.undo() and project.redo()
+    assert project.save() == [ITEMS]
+    assert json.loads((root / ITEMS).read_text(encoding="utf-8"))["items"][2]["id"] == ["x"]
+
+
+# --- what something else puts on the file (review r1, P2-3) -------------------------------------------------------------
+def _outside_adds(root: Path, entry: dict[str, Any]) -> None:
+    doc = json.loads((root / ITEMS).read_text(encoding="utf-8"))
+    doc["items"].append(entry)
+    (root / ITEMS).write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    os.utime(root / ITEMS, (1_900_000_000, 1_900_000_000))  # (a time of its own: not the one Studio read)
+
+
+def test_an_item_added_outside_is_known_after_the_save_that_merged_it_and_never_written_over(root: Path) -> None:
+    project = _open(root)
+    project.set_item("old_key", description="Mine")
+    _outside_adds(root, {"id": "from_outside", "name": "From Outside", "description": "theirs"})
+    project.save()
+    assert "from_outside" in _ids(root)
+    before = _tree(root)
+    with pytest.raises(ops.OpError, match="already an item called 'From Outside'"):
+        project.add_item("From Outside")
+    assert _tree(root) == before and not project.is_dirty, "nothing was overwritten, nothing changed"
+    assert project.undo()  # (past the save: what Studio made is undone; what was never its own stays)
+    assert project.save() == [ITEMS] and "from_outside" in _ids(root)
+    assert {e["id"]: e for e in _items(root)}["from_outside"]["description"] == "theirs"
+
+
+def test_adding_an_item_whose_id_appeared_on_the_file_meanwhile_is_refused_naming_it(root: Path) -> None:
+    project = _open(root)
+    project.item_warnings()  # (the items are read now)
+    _outside_adds(root, {"id": "wolf_pelt", "name": "Their Pelt"})
+    before = _tree(root)
+    with pytest.raises(ops.OpError, match=r"already has an item with the id 'wolf_pelt' \('Their Pelt'\)"):
+        project.add_item("Wolf Pelt")
+    assert _tree(root) == before and not project.is_dirty
+
+
+def test_a_save_never_writes_a_new_item_over_one_that_appeared_on_the_file_after_it_was_made(root: Path) -> None:
+    project = _open(root)
+    project.add_item("Wolf Pelt")
+    _outside_adds(root, {"id": "wolf_pelt", "name": "Their Pelt", "description": "theirs"})
+    before = _tree(root)
+    with pytest.raises(SaveError) as caught:
+        project.save()
+    assert caught.value.report["reason"] == "data_entry_clash" and "'wolf_pelt'" in str(caught.value)
+    assert _tree(root) == before and project.is_dirty, "the file as it is, the edit kept"
+
+
+# --- smaller things (review r1, P3) --------------------------------------------------------------------------------
+def test_reading_the_project_says_why_there_are_no_items_when_the_file_cannot_be_read(root: Path) -> None:
+    assert "items_error" not in authoring_session.read_project(root)
+    _write(root, b"{ broken")
+    read = authoring_session.read_project(root)
+    assert read["items"] == [] and "can't be used as it is" in read["items_error"] and "nothing was written" in read["items_error"]
+
+
+@pytest.mark.parametrize("file", [None, b'{"items": [{"name": "no id"}]}'], ids=["no-items-yet", "an-entry-without-an-id"])
+def test_two_proposals_for_different_new_items_do_not_clash(root: Path, file: bytes | None) -> None:
+    if file is None:
+        (root / ITEMS).unlink()
+    else:
+        _write(root, file)
+    host = StudioAIHost(_Studio(_open(root)))
+    read = host.read_live_scene()
+    first = _stage(host, [{"op": "add_item", "name": "Wolf Pelt"}], read)
+    second = _stage(host, [{"op": "add_item", "name": "Iron Sword", "use": "weapon"}], read)
+    assert host.accept(first)["ok"]
+    assert host.accept(second)["ok"], "a different item is not the same place"
+    assert [e.get("id") for e in host.project.data[ITEMS]["items"]][-2:] == ["wolf_pelt", "iron_sword"]
+
+
+def test_undo_to_before_the_items_were_read_comes_back_to_them_as_they_were_read(root: Path) -> None:
+    project = _open(root)
+    project.edit_scene(lambda scene: {**scene, "name": "Renamed"})  # (an edit before anything read the items)
+    project.add_item("Wolf Pelt")
+    project.save()
+    assert project.undo() and project.undo()
+    assert [e["id"] for e in project.data[ITEMS]["items"]] == STARTER, "as first read, not as the file is now"
+    assert project.is_dirty and project.save() and "wolf_pelt" not in _ids(root)
+
+
+def test_a_field_an_edit_takes_away_goes_and_what_was_added_outside_meanwhile_stays(root: Path) -> None:
+    _only(root, SHIELD)
+    project = _open(root)
+    project.set_item("spiked_shield", use="heal")  # (no longer worn: its slot goes)
+    outside = json.loads((root / ITEMS).read_text(encoding="utf-8"))
+    outside["items"][0]["note"] = "added outside"
+    (root / ITEMS).write_text(json.dumps(outside, indent=2), encoding="utf-8")
+    os.utime(root / ITEMS, (1_900_000_000, 1_900_000_000))
+    project.save()
+    now = _items(root)[0]
+    assert "slot" not in now and now["note"] == "added outside" and now["effects"] == {"defense": 3, "heal": 5}
+
+
+def test_a_file_indented_with_tabs_gets_a_new_entry_indented_with_tabs(root: Path) -> None:
+    _write(root, b'{\n\t"items": [\n\t\t{\n\t\t\t"id": "a",\n\t\t\t"name": "A"\n\t\t}\n\t]\n}\n')
+    project = _open(root)
+    project.add_item("B")
+    project.save()
+    data = (root / ITEMS).read_bytes()
+    assert b'\t\t},\n\t\t{\n\t\t\t"id": "b",\n\t\t\t"name": "B",\n' in data and b"  " not in data
+
+
+def test_a_clone_made_at_another_revision_takes_the_documents_it_is_given_items_included(root: Path) -> None:
+    project = _open(root)
+    project.item_warnings()
+    earlier = json.loads(json.dumps(project.all_documents()))
+    project.add_item("Wolf Pelt")
+    clone = project.clone()
+    clone.load_documents(earlier)
+    assert [e["id"] for e in clone.data[ITEMS]["items"]] == STARTER and clone.data_document(ITEMS) == earlier["data"][ITEMS]
+    clone.load_documents(project.all_documents())
+    assert [e["id"] for e in clone.data[ITEMS]["items"]][-1] == "wolf_pelt"

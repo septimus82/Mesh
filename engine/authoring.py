@@ -366,14 +366,24 @@ def models(project: Project) -> list[Doc]:
 
 def items(project: Project) -> list[Doc]:
     """The project's items as AI tools read them (``read_project``'s ``items``): id, name, what it is for and the amount
-    that goes with it, where it is worn, how many can be carried, description and picture; those that packs bring are
-    ``read_only`` and name their ``pack``. The file's own entries are in ``data``."""
+    that goes with it, where it is worn, how many can be carried, description and picture. The file's own entries are in
+    ``data``. (Items packs bring are not listed: the game doesn't read them.) An items file that can't be read lists none:
+    ``items_error`` says why."""
     spec = project_data.DATA_FILES[project_data.ITEMS]
     try:
         mine = project_data.entries(project.data_document(project_data.ITEMS), spec)
-    except ops.OpError:  # (an items file that can't be read: none are listed; changing one says why)
+    except ops.OpError:
         mine = []
-    return [*(ops.item_view(e) for e in mine), *(ops.item_view(e, pack=pack) for pack, e in project_data.pack_entries(project.root, spec))]
+    return [ops.item_view(e) for e in mine]
+
+
+def items_error(project: Project) -> str | None:
+    """Why the project has no items to list when its items file can't be read (None: it can, or there is none)."""
+    try:
+        project.data_document(project_data.ITEMS)
+    except ops.OpError as err:
+        return str(err)
+    return None
 
 
 def prefabs(project: Project) -> list[Doc]:
@@ -428,8 +438,10 @@ def _diff(a: Any, b: Any, path: tuple[Any, ...], out: dict[tuple[Any, ...], tupl
             _diff(a.get(key, _MISSING), b.get(key, _MISSING), path + (key,), out)
         return
     if isinstance(a, list) and isinstance(b, list):
-        if _keyed(a) and _keyed(b):
-            ka, kb = {x["id"]: x for x in a}, {x["id"]: x for x in b}
+        data_list = path[:1] == ("data",) and len(path) == 3  # (a data file's entries: by id, also none yet; one with no id
+        if data_list or (_keyed(a) and _keyed(b)):  # is not Mesh's to change, so two edits of other entries never clash)
+            ka = {x["id"]: x for x in a if not data_list or (isinstance(x, dict) and isinstance(x.get("id"), str))}
+            kb = {x["id"]: x for x in b if not data_list or (isinstance(x, dict) and isinstance(x.get("id"), str))}
             for key in list(ka) + [k for k in kb if k not in ka]:
                 _diff(ka.get(key, _MISSING), kb.get(key, _MISSING), path + (f"#{key}",), out)
             return

@@ -1,6 +1,7 @@
-"""The data documents of a Studio project: JSON files beside the rooms that hold a list of entries with ids (today the
-items, ``assets/data/items.json``; quests and templates join by adding a row to ``DATA_FILES``, not by another way of
-writing files).
+"""The data documents of a Studio project: JSON files beside the rooms, each an object holding a list of entries with ids
+(today the items, ``assets/data/items.json``; a file of that shape joins by a row in ``DATA_FILES``, with the same saving).
+What doesn't fit it needs its own rule first: quests as one object of quests or as a bare list, and the templates
+(``assets/prefabs.json``, a bare list that ``Project.save`` also writes, for the shared player).
 
 ``Project.data`` holds each document as read, when first needed (``read``). Saving never writes the document Studio
 holds: ``merged_bytes`` puts only the entries that changed since it was read onto the file *as it is at that moment*,
@@ -24,7 +25,16 @@ _GONE = object()
 
 
 class DataError(ValueError):
-    """A data file can't be read or written as it is; ``str(err)`` says why and what to do, for a person or an AI."""
+    """A data file can't be read or written as it is; ``str(err)`` says why and what to do, for a person or an AI.
+    ``code`` is the reason a refused save reports."""
+
+    code = "data_file_unreadable"
+
+
+class EntryClash(DataError):
+    """An entry made here has the id of one something else put on the file meanwhile: it would have replaced it."""
+
+    code = "data_entry_clash"
 
 
 @dataclass(frozen=True)
@@ -67,23 +77,23 @@ def read(root: Path, spec: DataFile) -> tuple[Doc, bool]:
     return doc, True
 
 
-def pack_entries(root: Path, spec: DataFile) -> list[tuple[str, Doc]]:
-    """``(pack name, entry)`` for each entry the packs of the project bring in the same file: read-only, so one that can't
-    be read is left out (it is not Studio's to fix)."""
-    found: list[tuple[str, Doc]] = []
-    for folder in sorted((root / "packs").glob("*")) if (root / "packs").is_dir() else ():
-        try:
-            doc = read_document(folder / spec.rel, repeated_ok=True)
-        except (OSError, ValueError):
-            continue
-        found += [(folder.name, e) for e in entries(doc, spec)]
-    return found
+def outside_entries(root: Path, spec: DataFile, doc: Doc) -> list[Doc]:
+    """The entries on the file now that ``doc`` doesn't have: put there by something else (after a save, the ones its merge
+    kept). [] if the file can't be read."""
+    try:
+        current, _existed = read(root, spec)
+    except DataError:
+        return []
+    have = {e["id"] for e in entries(doc, spec)}
+    return [e for e in entries(current, spec) if e["id"] not in have]
 
 
 def merged_bytes(root: Path, spec: DataFile, base: Doc, doc: Doc) -> bytes | None:
     """The bytes of the file with the entries that differ between ``base`` (as read, or as last saved) and ``doc`` (as
     Studio holds it) put onto the file as it is now: changed fields of a changed entry, added entries last, removed
-    entries gone. None if nothing differs. A file made or emptied meanwhile is written whole from ``doc``."""
+    entries gone. None if nothing differs. A file deleted meanwhile is written whole from ``doc``; one damaged or emptied
+    meanwhile is refused (``DataError``), and so is an entry made here whose id the file has since got from something else
+    (``EntryClash``): nothing is written over what Studio never saw."""
     was, now = {e["id"]: e for e in entries(base, spec)}, {e["id"]: e for e in entries(doc, spec)}
     changed = {i: e for i, e in now.items() if was.get(i) != e}
     gone = {i for i in was if i not in now}
@@ -101,6 +111,13 @@ def merged_bytes(root: Path, spec: DataFile, base: Doc, doc: Doc) -> bytes | Non
     for i, entry in changed.items():
         if i not in have:
             put[i] = entry
+            continue
+        if i not in was:  # (made here, and the file has one with that id since: never written over it unseen)
+            if have[i] != entry:
+                raise EntryClash(f"{spec.rel} has an entry with the id '{i}' ('{have[i].get('name') or i}') that "
+                                 f"something else added since Studio read the file, and the one made here would have "
+                                 "replaced it, so nothing was written. Remove the one made here and add it again under "
+                                 "another name, or reopen the project.")
             continue
         old = was.get(i, {})
         merged = {k: v for k, v in have[i].items() if k in entry or k not in old}
@@ -186,7 +203,7 @@ def _splice(text: str, spec: DataFile, put: dict[str, Doc], drop: set[str], adde
 
     pieces: list[list[str | None]] = []
     for n, (s, e, value) in enumerate(spans):
-        eid = value.get("id") if isinstance(value, dict) else None
+        eid = value.get("id") if isinstance(value, dict) and isinstance(value.get("id"), str) else None  # (an id that is no text: kept)
         if eid in drop:
             continue
         last = n + 1 == len(spans)

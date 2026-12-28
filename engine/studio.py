@@ -339,8 +339,8 @@ class Studio(InspectorMixin, SoundMixin):
             return  # (never read: the file is what the game reads)
         try:
             install_item_database(ItemDatabase.from_document(items))
-        except ValueError:  # (an id the game takes for another's: it reads the file, and says so)
-            install_item_database(None)
+        except (TypeError, ValueError, AttributeError):  # (an id the game takes for another's, a field that is no list...: the
+            install_item_database(None)  # game reads the file as it is, and says so; Studio goes on)
 
     def _reload(self, recenter: bool = False) -> bool:
         """Rebuild the map from the current room's document. One that can't be shown (D3: refused when it is read, or
