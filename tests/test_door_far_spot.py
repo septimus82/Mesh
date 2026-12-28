@@ -75,20 +75,54 @@ def test_a_guess_that_is_good_stays_exactly_where_it_was(tmp_path: Path) -> None
     assert _door_and_arrival(project, "cellar", project.start_key())[0] == guess
 
 
-def test_a_guess_in_a_wall_moves_to_the_nearest_spot_and_a_sealed_room_is_refused(tmp_path: Path) -> None:
+def _walled(scene: dict[str, Any], around: tuple[float, float], ring: int) -> dict[str, Any]:
+    wall = {"name": "Wall", "solid": True, "sprite": "assets/sprites/starter_sign.png"}
+    cells = [(a, b) for a in range(-ring, ring + 1) for b in range(-ring, ring + 1) if max(abs(a), abs(b)) == ring]
+    return {**scene, "entities": [*scene["entities"], *({**wall, "id": f"w{i}", "x": around[0] + a * 32, "y": around[1] + b * 32}
+                                                        for i, (a, b) in enumerate(cells))]}
+
+
+def test_a_guess_in_a_wall_moves_to_the_nearest_spot(tmp_path: Path) -> None:
     project = _room(tmp_path)
     scene = project.scene("cellar")
     player = ops.primary_player_payload(ops.entities(scene))
     guess = (float(player["x"]) + 128.0, float(player["y"]) + 96.0)
     wall = {"id": "wall", "name": "Wall", "x": guess[0], "y": guess[1], "solid": True, "sprite": "assets/sprites/starter_sign.png"}
-    walled = {**scene, "entities": [*scene["entities"], wall]}
-    spot = ops._door_spot(walled, "Cellar")
+    spot = ops._door_spot({**scene, "entities": [*scene["entities"], wall]}, "Cellar")
     assert spot != guess and abs(spot[0] - guess[0]) + abs(spot[1] - guess[1]) <= 96.0, spot
-    ring = [{**wall, "id": f"w{i}", "x": float(player["x"]) + dx * 32, "y": float(player["y"]) + dy * 32}
-            for i, (dx, dy) in enumerate((a, b) for a in range(-1, 2) for b in range(-1, 2) if max(abs(a), abs(b)) == 1)]  # (the player is walled in)
-    sealed = {**scene, "entities": [*scene["entities"], *ring]}
+
+
+def test_a_player_who_starts_shut_in_on_purpose_still_gets_the_usual_guess_and_nothing_good_is_refused_for_being_out_of_reach(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cell, a boat or a lever: the player starts walled in, yet the usual guess (on good ground outside) stays; when the guess
+    is bad the nearest good spot is taken even though the player can't walk there now; and when the walk is too long to
+    be told, a good spot is not refused for that."""
+    project = _room(tmp_path)
+    scene = project.scene("cellar")
+    player = ops.primary_player_payload(ops.entities(scene))
+    start = (float(player["x"]), float(player["y"]))
+    guess = (start[0] + 128.0, start[1] + 96.0)
+    shut_in = _walled(scene, start, 1)
+    assert ops._door_spot(shut_in, "Cellar") == guess
+    wall = {"id": "wall", "name": "Wall", "x": guess[0], "y": guess[1], "solid": True, "sprite": "assets/sprites/starter_sign.png"}
+    both = {**shut_in, "entities": [*shut_in["entities"], wall]}
+    assert ops._door_spot(both, "Cellar") != guess
+    monkeypatch.setattr(ops._Walk, "LIMIT", 3)  # (the walk can't be followed far enough to tell)
+    open_room = {**scene, "entities": [*scene["entities"], wall]}
+    assert ops._door_spot(open_room, "Cellar") != guess
+
+
+def test_a_room_with_no_spot_that_holds_the_player_is_refused(tmp_path: Path) -> None:
+    project = _room(tmp_path)
+    scene = project.scene("cellar")
+    player = ops.primary_player_payload(ops.entities(scene))
+    guess = (float(player["x"]) + 128.0, float(player["y"]) + 96.0)
+    full = scene
+    for ring in range(0, 11):
+        full = _walled(full, guess, ring) if ring else {**full, "entities": [*full["entities"], {
+            "id": "w_mid", "name": "Wall", "x": guess[0], "y": guess[1], "solid": True, "sprite": "assets/sprites/starter_sign.png"}]}
     with pytest.raises(ops.OpError, match="no clear spot"):
-        ops._door_spot(sealed, "Cellar")
+        ops._door_spot(full, "Cellar")
 
 
 def test_the_ai_and_command_line_path_gets_the_same_guess(tmp_path: Path) -> None:
