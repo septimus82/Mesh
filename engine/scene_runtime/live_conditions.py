@@ -183,6 +183,9 @@ class LiveConditions:
         for behaviour in getattr(sprite, "mesh_behaviours_runtime", None) or ():
             getter = getattr(behaviour, "subscribed_event_types", None)
             heard = getter() if callable(getter) else None
+            if heard is None:  # (hears everything: only what it says it waits for counts, if it says)
+                waits = getattr(behaviour, "waits_for_events", None)
+                heard = waits() if callable(waits) else None
             if heard and queued & heard:
                 return True
         return False

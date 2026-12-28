@@ -115,7 +115,7 @@ def test_a_sequence_says_which_events_start_it_and_which_it_waits_for() -> None:
     from engine.behaviours.sequence_player import SequencePlayer
 
     def types(**config: Any) -> Any:
-        return SequencePlayer(types_entity(), types_window(), **config).subscribed_event_types()
+        return SequencePlayer(types_entity(), types_window(), **config).waits_for_events()
 
     def types_entity() -> Any:
         return SimpleNamespace(mesh_name="s", mesh_entity_data={})

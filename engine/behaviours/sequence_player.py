@@ -191,8 +191,10 @@ class SequencePlayer(Behaviour):
         """Its scene is playing."""
         return self._active
 
-    def subscribed_event_types(self) -> frozenset[str] | None:
-        """What starts it, and what a ``wait_for_event`` step waits for (one that names none waits for any: None)."""
+    def waits_for_events(self) -> frozenset[str] | None:
+        """What starts it, and what a ``wait_for_event`` step waits for (one that names none waits for any: None). It still
+        takes every event (``subscribed_event_types`` stays the wildcard); this is what an object that is going to leave
+        the room waits for (engine.scene_runtime.live_conditions)."""
         names = {self.start_event} if self.start_event else set()
         for step in self.steps:
             if step.get("type") == "wait_for_event":
