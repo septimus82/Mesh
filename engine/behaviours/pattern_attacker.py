@@ -325,10 +325,18 @@ class PatternAttacker(Behaviour):
         me = centre_m(self.entity)
         if math.dist((me[0] - dx / PX, me[1] - dy / PX), self.home) < 0.1:
             self.home = me
+            self._home_level()
+
+    def _home_level(self) -> None:
+        """A home set from outside (the room, or a script, which may do it while the enemy stands at it) is on the level the
+        enemy is on now."""
+        if self._home_z_of != self.home:
+            self._home_z, self._home_z_of = elevation_of(self.entity), self.home
 
     def _walk(self, dt: float) -> None:
         """Between attacks: towards the engaged target until a pattern reaches it, or home when there is none."""
         vx = vy = 0.0
+        self._home_level()
         if self.target is not None and self._way.home is not None:
             self._way.clear()  # (a new chase: nothing of the last walk home may spoil the next)
         if self.run is None and self.resting.ready:
@@ -363,8 +371,6 @@ class PatternAttacker(Behaviour):
         way = self._way
         if way.home != self.home:  # (a new home, set from outside too: the real game's own workaround sets ``attack.home``)
             way.start(self.home)
-            if self._home_z_of != self.home:  # (set from outside: where it is now, that is the level it is on)
-                self._home_z, self._home_z_of = elevation_of(self.entity), self.home
         if way.standing is not None:
             way.standing += dt
             if way.standing >= STAND_S:

@@ -206,7 +206,7 @@ def test_one_search_a_frame_is_shared_by_all_enemies_of_a_room() -> None:
         for w in wolves:
             w.update(1 / 60)
         searching = [w for w in wolves if w._way.search is not None and w._way.search.state == "searching"]
-        advanced = [w for w in searching if w._way.search.expanded > 0]
+        advanced = [w for w in searching if w._way.search is not None and w._way.search.expanded > 0]
         assert len(advanced) <= len(searching)
         assert sum(1 for s in way_home.planner_of(room.window).queue if s.expanded > 0) <= len(way_home.planner_of(room.window).queue)
     assert len(way_home.planner_of(room.window).queue) <= len(wolves)
@@ -409,3 +409,80 @@ def test_in_random_2d_rooms_with_a_way_a_body_a_little_smaller_than_its_tile_alw
         _run(wolf, 40.0)
         assert math.dist(centre_m(wolf.entity), (b[0] + 0.5, b[1] + 0.5)) < 0.15 and wolf.home == (b[0] + 0.5, b[1] + 0.5), (a, b, sorted(walls))
     assert tried > 30
+
+
+# ------------------------------------------------------------------ the home's level, the goal's level, the queue
+def _lure(wolf: PatternAttacker, start: tuple[float, float, float]) -> None:
+    """Where a chase left it (m, m, floor height m)."""
+    wolf.entity.center_x, wolf.entity.center_y = start[0] * PX, start[1] * PX + 18
+    wolf.entity.mesh_entity_data["elevation"] = start[2] * PX
+
+
+def test_in_hd2d_a_home_the_room_put_down_on_a_floor_is_on_that_floor() -> None:
+    """Made 5 m up over a platform at 2 m, the room puts it on the platform (engine.hd2d.runtime: ``put_down``)."""
+    room, wolf = _hd2d_room(_world(), home=(24.0, 11.0, 5.0), start=(24.0, 11.0, 5.0))
+    _lure(wolf, (24.0 + 5 / PX, 11.0, 2.0))
+    wolf.put_down(5.0, 0.0)
+    original = wolf.home
+    assert original == centre_m(wolf.entity)
+    _lure(wolf, (16.0, 3.0, 0.0))  # (lured down, let go)
+    _run(wolf, 90.0)
+    assert math.dist(centre_m(wolf.entity), original) < 0.15 and wolf.home == original
+    assert elevation_of(wolf.entity) == pytest.approx(2.0, abs=0.05)
+
+
+def test_in_hd2d_a_home_a_script_sets_while_it_stands_there_is_on_that_floor() -> None:
+    """The real game sets ``home`` in places; a home within 0.1 m of the enemy starts no walk, so its level is noted at once."""
+    room, wolf = _hd2d_room(_world(), home=(16.0, 3.0, 0.0), start=(16.0, 3.0, 0.0))
+    _lure(wolf, (24.0, 11.0, 2.0))  # (it stands on the platform)
+    wolf.home = (24.05, 11.0)
+    wolf.update(1 / 60)
+    _lure(wolf, (16.0, 3.0, 0.0))
+    _run(wolf, 90.0)
+    assert math.dist(centre_m(wolf.entity), (24.05, 11.0)) < 0.15 and elevation_of(wolf.entity) == pytest.approx(2.0, abs=0.05)
+
+
+def test_in_hd2d_a_route_aims_at_the_homes_floor_not_at_the_ground_beside_it() -> None:
+    """A home at the edge of the platform: the ground 0.5 m from it is not the goal; the way is round by the stairs."""
+    room, wolf = _hd2d_room(_world(), home=(24.0, 9.0, 2.0), start=(24.0, 6.0, 0.0))
+    search = way_home.plan(wolf, room.window, (24.0, 6.0), 0.0, (24.0, 9.0), 2.0)
+    assert search is not None
+    while way_home.poll(room.window, search) == "searching":
+        pass
+    assert search.state == "found"
+    pts = [(24.0, 6.0), *search.route]
+    assert sum(math.dist(a, b) for a, b in zip(pts, pts[1:], strict=False)) > 5.0
+    assert search.route[-1] == (24.0, 9.0)
+
+
+def _two_waiting(walls: set[tuple[int, int]]) -> tuple[Room, PatternAttacker, PatternAttacker]:
+    room, first = _grid_room(walls, home=(8, 2), start=(1, 2))
+    second = room.enemy("Rat2", 1.5 * PX, patterns=[PATTERN], speed=96.0, aggro_range=1.0, leash_range=20000.0)
+    second.entity.center_y, second.home = 3.5 * PX, (8.5, 3.5)
+    for _ in range(600):  # (both held at the wall: the first one's search is first in line)
+        first.update(1 / 60)
+        second.update(1 / 60)
+        if first._way.search is not None and second._way.search is not None:
+            break
+    queue = way_home.planner_of(room.window).queue
+    assert first._way.search is not None and second._way.search is not None and queue[0] is first._way.search
+    return room, first, second
+
+
+def test_a_first_search_that_is_cancelled_does_not_leave_the_others_standing() -> None:
+    """One player coming back (a new chase clears the walk) during the first search: the second enemy still gets home."""
+    room, first, second = _two_waiting(WALL)
+    first._way.clear()
+    for _ in range(60 * 30):
+        second.update(1 / 60)
+    assert math.dist(centre_m(second.entity), (8.5, 3.5)) < 0.15
+    assert way_home.planner_of(room.window).queue == []
+
+
+def test_a_first_search_whose_owner_asks_no_more_does_not_hold_up_the_others() -> None:
+    """A frozen first one (nobody updates it) at the head of the room's queue."""
+    room, first, second = _two_waiting(WALL)
+    first.entity.frozen = True
+    for _ in range(60 * 30):
+        second.update(1 / 60)
+    assert math.dist(centre_m(second.entity), (8.5, 3.5)) < 0.15

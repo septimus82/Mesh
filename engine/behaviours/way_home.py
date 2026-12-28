@@ -105,7 +105,9 @@ class Planner:
             self.queue, self.sig = [], sig
         while self.queue and (self.queue[0].state == "cancelled" or not alive(self.queue[0].owner.entity)):
             self.queue.pop(0)
-        if search.serial in self.seen:
+        if search.serial in self.seen:  # (a new frame)
+            if self.queue and self.queue[0].serial not in self.seen:  # (the first asked for nothing all frame: frozen, paused)
+                self.queue.append(self.queue.pop(0))  # (to the back: it holds nobody up)
             self.seen, self.left = set(), WORK_PER_FRAME
         self.seen.add(search.serial)
         if search not in self.queue:
