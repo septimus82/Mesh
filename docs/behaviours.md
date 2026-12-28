@@ -1772,7 +1772,7 @@ Example configuration snippet:
 ```
 
 ## ToggleSceneLights
-Toggle or force on/off one or more scene lights in response to an event.
+Toggle or force on/off one or more scene lights in response to an event. The room's lights start as the room has them on each visit: for a lamp that stays on, let the lever set a flag and give a lamp object that flag as its Show when (see the developer guide).
 
 | Name | Description | Type | Default |
 | --- | --- | --- | --- |
@@ -1889,6 +1889,7 @@ Sells items: E opens its shop (on an object that also talks, once the conversati
 | sell_enabled | If false, vendor will not buy items. | bool | True |
 | sell_whitelist | List of item_ids allowed to sell (if empty, allow all). | array | [] |
 | sell_blacklist | List of item_ids vendor will never buy. | array | [] |
+| restock | Tick it and the shop fills its shelves again each time the player comes back or loads a game. Left unticked, an item with a limited number stays sold out once it is bought: if the story needs that item, tick this or leave its number unlimited. | bool | False |
 
 Example configuration snippet:
 ```json

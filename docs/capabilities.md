@@ -358,6 +358,11 @@ without a line here.
   [design/monster_battle_core.md](design/monster_battle_core.md)
 - **Items** - `Collectible`, `PickupCollectible`, `InventoryHolder`, `Vendor`, `RewardChest`; inventory and character
   screens built in.
+- **Shops remember** - what was bought from a shop's limited stock (`Vendor`, a `quantity` of 1 or more) stays sold out after
+  leaving the room, in a save, until a new game; if a game update changes a quantity, it counts from the new number. Set
+  `restock` on a shop that should refill each visit and each load. Limits: only a shop with an `id` of its own in its room
+  remembers (shared or missing: it refills, and the log names the shared id); items sold to a shop are not put on its
+  shelf; a shop a game opens with a stock list of its own is not remembered; older saves start full once. A limited item the story needs (a quest item) can now run out for good, used or sold back: tick `restock` on that shop, or leave the item's number unlimited.
 - **Gold and other counters** - money is the game-state counter `gold` (saved; `DropTable` and `Vendor` pay and charge
   it, a dialogue choice's `inc_counters` changes it). HUD counter: config `hud_counter` (off by default), e.g.
   `{"counter": "gold", "icon": "assets/ui/coin.png", "show": "on_change"}` (`{}` shows gold always): one number at the
@@ -416,7 +421,7 @@ without a line here.
   in) once each
   room is built, its player placed and its UI up; `window.player` is the room's player sprite (None in a room without
   one).
-- **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`.
+- **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`. A `ToggleSwitch` keeps its position (after leaving the room, in a save, until a new game; it needs an `id` of its own in its room) but sends nothing again when it is restored. What it sets going has to remember for itself: a flag, a counter, a door that remembers. Room lights (`ToggleSceneLights`), an object moved by a `SequencePlayer` (a gate, a platform) and an action list's tags or timers start as the room has them on each visit, so after leaving the room they no longer match the lever. What works, in 2D and in HD-2D (a test builds it with Studio's own steps and plays it): 1) the lever gets a "Set a flag" (`SetGameStateOnEvent`): event `switch_toggled`, `payload_field` `state`, `payload_value` `True`, and "Sets flags" wants `{"lever_on": true}`; 2) any other object that is always in the room (not the gate or the lamp) gets the second "Set a flag" (an object holds one of each, so not the lever again): the same event and field, `payload_value` `False`, and "Clears flags" takes `lever_on` (capital letters: "true" never matches); 3) the lamp has Show when on that flag: a `LightSource` in a 2D room, but in an HD-2D room (where `LightSource` gives no light) a `Campfire` with `flame` and `smoke` off; 4) a gate that opens when the lever is on has the flag in Show when's "Gone once set" list (`forbid_flags`). This is for one lever in a room: a second one would set and clear the same flag.
 - **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes, fog, calmer flicker, window, text size, controls)
   built in.
 
