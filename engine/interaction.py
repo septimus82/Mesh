@@ -4,11 +4,14 @@ import inspect
 import math
 import weakref
 from dataclasses import dataclass, replace
-from typing import Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from engine.fire import fires_of
 from engine.hd2d.world import same_level, scale_of
 from engine.logging_tools import get_logger
+
+if TYPE_CHECKING:
+    from engine.game import GameWindow
 
 DEFAULT_INTERACT_MAX_DIST = 72.0
 _GENERIC_LABELS = {"", "interact"}
@@ -481,7 +484,7 @@ def cycle_interaction(
 _CYCLE: "weakref.WeakKeyDictionary[Any, tuple[frozenset[int], int]]" = weakref.WeakKeyDictionary()
 
 
-def player_reach(window: Any, actor: Any | None = None) -> float | None:
+def player_reach(window: "GameWindow", actor: Any | None = None) -> float | None:
     """What the player's own ``PlayerController`` asks of ``reach`` (E and R do): its ``INTERACT_RADIUS`` when a game set
     one, else None (the engine's reach, which follows the room's character size). Whoever else asks what the player can
     use (the prompt, the interaction debugger) asks here, so nothing disagrees with the key."""

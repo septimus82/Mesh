@@ -38,7 +38,7 @@ import math
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from engine import interaction
 from engine.behaviours.dialogue import Dialogue
@@ -52,6 +52,9 @@ from engine.project_ops_base import OpError, find_by_ref
 from engine.runtime_debug import _ROOTS, plain, playtest_view
 from engine.scene_entity_gating import _normalize_flag_list, activator_flags, gate_flags, is_player_entity_payload
 from engine.scene_runtime import room_memory
+
+if TYPE_CHECKING:
+    from engine.game import GameWindow
 
 Doc = dict[str, Any]
 
@@ -342,7 +345,7 @@ def diagnose(studio: Any, entity_id: str) -> Doc:
                 "message": str(err)}
 
 
-def _diagnose(out: Doc, studio: Any, window: Any, project: Any, entity_id: str, playtest: Any) -> Doc:
+def _diagnose(out: Doc, studio: Any, window: "GameWindow", project: Any, entity_id: str, playtest: Any) -> Doc:
     if studio.mode != "play" or not isinstance(playtest, dict):
         authored = _authored(project, entity_id)
         return {**out, "status": "not_playing", "authored_in": [{"room": k, "label": label} for k, label, _ in authored],

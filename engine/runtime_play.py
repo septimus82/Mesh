@@ -35,7 +35,10 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from engine.game import GameWindow
 
 Doc = dict[str, Any]
 
@@ -106,12 +109,12 @@ PANELS = {"InventoryOverlay": "the bag", "ShopPanel": "a shop", "QuestLog": "the
           "CharacterPanel": "the character panel", "MenuStackOverlay": "a menu", "MonsterBattleOverlay": "a battle"}
 
 
-def open_panels(window: Any) -> list[Doc]:
+def open_panels(window: "GameWindow") -> list[Doc]:
     """The panels that have the player's keys now (a bag, a shop, a menu, ...): what the game itself calls blocking
     (``UIElement.blocks_input``, as ``UIController.input_blocked`` reads it), except the conversation box, which
     ``dialogue_view`` reports. While one is open, pressing interact does that panel's own thing (equips an item), not
     what it does in the world."""
-    ui = getattr(window, "ui_controller", None)
+    ui = window.ui_controller
     elements = getattr(ui, "ui_elements", None)
     return [{"panel": PANELS.get(type(element).__name__, type(element).__name__), "kind": type(element).__name__}
             for element in (elements if isinstance(elements, list) else [])

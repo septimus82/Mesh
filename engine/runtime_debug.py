@@ -38,9 +38,12 @@ import re
 import time
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .quest_runtime import progress as quest_progress
+
+if TYPE_CHECKING:
+    from engine.game import GameWindow
 
 Doc = dict[str, Any]
 
@@ -201,7 +204,7 @@ def _dialogue(window: Any) -> Doc:
     return dialogue_view(window)
 
 
-def _panels(window: Any) -> list[Doc]:
+def _panels(window: "GameWindow") -> list[Doc]:
     """The panels (bag, shop, menu, ...) that have the player's keys now: while one is open, an AI's play action is
     refused (``runtime_play.open_panels``)."""
     from engine.runtime_play import open_panels  # noqa: PLC0415

@@ -716,7 +716,7 @@ class EditorLiveOpsController:
             entity = finder_by_id(entity_ref)
             if entity is not None:
                 return entity
-        sprites = getattr(getattr(self._editor.window, "scene_controller", None), "all_sprites", None) or ()
+        sprites = getattr(self._editor.window.scene_controller, "all_sprites", None) or ()
         if sum(1 for s in sprites if getattr(s, "mesh_name", None) == entity_ref) > 1:
             return None  # (a name several objects have is no reference: the id first, then a name only when it is one's alone)
         finder_by_name = getattr(self._editor, "_find_entity_by_name", None)
