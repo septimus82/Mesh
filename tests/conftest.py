@@ -240,6 +240,19 @@ _save_folders = itertools.count(1)
 
 
 @pytest.fixture(scope="module", autouse=True)
+def _net_server_gc(request):
+    # A test module that hosts a net server inside pytest: a full collection of the session's millions of objects would
+    # stop its loop past the 5 s that drops every player (tests/net_gc.py). Set up before the module's own fixtures.
+    from tests.net_gc import is_net_test_module, server_safe_gc
+
+    if not is_net_test_module(request.module.__name__):
+        yield
+        return
+    with server_safe_gc():
+        yield
+
+
+@pytest.fixture(scope="module", autouse=True)
 def _saves_of_its_own_per_module(tmp_path_factory, _private_recent_projects):
     # Each test module saves to a folder of its own (made when something is saved): one shared by the session, or
     # inherited from the shell, still held another module's saves, and the title menu offered Continue for them.
