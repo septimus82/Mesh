@@ -1772,7 +1772,7 @@ Example configuration snippet:
 ```
 
 ## ToggleSceneLights
-Toggle or force on/off one or more scene lights in response to an event. The room's lights start as the room has them on each visit: for a lamp that stays on, set a flag and give the lamp that flag as its condition.
+Toggle or force on/off one or more scene lights in response to an event. The room's lights start as the room has them on each visit: for a lamp that stays on, let the lever set a flag and give a lamp object that flag in `require_flags` (see the developer guide).
 
 | Name | Description | Type | Default |
 | --- | --- | --- | --- |
