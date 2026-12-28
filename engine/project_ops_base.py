@@ -343,8 +343,15 @@ def _behaviour_config(entity: Doc, behaviour: str, *, create: bool) -> Doc | Non
 
 
 def _drop_behaviour(entity: Doc, behaviour: str) -> None:
-    entity["behaviours"] = [b for b in entity.get("behaviours") or []
-                            if (b if isinstance(b, str) else (b or {}).get("type")) != behaviour]
+    """Take ``behaviour`` away from ``entity``: from what the game gives it (an object that only names its prefab has the
+    prefab's list, which stays but for this one), and nothing is written when it isn't there."""
+    from engine.prefabs import value_to_edit  # noqa: PLC0415
+
+    has = value_to_edit(entity, "behaviours") if entity.get("prefab_id") else entity.get("behaviours")
+    has = has if isinstance(has, list) else []
+    if behaviour not in entity_behaviours({"behaviours": has}):
+        return
+    entity["behaviours"] = [b for b in has if (b if isinstance(b, str) else (b or {}).get("type")) != behaviour]
     (entity.get("behaviour_config") or {}).pop(behaviour, None)
 
 

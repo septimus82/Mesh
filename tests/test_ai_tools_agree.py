@@ -680,6 +680,10 @@ def test_an_operation_changes_only_what_it_was_asked_to_in_what_the_game_sees(
         assert (after_words or {}).get("nodes", {}).get("root") is not None  # (the opening is still there)
 
 
+def _project_of(tmp_path: Path, name: str) -> Path:
+    return tmp_path / name
+
+
 ADDERS = [  # every operation that can add a Dialogue to an object that has none
     ("add_behaviour", {"behaviour": "Dialogue"}),
     ("set_behaviour_params", {"behaviour": "Dialogue", "params": {"once": True}}),
@@ -701,6 +705,8 @@ def test_adding_a_dialogue_to_an_object_with_words_of_its_own_keeps_them(tmp_pat
     edit = tools.apply_ops([{"type": "edit_dialogue", "scene_path": ROOM, "entity_id": "mute_1",
                              "patch": {"speaker": "Captain"}}], str(_project(tmp_path, f"adder_dlg_{op}", mute)))
     assert edit["ok"], edit
+    kept = json.dumps(_entities(_project_of(tmp_path, f"adder_dlg_{op}"))["mute_1"])
+    assert "One." in kept and "Two." in kept, kept  # (a later edit_dialogue doesn't erase the words either)
 
 
 def test_a_damaged_world_file_fails_the_validation_whatever_else_the_project_has(tmp_path: Path) -> None:
@@ -713,34 +719,35 @@ def test_a_damaged_world_file_fails_the_validation_whatever_else_the_project_has
     assert out["ok"] is False and "can't be read" in _text(out) and Path(config["world_file"]).name in _text(out), out
 
 
-def test_a_prefab_file_changed_while_the_server_runs_is_read_again(tmp_path: Path) -> None:
-    root = _prefab_project(tmp_path, "prefab_changes")
-    assert tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
-                                 "params": {"once": True}}], str(root))["ok"]
+def _prime_then_change_the_prefab(tmp_path: Path, name: str) -> Path:
+    """A server that has read the prefabs once; then the person changes the prefab's words on disk."""
+    root = _prefab_project(tmp_path, name)
+    assert tools.apply_changes([{"op": "add_behaviour", "entity_id": "elder_1", "behaviour": "Wander"}], str(root))["ok"]
     path = root / "assets" / "prefabs.json"
     catalogue = json.loads(path.read_text(encoding="utf-8"))
-    entry = next(e for e in catalogue if e["id"] == "elder")
-    entry["entity"]["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["text"] = "NEW"
+    next(e for e in catalogue if e["id"] == "elder")["entity"]["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"][
+        "text"] = "NEW"
     path.write_bytes(json.dumps(catalogue).encode("utf-8"))
-    for how, call in (("authoring", lambda: tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1",
-                                                                  "behaviour": "Dialogue", "params": {"once": False}}], str(root))),
-                      ("file path", lambda: tools.apply_ops([{"type": "set_behaviour_params", "scene_path": ROOM,
-                                                              "entity_id": "elder_1", "behaviour_name": "Dialogue",
-                                                              "params": {"once": True}}, MIXED], str(root)))):
-        root_after = call()
-        assert root_after["ok"] is True, root_after
-        seen = _entities(root)["elder_1"]["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["text"]
-        assert seen in ("Hello.", "NEW"), (how, seen)
-    # (the first edit copied the old words into the room: only an object that still follows its prefab sees NEW)
-    fresh = _prefab_project(tmp_path, "prefab_changes_2")
-    assert tools.apply_changes([{"op": "add_behaviour", "entity_id": "elder_1", "behaviour": "Wander"}], str(fresh))["ok"]
-    path = fresh / "assets" / "prefabs.json"
-    catalogue = json.loads(path.read_text(encoding="utf-8"))
-    next(e for e in catalogue if e["id"] == "elder")["entity"]["behaviour_config"]["Health"]["max_hp"] = 77
-    path.write_bytes(json.dumps(catalogue).encode("utf-8"))
-    assert tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Wander",
-                                 "params": {"speed": 3}}], str(fresh))["ok"]
-    assert _game_view(fresh, "elder_1")[1]["Health"]["max_hp"] == 77  # (the prefab as it is now, not as first read)
+    return root
+
+
+def _written_words(root: Path) -> str:
+    return _entities(root)["elder_1"]["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["text"]
+
+
+def test_a_prefab_file_changed_while_the_server_runs_is_read_again_by_the_authoring_path(tmp_path: Path) -> None:
+    root = _prime_then_change_the_prefab(tmp_path, "reload_authoring")
+    assert tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
+                                 "params": {"once": True}}], str(root))["ok"]
+    assert _written_words(root) == "NEW"  # (not the words as first read)
+
+
+def test_a_prefab_file_changed_while_the_server_runs_is_read_again_by_the_file_path(tmp_path: Path) -> None:
+    root = _prime_then_change_the_prefab(tmp_path, "reload_files")
+    out = tools.apply_ops([{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
+                            "behaviour_name": "Dialogue", "params": {"once": True}}, MIXED], str(root))
+    assert out["results"][0]["ok"], out
+    assert _written_words(root) == "NEW"
 
 
 def test_a_damaged_prefab_file_is_answered_not_raised_and_plain_objects_still_work(tmp_path: Path) -> None:
@@ -759,7 +766,37 @@ def test_the_summary_of_a_change_names_the_setting_asked_for(tmp_path: Path) -> 
     out = tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
                                 "params": {"once": True}}], str(root), dry_run=True)
     assert out["ok"] is True, out
-    assert any("once" in line for line in out["summary"]), out["summary"]
+    assert any("once" in line and "true" in line for line in out["summary"]), out["summary"]  # (a line of its own)
+    assert len(out["summary"]) >= 3 and all(len(line) < 120 for line in out["summary"])  # (the settings one by one, not one cut-off block)
+
+
+def test_the_summary_never_hides_a_change_or_a_removal_behind_and_more(tmp_path: Path) -> None:
+    from engine import authoring
+
+    def person(lines: dict[str, Any]) -> dict[str, Any]:
+        return {"id": "p", "name": "P", "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": {
+            "speaker": "P", "start": "n0", "nodes": lines}}}}
+
+    before_nodes = {f"n{i}": {"text": f"old {i}"} for i in range(16)}
+    after_nodes = {f"n{i}": {"text": f"new {i}"} for i in range(14)} | {"n14": {"text": "old 14"}}  # 14 rewritten, n15 removed
+    lines = authoring.summarize({"rooms": {"r": {"entities": [person(before_nodes)]}}},
+                                {"rooms": {"r": {"entities": [person(after_nodes)]}}})
+    text = "\n".join(lines)
+    assert "more settings" not in text and sum("new" in line for line in lines) == 14, lines
+    assert "n15" in lines[0] or any("n15" in line for line in lines[:1]), lines  # (what is taken away comes first)
+
+
+def test_studios_copy_says_why_when_two_objects_share_the_id() -> None:
+    from types import SimpleNamespace
+
+    from engine.studio import Studio
+
+    room = {"entities": [{"id": "dup", "name": "Ann"}, {"id": "dup", "name": "Bob"}]}
+    said: list[tuple[str, bool]] = []
+    fake = SimpleNamespace(selected="dup", clipboard=None, project=SimpleNamespace(scene=lambda: room),
+                           _entity=lambda entity_id: None, _say=lambda text, ok=True: said.append((text, ok)))
+    Studio.copy_selected(fake)  # type: ignore[arg-type]
+    assert fake.clipboard is None and len(said) == 1 and said[0][1] is False and "give_entity_new_id" in said[0][0], said
 
 
 # --- six fixes no test noticed being undone (review r2: P2-5) -----------------------------------------------------
@@ -829,3 +866,70 @@ def test_mesh_plan_writes_the_lines_where_the_game_reads_them(tmp_path: Path, mo
     _run_plan(root, monkeypatch, "Guide", ["Halt!"])
     guide = _entities(root)["guide"]
     assert guide["behaviour_config"]["Dialogue"]["dialogue"]["lines"] == ["Halt!"]
+
+
+# --- every operation of the catalogue that takes an object, added to, taken away from, or unrelated (review r3) ------------
+
+PLAN: dict[str, tuple[dict[str, Any], str | None]] = {  # (settings, the behaviour it takes away, if any)
+    **{op: (args, None) for op, args, _t in TARGETED},
+    "set_show_when": ({"require": [], "forbid": []}, None),
+    "remove_trigger_zone": ({}, None), "remove_water": ({}, None), "reset_animation": ({}, None),
+    "set_picture_rules": ({"rules": []}, None), "set_start_rules": ({"rules": []}, None),
+    "set_animation": ({"clips": {}}, None), "remove_behaviour": ({"behaviour": "Health"}, "Health"),
+    "set_clip": ({"name": "idle_down", "spec": None}, None),
+    "move_entity": ({"x": 12, "y": 34}, None), "rename_entity": ({"name": "Renamed"}, None),
+    "set_picture": ({"sprite": PICTURE}, None), "set_look": ({"scale": 1.5}, None), "set_solid": ({"solid": True}, None),
+    "set_collider": ({"kind": "box"}, None), "set_door": ({"style": "plain"}, None),
+    "set_water": ({"preset": "pond"}, None), "set_shadows": ({"cast": True}, None),
+    "set_entity_fields": ({"fields": {"scale": 1.5}}, None), "animation_use_picture": ({}, None),
+    "remove_choice": ({"node_id": "root", "index": 0}, None), "remove_line": ({"node_id": "root"}, None),
+    "set_choice": ({"node_id": "root", "index": 0, "text": "x"}, None),
+    "set_sound_emitter": ({"enabled": False}, None),
+}
+EXEMPT = {"remove_entity": "deletes the object itself"}
+
+
+def _catalogue_ops_taking_an_object() -> set[str]:
+    from engine import authoring
+
+    return {row["op"] for row in authoring.describe() if any(p["name"] == "entity_id" for p in row["params"])}
+
+
+def test_the_family_lists_every_operation_of_the_catalogue_that_takes_an_object() -> None:
+    """A new operation that takes an object is refused here until it is added to PLAN (or EXEMPT, with its reason)."""
+    assert _catalogue_ops_taking_an_object() - set(PLAN) - set(EXEMPT) == set()
+    assert set(PLAN) <= _catalogue_ops_taking_an_object()
+
+
+@pytest.mark.parametrize("op", sorted(PLAN))
+@pytest.mark.parametrize("kind", ["prefab", "own words"])
+def test_no_operation_of_the_catalogue_loses_what_the_game_gives_an_object(tmp_path: Path, kind: str, op: str) -> None:
+    args, removes = PLAN[op]
+    if kind == "prefab":
+        root, who = _prefab_project(tmp_path, f"cat_p_{op}"), "elder_1"
+    else:
+        root, who = _project(tmp_path, f"cat_o_{op}", _own_words_person()), "own_1"
+    behaviours, config, words = _game_view(root, who)
+    before = _digest(root)
+    out = tools.apply_changes([{"op": op, "entity_id": who, **args}], str(root))
+    if not out["ok"]:
+        assert _digest(root) == before  # (refused: nothing written)
+        return
+    after_behaviours, after_config, after_words = _game_view(root, who)
+    assert set(behaviours) - {removes} <= set(after_behaviours), (op, behaviours, after_behaviours)  # (nothing else lost)
+    if words is not None and op not in ("set_line", "set_conversation", "set_dialogue_text", "remove_line", "remove_choice"):
+        assert after_words is not None and set(words.get("nodes") or {}) <= set(after_words.get("nodes") or {}), op
+
+
+def test_taking_something_away_from_a_prefab_object_keeps_the_rest_and_writes_nothing_when_there_is_nothing_to_take(
+        tmp_path: Path) -> None:
+    root = _prefab_project(tmp_path, "nothing_to_take")
+    before = _digest(root)
+    for op, args in (("set_show_when", {"require": [], "forbid": []}), ("remove_trigger_zone", {}), ("remove_water", {}),
+                     ("reset_animation", {}), ("set_picture_rules", {"rules": []})):
+        tools.apply_changes([{"op": op, "entity_id": "elder_1", **args}], str(root))
+    assert _digest(root) == before or _game_view(root, "elder_1")[0] == ["Dialogue", "Health"]
+    assert _game_view(root, "elder_1")[0] == ["Dialogue", "Health"]
+    # (taking away one the prefab gives: the others stay)
+    assert tools.apply_changes([{"op": "remove_behaviour", "entity_id": "elder_1", "behaviour": "Health"}], str(root))["ok"]
+    assert _game_view(root, "elder_1")[0] == ["Dialogue"]

@@ -553,18 +553,19 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
                         else entity.get("prefab_id") or ("a picture" if entity.get("sprite") else "no picture"))
                 lines.append(f"{label}: adds '{name}' ({what}) at {entity.get('x', 0):g}, {entity.get('y', 0):g}")
                 continue
-            shown = 0
+            removed: list[str] = []
+            changed: list[str] = []
+            added: list[str] = []  # (the settings of a block that is new: only these are ever shortened)
             for path, (was, now) in changes_between(olds[eid], entity).items():
                 if isinstance(now, dict) and now and was is None:  # (a whole new block: each setting in it, not the block cut short)
-                    parts = {path + sub[1:]: pair for sub, pair in changes_between({"v": {}}, {"v": now}).items()}
-                else:
-                    parts = {path: (was, now)}
-                for part, (old_value, new_value) in parts.items():
-                    shown += 1
-                    if shown <= 12:
-                        lines.append(f"{label}: '{name}' {_friendly(part)}: {_short(old_value)} -> {_short(new_value)}")
-            if shown > 12:
-                lines.append(f"{label}: '{name}': and {shown - 12} more settings")
+                    for sub, leaf in _leaves(now, path):
+                        added.append(f"{label}: '{name}' {_friendly(sub)}: (none) -> {_short(leaf)}")
+                    continue
+                line = f"{label}: '{name}' {_friendly(path)}: {_short(was)} -> {_short(now)}"
+                (removed if now is None else changed).append(line)  # (what is taken away first, then every other change)
+            lines += removed + changed + added[:12]
+            if len(added) > 12:
+                lines.append(f"{label}: '{name}': and {len(added) - 12} more settings in what was added")
         for eid, entity in olds.items():
             if eid not in news:
                 lines.append(f"{label}: removes '{entity.get('name') or eid}'")
@@ -970,6 +971,13 @@ def _friendly(path: tuple[Any, ...]) -> str:
     words = {("behaviours",): "behaviours", ("sprite",): "picture", ("components", "collider"): "collider",
              ("solid",): "blocks movement", ("scale",): "size", ("x",): "x", ("y",): "y", ("name",): "name"}
     return words.get(tuple(path[:2]) if path[:1] == ("components",) else tuple(path[:1]), _path_text(path))
+
+
+def _leaves(value: Any, path: tuple[Any, ...]) -> list[tuple[tuple[Any, ...], Any]]:
+    """Every setting inside a block that is new, each with its own path (objects opened to their values, lists as one)."""
+    if isinstance(value, dict) and value:
+        return [leaf for key, inner in value.items() for leaf in _leaves(inner, path + (key,))]
+    return [(path, value)]
 
 
 def _short(value: Any, limit: int = 48) -> str:
