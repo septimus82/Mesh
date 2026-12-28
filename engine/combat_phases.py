@@ -86,11 +86,30 @@ class Area:
 
 
 @dataclass(frozen=True, slots=True)
+class Travel:
+    """An attack that carries its attacker: ``distance`` m along the locked facing, spread over the last ``over`` ticks
+    of the windup (0: all of the locked part), so the body is where the blow lands as it lands. Bodies never come
+    nearer than their own edges plus ``short`` m to a target (the attacker never passes through one)."""
+
+    distance: float
+    short: float = 0.0
+    over: int = 0
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.distance) and self.distance > 0):
+            raise ValueError("travel distance must be > 0 (finite metres)")
+        if not (math.isfinite(self.short) and self.short >= 0):
+            raise ValueError("travel short must be >= 0 (finite metres)")
+        if not isinstance(self.over, int) or isinstance(self.over, bool) or self.over < 0:
+            raise ValueError(f"travel over must be a whole number of ticks >= 0, not {self.over!r}")
+
+
+@dataclass(frozen=True, slots=True)
 class AttackPattern:
     """One attack's timing (ticks), area and damage. ``start_range``: start it when the target is this near (m).
     ``cooldown``: ticks after its recovery before this pattern may start again. ``telegraph``: draw its area on the
     ground during the windup. ``clips``: Animator clip stems per phase (windup/active/recovery), e.g. "windup"
-    played as "windup_<facing>"."""
+    played as "windup_<facing>". ``travel``: carries the attacker to the blow (``Travel``), None: it stays put."""
 
     name: str
     windup: int
@@ -103,6 +122,7 @@ class AttackPattern:
     cooldown: int = 0
     telegraph: bool = False
     clips: tuple[tuple[str, str], ...] = ()
+    travel: Travel | None = None
 
     def __post_init__(self) -> None:
         for name in ("windup", "recovery", "active", "lock", "cooldown"):
@@ -151,6 +171,9 @@ class AttackPattern:
         if not isinstance(clips, dict):
             raise ValueError("an attack pattern's clips must be an object")
         windup = ticks(float(data.get("windup_s", 0.5)))
+        travel = data.get("travel")
+        if travel is not None and not isinstance(travel, dict):
+            raise ValueError("an attack pattern's travel must be an object")
         return cls(
             name=str(data.get("name") or "attack"),
             windup=windup,
@@ -163,6 +186,8 @@ class AttackPattern:
             telegraph=bool(data.get("telegraph", False)),
             area=Area(str(area.get("shape", "circle")), float(area.get("reach", 1.0)), float(area.get("radius", 0.75))),
             clips=tuple(sorted((str(k), str(v)) for k, v in clips.items())),
+            travel=None if travel is None else Travel(float(travel.get("distance", 0.0)), float(travel.get("short", 0.0)),
+                                                      ticks(float(travel.get("over_s", 0.0)))),
         )
 
 
