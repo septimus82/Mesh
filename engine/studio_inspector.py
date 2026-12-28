@@ -1298,10 +1298,11 @@ class InspectorMixin:
         target = entity["id"]
         need, never = ops.show_when(entity)
         rows.add(self._label("Show when", bold=True, size=12))
-        rows.add(self._label("Hidden objects aren't drawn, don't block and can't be used.", color=C_MUTED, size=9, width=width))
+        rows.add(self._label("Until the flags allow it the object is not there at all: no picture, no wall, nothing it does. "
+                                    "(Here, while editing, it shows see-through.)", color=C_MUTED, size=9, width=width))
         self._flag_field(rows, "Requires flags", need, lambda v: self._edit(lambda s: ops.set_show_when(s, target, v, never), "Shown when changed."),
                          width, "show_req")
-        self._flag_field(rows, "Hidden once set", never, lambda v: self._edit(lambda s: ops.set_show_when(s, target, need, v), "Shown when changed."),
+        self._flag_field(rows, "Gone once set", never, lambda v: self._edit(lambda s: ops.set_show_when(s, target, need, v), "Shown when changed."),
                          width, "show_forbid")
         if "Dialogue" in ops.entity_behaviours(entity):
             talk = ops.conversation(entity)

@@ -607,14 +607,21 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
   game's own behaviour names the field that says so in `VISIT_FIELDS`, or it starts again on every return.)
 - A save made while it is gone knows it by its `id`, or by its name if no other entity without an id has that name. Give
   each its own `id`.
-- One that is talking goes when the talk is over. A solid one that appears on the player becomes a wall once they step off.
+- One that is talking, playing a sequence or running an action list (a `delay` still to pass) goes when that is over. It also stays while an event one of its behaviours listens to is still on its way (an answer's last event: it reaches the behaviour in its turn, and a scene or list that starts from it is played first), at most 10 frames, so two objects that keep answering each other do not hold it for ever; an object that such an event removes stays removed. Its other timers (`Timer`), a sound it plays and a fade stop when it goes and start again when it comes back; a `Timer` that should run to its end belongs on an object that stays. A door to an arrival spot that is waiting for its flag puts the player at the spot's authored place. A solid one that appears on the player becomes a wall once they step off.
 - What a change sets off (an object that appears and sets a flag) is seen one frame later.
 - One that appears later does what it does as a room starts (`auto_start`, a listener for `scene_loaded`) then, once.
 - Once another room is on its way (a door, a load, New Game, a respawn; also while the screen fades out), nothing comes or
   goes in the old one any more.
 - Player entities are always there. An entity a game creates itself (`create_sprite`) is there until the game removes it; the
   player can use it only while its flags allow.
-- `ConditionalActivator` (Studio's "Show when") is another thing: it hides an entity that stays in the room.
+- "Show when" (Studio's name for a `ConditionalActivator` with flags) is a condition like these two lists: an object is in
+  the room only while its own flags and its Show when both allow (all of them). It is no longer an object that stays
+  and is only hidden (2026-12-28). `refresh_rate` is ignored for the objects a room has. An object a game creates itself
+  keeps the old behaviour: its ConditionalActivator hides it and takes it out of the walls.
+- A name another object uses to find one (`target_name`, `follow_target`, a cutscene step's `entity` / `target`) finds nothing
+  while it is out of the room: a cutscene step passes it over (and the log names it), a trigger zone or a monster zone
+  does nothing, `FollowTarget` says so once and keeps looking, `ActionListRunner` does nothing for that action. Nothing
+  stops or crashes. A game's own code that looks an object up must expect `None` until it shows.
 
 ```json
 {

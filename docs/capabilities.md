@@ -210,8 +210,12 @@ without a line here.
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
   light, sound and behaviours ([mesh_scene_spec.md](mesh_scene_spec.md), Entity Flag Gating). Studio shows such objects
   see-through while editing. Limits: not the player; not the objects a game makes itself; a pond with a condition never
-  blocks the way in an HD-2D room; online rooms refuse conditions. `ConditionalActivator` ("Show when") only hides an
-  object that stays: an enemy hidden by it still thinks.
+  blocks the way in an HD-2D room; online rooms refuse conditions. A "Show when" is such a condition too (since 2026-12-28): an
+  object that isn't to be shown is not there at all, so an enemy waiting for its flag does not think and cannot be hit.
+  Limits: what points at an object by name finds nothing until it shows (a cutscene step is passed over and logged, a
+  follower keeps looking; `mesh validate` names a `target_name` whose only holders wait for flags); a Show when needing
+  a flag that only the hidden object itself can set can never show it (set the flag from something that is there); the
+  game's own code that finds an object by name gets nothing while it waits, and sees it one frame after the flag is set.
 - **Shadow of one object** - `cast_shadow` (Studio: **Look** > **Shadows** > **From lamps**, in an HD-2D room **From the
   sun**; room edit `set_shadows`, `cast`). In a 2D room lamps cast it: for players and NPCs unless you turn it off, for
   anything else only if you turn it on. In an HD-2D room the sun casts it for everything unless you turn it off: for a
@@ -226,7 +230,7 @@ without a line here.
   `reset_animation`, `animation_use_picture`. The object's own `sprite_sheet` + `animations` (room edit
   `set_entity_fields`) can also blend; `AutoAnimationByMovement` switches those. No frame events: the room and prefab
   formats refuse a clip's `events`. When to use which: [mesh_scene_spec.md](mesh_scene_spec.md#two-ways-to-animate)
-- **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when`.
+- **Pictures by flags, showing by flags** - `PictureByFlags`; room edits `set_picture_rules`, `set_show_when` (the object is not in the room until the flags allow).
 - **Footstep effects (SurfaceFX)** - dust, footprints and wet prints by ground type: `SurfaceFX` behaviour. Cosmetic;
   at most 160 prints and 128 puffs per room. [hd2d_preview.md](hd2d_preview.md)
 - **Player** - `PlayerController`, `CameraFollow`; one shared player across rooms. The player is the entity tagged
@@ -616,7 +620,7 @@ without a line here.
   `camera_focus` (cuts to an object) and `camera_pan` (to `x`, `y` in `duration` seconds) work in 2D and HD-2D rooms. The
   camera stays where the step put it until the next camera step or the end of the cutscene (a 2D room's `CameraFollow`
   does not pull it back), inside the room's camera bounds, then glides back to the player.
-  A cutscene cut off by a defeat or another cutscene gives the camera back; a room change puts it on the player, and a `camera_pan` that is still running carries on without holding the new room. A camera step that comes right after a step that changes the room isn't held either (put a short `wait` before it). Limits: no
+  A cutscene cut off by a defeat or another cutscene gives the camera back; a room change puts it on the player, and a `camera_pan` that is still running carries on without holding the new room. A camera step that comes right after a step that changes the room isn't held either (put a `wait` longer than the room's fade-out before it). Limits: no
   zoom or shake step; a save made in the middle loads with the camera on the player until the next camera step.
 - **Export** - `mesh export build` writes `dist/bundle`, played with `python main.py`. No `.exe` or installer. It bundles each HD-2D model, ground texture and backdrop image named by each room the export reaches (start, menu, world rooms and door targets), found as the game finds them; it refuses, naming the room, when one is missing, absolute, outside the game's content, linked out of the project, or the room's HD-2D settings are ones the game can't read. It also bundles the game's own Python files that `main.py` imports (`import helpers`, `from rules import combat`, `from rules import *` with a literal `__all__`; through packages, relative imports and imports inside functions), and nothing else of the project's Python: the build prints their names. It refuses, naming the line, only an import that certainly runs (module level of `main.py` or of a file such imports reach) and is found neither in the project nor installed, a file reached through a link pointing out of the project, and `mods/`, which is never exported. An import that may not run (in a `try` that catches `ImportError`, an `if`, `with contextlib.suppress`, a function, or a name found in `assets/`, `packs/`, `scenes/` or `worlds/`, which ship whole, or in a folder of the game that a file puts on `sys.path`) that is not found is a printed warning and the export goes on. Names made at run time (`importlib.import_module`) and files a module reads beside itself (`table.json`) are not followed or shipped. Its `bundle_manifest.json` names the engine's own git commit (`git_commit`) and the game's (`game_git_commit`): [versioning_and_provenance.md](versioning_and_provenance.md).
 - **Which Mesh is this** - one line with Mesh's version and git commit, Python, arcade, pyglet and the system (no path or

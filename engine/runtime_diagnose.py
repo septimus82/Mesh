@@ -5,7 +5,7 @@ reports the conditions that decide whether the player can use the entity, each w
 the engine checks them (``engine.interaction``: the same helpers, so the explanation follows the game's rules):
 
 1. ``in_room``: whether it is in the running room. If not: another room, collected or defeated earlier (room
-   memory), or kept out by its ``require_flags`` / ``forbid_flags`` or its template's.
+   memory), or kept out by its ``require_flags`` / ``forbid_flags`` or its template's, or its "Show when".
 2. ``flag_gate``: its own ``require_flags`` / ``forbid_flags`` (``scene_entity_gating``), checked again on use.
 3. ``shown``: hidden objects can't be used; "Show when" (``ConditionalActivator``) is explained flag by flag.
 4. ``behaviours``: which behaviours take an interaction, and for the supported ones (``SceneTransition``,
@@ -49,7 +49,7 @@ from engine.hd2d.world import World as Hd2dWorld
 from engine.hd2d.world import elevation_of, same_level
 from engine.prefabs import with_prefab
 from engine.runtime_debug import _ROOTS, plain, playtest_view
-from engine.scene_entity_gating import _normalize_flag_list, is_player_entity_payload
+from engine.scene_entity_gating import _normalize_flag_list, activator_flags, gate_flags, is_player_entity_payload
 from engine.scene_runtime import room_memory
 
 Doc = dict[str, Any]
@@ -186,12 +186,12 @@ def _not_in_room(project: Any, window: Any, entity_id: str, flag: Any) -> tuple[
                                                 "remembers it), so it isn't brought back.", running_room=room))
         return observed, causes, set()
     entity = with_prefab(entity)  # (its template's condition counts too, unless it has its own)
-    require = _normalize_flag_list(entity.get("require_flags"))
-    forbid = _normalize_flag_list(entity.get("forbid_flags"))
+    require, forbid = gate_flags(entity)  # (its own, and its "Show when": both keep it out of the room)
     ok, detail = _gate(require, forbid, flag)
     if (require or forbid) and not is_player_entity_payload(entity):
         if not ok:
-            observed.append(_cond("in_room", False, "It isn't in the running room: its flags keep it out (it is there "
+            by = "its \"Show when\" (or its flags)" if any(activator_flags(entity)) else "its flags"
+            observed.append(_cond("in_room", False, f"It isn't in the running room: {by} keep it out (it is there "
                                                     "as soon as they are met).",
                                   running_room=room, **detail))
         else:
