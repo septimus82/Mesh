@@ -493,7 +493,7 @@ without a line here.
   says. The id is made from the name once (unique) and never changes: `set_item(item_id, ...)` (an id or a unique name)
   renames the name people see only. `set_item` writes exactly what it is given and nothing else: a value the item already
   has changes nothing (no undo step), every other field, effect and tag stays, and only a real change of `use` takes
-  away what the old use put there (its own effect, and the slot when it is no longer worn) and puts the new use's
+  away what the old use put there (its own effect, and the slot unless one is given) and puts the new use's
   default amount. An item whose fields aren't what the game reads (`"tags": null`) is kept as it is and not edited.
   An empty name, a name another item has, a name with a line break or half a character, a description that isn't text,
   a picture that isn't a picture file in the project, a number above 1,000,000, `heal` of 0 or less and `carry` below 1

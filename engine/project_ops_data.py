@@ -89,7 +89,7 @@ def item_view(entry: Doc) -> Doc:
     slot = entry.get("slot")
     return {"id": entry.get("id"), "name": entry.get("name") or entry.get("id"), "use": use,
             "amount": effects.get(_EFFECT[use]) if use in _EFFECT else None,
-            "slot": slot if use == "worn" and isinstance(slot, str) else None, "carry": carry_of(entry),
+            "slot": slot if use in _SLOTTED and isinstance(slot, str) else None, "carry": carry_of(entry),
             "description": entry.get("description") or "", "picture": entry.get("icon") or None}
 
 
@@ -288,7 +288,7 @@ def set_item_in(doc: Doc, ref: Any, *, name: Any = _UNSET, use: Any = _UNSET, am
 
 
 def _change_use(entry: Doc, was: str, now: str, amount: Any, slot: Any) -> None:
-    """The use is changed on purpose: the old use's own effect and (no longer worn) the slot go, the new use's tags, its effect
+    """The use is changed on purpose: the old use's own effect and the slot go (a slot given, or a worn item's own, stays), the new use's tags, its effect
     (``amount``; else what the item has of it; else the default) and (worn) its slot (given; else the item's own; else
     armor) come. Every other effect, tag and field stays."""
     effects = dict(_effects(entry))
@@ -307,9 +307,9 @@ def _change_use(entry: Doc, was: str, now: str, amount: Any, slot: Any) -> None:
     own = entry.get("slot")
     if now == "worn":
         entry["slot"] = slot if slot is not _UNSET else (own if isinstance(own, str) and own.strip() else "armor")
-    elif now == "weapon" and slot is not _UNSET:
+    elif slot is not _UNSET:  # (only a weapon can be given one: the others refused it)
         entry["slot"] = slot
-    elif now not in _SLOTTED:  # (no longer worn at all: the slot goes; a weapon keeps the hand it has)
+    else:  # (no longer worn: the slot Mesh or the person gave for wearing goes, whatever the new use)
         entry.pop("slot", None)
 
 

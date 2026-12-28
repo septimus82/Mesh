@@ -976,3 +976,42 @@ def test_one_file_full_of_odd_entries_goes_through_every_place_that_keeps_an_id_
     assert json.loads(data)["items"][:13] == json.loads(EVERYTHING_ODD)["items"][:13], "every odd entry as it was"
     ids = [e.get("id") for e in json.loads(data)["items"] if isinstance(e, dict)]
     assert "from_outside" in ids and "wolf_pelt" in ids and json.loads(data)["note"] == "keep"
+
+
+# --- a change of use, from each use to each other: what stays and what goes (review r2, P2-2) -------------------------
+_FROM = {  # (an item of each use, with a tag and an effect of its own that no use owns)
+    "nothing": {"tags": ["custom"], "effects": {"speed": 4}},
+    "heal": {"tags": ["consumable", "custom"], "effects": {"heal": 1, "speed": 4}},
+    "weapon": {"tags": ["equipment", "weapon", "custom"], "effects": {"damage": 2, "speed": 4}, "slot": "hand"},
+    "worn": {"tags": ["equipment", "custom"], "effects": {"defense": 3, "speed": 4}, "slot": "armor"},
+}
+_NEW = {"nothing": ({}, []), "heal": ({"heal": 5}, ["consumable"]), "weapon": ({"damage": 5}, ["equipment", "weapon"]),
+        "worn": ({"defense": 2}, ["equipment"])}  # (the effect a use starts with, the tags it sets)
+# the slot after the change with none given: worn keeps its own (else armor); every other use has none
+_SLOT = {("nothing", "worn"): "armor", ("heal", "worn"): "armor", ("weapon", "worn"): "hand"}
+
+
+@pytest.mark.parametrize("was, now", [(a, b) for a in _FROM for b in _FROM if a != b], ids=lambda v: v)
+def test_a_change_of_use_takes_away_the_old_uses_own_and_keeps_the_rest(root: Path, was: str, now: str) -> None:
+    entry = {"id": "t", "name": "T", "stackable": False, "max_stack": 1, **_FROM[was]}
+    _only(root, entry)
+    project = _open(root)
+    assert authoring.items(project)[0]["use"] == was
+    project.set_item("t", use=now)
+    after = project.data[ITEMS]["items"][0]
+    new_effect, new_tags = _NEW[now]
+    old_effect = {k: v for k, v in entry["effects"].items() if k not in ("heal", "damage", "defense")}
+    assert after["effects"] == {**old_effect, **new_effect}, "the old use's own effect went, the new one's default came"
+    assert after["tags"] == ["custom", *new_tags], "a tag of the person's stays, the use's own are replaced"
+    assert after.get("slot") == _SLOT.get((was, now)), "worn keeps its own slot (else armor); every other use has none"
+    assert {k: v for k, v in after.items() if k not in ("effects", "tags", "slot")} == {
+        k: v for k, v in entry.items() if k not in ("effects", "tags", "slot")}
+
+
+@pytest.mark.parametrize("was, now, given", [("worn", "weapon", "hand"), ("nothing", "worn", "ring"), ("weapon", "worn", "back")])
+def test_a_slot_given_with_the_change_of_use_is_the_one_written(root: Path, was: str, now: str, given: str) -> None:
+    _only(root, {"id": "t", "name": "T", "stackable": False, "max_stack": 1, **_FROM[was]})
+    project = _open(root)
+    project.set_item("t", use=now, slot=given)
+    assert project.data[ITEMS]["items"][0]["slot"] == given
+    assert [i["slot"] for i in authoring.items(project)] == [given], "a weapon's slot is shown too"
