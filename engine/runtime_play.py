@@ -114,7 +114,10 @@ def open_panels(window: "GameWindow") -> list[Doc]:
     (``UIElement.blocks_input``, as ``UIController.input_blocked`` reads it), except the conversation box, which
     ``dialogue_view`` reports. While one is open, pressing interact does that panel's own thing (equips an item), not
     what it does in the world."""
-    ui = window.ui_controller
+    try:
+        ui = window.ui_controller
+    except AttributeError:  # (a window with no UI controller has no panels)
+        return []
     elements = getattr(ui, "ui_elements", None)
     return [{"panel": PANELS.get(type(element).__name__, type(element).__name__), "kind": type(element).__name__}
             for element in (elements if isinstance(elements, list) else [])
