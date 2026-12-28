@@ -6,7 +6,12 @@ it: a conversation answer's (takes, gives, costs gold, must have), a pickup's, a
 are left) and what an enemy drops (what or how much gold, how often, from how many to how many) in Behaviours, and what
 the conversation tester pretends the player has.
 
-Every edit is an ``engine.project_ops`` one through Studio's ``_edit``, or ``Project.add_item``. An entry a row can't
+The Items panel (``open_items``, from the Objects tools) lists the project's items in that same picker; a click opens an
+item's form (the panel "item"): name, picture, what it is for, how strong, where it is worn, how many can be carried,
+where it is used, put one in this room, delete.
+
+Every edit is an ``engine.project_ops`` one through Studio's ``_edit``, or ``Project``'s ``add_item``, ``set_item`` or
+``remove_item`` (what an AI's edits run). An entry a row can't
 show is named ("made in the file") and stays as it is; an entry that is shown keeps whatever else it holds. A number that
 can't work is refused beside its box, and stays there to correct.
 
@@ -23,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 from engine import project_ops as ops
 from engine.behaviours.dialogue import parse_counter_amounts
 from engine.combat_model import drop_odds
+from engine.game_state_controller import slot_kind
 from engine.prefabs import with_prefab
 from engine.project_data import DATA_FILES, ITEMS
 from engine.project_data import entries as entries_of
@@ -40,6 +46,8 @@ LABEL_W = 84  # an item row's label
 USE_TITLES = {"nothing": "Just an item", "heal": "Eat/drink", "weapon": "Weapon", "worn": "Worn"}
 USE_STARTS = {"nothing": "Up to 99 can be carried.", "heal": "Gives 5 health back. Up to 99 can be carried.",
               "weapon": "Attack 5. One can be carried.", "worn": "Defence 2, worn as armor. One can be carried."}
+EFFECTS = {"heal": ("heal", "Heals"), "weapon": ("damage", "Attack"), "worn": ("defense", "Defence")}  # by use
+SHOWN = {"id", "name", "description", "icon", "stackable", "max_stack", "slot", "tags", "effects"}  # what the form shows, or More names
 IN_FILE = "made in the file, kept as it is"
 
 
@@ -142,6 +150,9 @@ class ItemForms:
         self.query = ""
         self.new: Doc | None = None  # the item being made in it: {"name", "use", "why": what refuses it}
         self._shown: tuple[Rows, int, int] | None = None  # the picker's rows, where its list starts, its width
+        self.item: str | None = None  # the item whose form is open (its id)
+        self.asking: tuple[str, str] | None = None  # a change of use that would lose something: the use, what is lost
+        self.refused = ""  # why it wasn't deleted, or put in the room
 
     # ---------------------------------------------------------------- the project's items
     def _items(self) -> tuple[list[Doc], str]:
@@ -521,8 +532,14 @@ class ItemForms:
         studio._say("Click an item, or type its name and press Enter for the first one listed. Esc goes back.")
 
     def leave(self) -> None:
-        """Cancel, or Esc: out of the new item, else out of the picker, back to where it was opened."""
-        if self.new is not None:
+        """Cancel, or Esc: out of the new item, else out of the picker, back to where it was opened; out of an item's
+        form, back to the list."""
+        if self.studio.panel == "item":
+            self.asking, asked = None, self.asking
+            if asked is None:
+                self._list_items()
+                return
+        elif self.new is not None:
             self.new, self.studio._focus_after_build = None, "item_search"
         else:
             self._back()
@@ -557,7 +574,7 @@ class ItemForms:
             return
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         row.add(studio._button("+ New item", self._open_new, width=130))
-        row.add(studio._button("Cancel", self.leave, width=80))
+        row.add(studio._button("Close" if self.listing() else "Cancel", self.leave, width=80))
         rows.add(row)
         search = studio._field(self.query, lambda v: None, width=width - 54, key="item_search")
         search.on_change = lambda _event: self._search(search.text)
@@ -673,3 +690,217 @@ class ItemForms:
             return
         studio._rebuild()  # (Undo and Save know of the step only now)
         studio._say(f"New item: {self.name(made)}. {USE_STARTS[form['use']]}")
+
+    # ---------------------------------------------------------------- the Items panel
+    def listing(self) -> bool:
+        """Whether the picker open is the Items panel's list."""
+        return self.studio.panel == "pick_item" and (self.pick or {}).get("choose") == self.open_item
+
+    def open_items(self) -> None:
+        """The Items button: the project's items, or (it is a switch, as Flags is) closed again."""
+        if self.listing() or self.studio.panel == "item":
+            self._back()
+            self.studio._rebuild()
+            return
+        self._list_items()
+
+    def _list_items(self) -> None:
+        self.open_picker("Items", self.open_item)
+        if self.pick is not None:
+            self.pick["back"], self.pick["scroll"] = "inspect", 0
+        self.studio._say("Click an item to change it. Esc closes the list.")
+
+    def open_item(self, item: str) -> bool:
+        self.item, self.asking, self.refused = item, None, ""
+        self.studio.panel, self.studio.panel_scroll = "item", 0
+        self.studio._rebuild()
+        return True
+
+    def _set(self, **fields: Any) -> bool:
+        """These settings of the open item, one undo step; refused, in words."""
+        self.asking, self.refused = None, ""
+        try:
+            self.studio.project.set_item(str(self.item), **fields)
+        except ops.OpError as err:
+            self.studio._say(str(err), ok=False)
+            return False
+        self.studio._after_change("Item changed.")
+        return True
+
+    def form(self, rows: Rows, width: int) -> None:
+        """The open item: everything a person sets, each box an edit of its own."""
+        studio = self.studio
+        row = gui.UIBoxLayout(vertical=False, space_between=6)
+        row.add(studio._button("< Items", self.leave, width=90))
+        rows.add(row)
+        items, why = self._items()
+        entry = next((e for e in items if e["id"] == self.item), None)
+        if entry is None:
+            rows.add(studio._label(why or "This item isn't there (it was undone, or deleted).", color=C_ERROR if why else C_MUTED,
+                                   size=10, width=width))
+            return
+        view = ops.item_view(entry)
+
+        def box(label: str, key: str, text: str, commit: Callable[[str], object], wide: int = 0) -> None:
+            line = gui.UIBoxLayout(vertical=False, space_between=4)
+            line.add(studio._label(label, color=C_MUTED, size=10, width=LABEL_W))
+            line.add(studio._field(text, commit, width=wide or width - LABEL_W - 4, key=f"item_{key}"))
+            rows.add(line)
+            self._refused(rows, f"item_{key}", width)
+
+        box("Name", "called", str(view["name"]), lambda text: self._set(name=text))
+        self._picture_rows(rows, view["picture"], width)
+        rows.add(studio._label("What is it for?", color=C_MUTED, size=10))
+        half, uses = (width - 4) // 2, list(USE_TITLES.items())
+        for pair in (uses[:2], uses[2:]):
+            row = gui.UIBoxLayout(vertical=False, space_between=4)
+            for use, title in pair:
+                row.add(studio._button(title, partial(self._choose_use, entry, use), width=half,
+                                       style=S_ACTIVE if view["use"] == use else S_BUTTON))
+            rows.add(row)
+        if self.asking is not None:
+            rows.add(studio._label(self.asking[1], color=C_WARN, size=9, width=width))
+            row = gui.UIBoxLayout(vertical=False, space_between=4)
+            row.add(studio._button("Change it", partial(self._set, use=self.asking[0]), width=110, style=S_DANGER))
+            row.add(studio._button("Keep it as it is", self.leave, width=130))
+            rows.add(row)
+        if view["use"] in EFFECTS:
+            label = EFFECTS[view["use"]][1]
+            box(label, "amount", "" if view["amount"] is None else str(view["amount"]), partial(self._set_amount, label), 80)
+        if view["use"] in ("weapon", "worn"):
+            self._slot_rows(rows, view, width)
+        box("Can carry", "carry", str(view["carry"]), self._set_carry, 80)
+        rows.add(gui.UISpace(height=4))
+        row = gui.UIBoxLayout(vertical=False, space_between=6)
+        row.add(studio._button("Put one in this room", partial(self._place, view), width=170))
+        row.add(studio._button("Delete", partial(self._delete, view), width=80, style=S_DANGER))
+        rows.add(row)
+        if self.refused:
+            rows.anchor("refused")
+            rows.add(studio._label(self.refused, color=C_ERROR, size=9, width=width))
+        self._used_in(rows, entry, width)
+        more = studio.expanded == "item_more"
+        rows.add(studio._button(("v" if more else ">") + " More", partial(studio._toggle_expand, "item_more"), width=width))
+        if more:
+            self._more(rows, entry, view, box, width)
+
+    def _picture_rows(self, rows: Rows, picture: Any, width: int) -> None:
+        studio = self.studio
+
+        def chosen(path: str | None) -> None:
+            studio.panel = "item"  # (from the picture browser, back to the form)
+            if not self._set(picture=path):
+                studio._rebuild()
+
+        row = gui.UIBoxLayout(vertical=False, space_between=6)
+        row.add(studio._label("Picture", color=C_MUTED, size=10, width=LABEL_W - 2))
+        if isinstance(picture, str):
+            space = gui.UISpace(width=60, height=60)
+            studio._thumbs.append((space, str(studio.project.root / picture)))
+            row.add(space)
+        buttons = gui.UIBoxLayout(vertical=True, space_between=4)
+        buttons.add(studio._button("Choose picture...", partial(studio._open_picker_images, "Choose the item's picture", chosen,
+                                                                "item"), width=150))
+        buttons.add(studio._button("Import PNG...", partial(studio._import_picture, chosen), width=150) if not picture else
+                    studio._button("No picture", partial(chosen, None), width=150))
+        row.add(buttons)
+        rows.add(row)
+        rows.add(studio._label("Shown where it lies on the ground, and in these lists. The bag is a list of names.", color=C_MUTED,
+                               size=9, width=width))
+
+    def _choose_use(self, entry: Doc, use: str) -> None:
+        """Another use: at once, unless it would take something away that was set; then that is said first."""
+        after = ops.find_item(ops.set_item_in({"items": [entry]}, entry["id"], use=use), entry["id"])
+        words = dict(EFFECTS.values())
+        had, has = entry.get("effects") or {}, after.get("effects") or {}
+        lost = [f"{words.get(name, name)} {value}" for name, value in had.items() if name not in has]
+        if entry.get("slot") and "slot" not in after:
+            lost.append(f"worn in: {_slot_name(entry['slot'])}")
+        if lost:
+            self.asking = (use, f"As \"{USE_TITLES[use]}\" it loses this: {', '.join(lost)}.")
+            self.studio._rebuild()
+        else:
+            self._set(use=use)
+
+    def _set_amount(self, label: str, text: str) -> None:
+        try:
+            amount = float(text.strip())
+        except ValueError:
+            self.studio._say(f"{label} must be a number, like 5.", ok=False)
+            return
+        self._set(amount=int(amount) if amount.is_integer() else amount)
+
+    def _set_carry(self, text: str) -> None:
+        number = self._whole(text, "How many can be carried")
+        if number is not None:
+            self._set(carry=number)
+
+    def _slot_rows(self, rows: Rows, view: Doc, width: int) -> None:
+        """Where it is worn: the places this game has (config ``equipment_slots``), and the item's own."""
+        configured = self.studio._project_config().get("equipment_slots")
+        slots = [str(s) for s in configured] if isinstance(configured, list) and configured else ["weapon", "armor", "accessory"]
+        places = list(dict.fromkeys(slot_kind(slot) for slot in slots))
+        now = view["slot"] or ("weapon" if view["use"] == "weapon" else None)
+        rows.add(self.studio._label("Worn where?", color=C_MUTED, size=10))
+        shown = places + ([now] if now and now not in places + slots else [])
+        third = (width - 8) // 3
+        for start in range(0, len(shown), 3):
+            row = gui.UIBoxLayout(vertical=False, space_between=4)
+            for place in shown[start:start + 3]:
+                row.add(self.studio._button(_slot_name(place), partial(self._set, slot=place), width=third,
+                                            style=S_ACTIVE if now and slot_kind(now) == place else S_BUTTON))
+            rows.add(row)
+        if now and now not in places + slots:
+            rows.add(self.studio._label(f"Nobody can wear it there: this game has {', '.join(map(_slot_name, places))}.", color=C_WARN,
+                                        size=9, width=width))
+
+    def _place(self, view: Doc) -> None:
+        """Arm it for a click in the room: an object with its picture that the player picks up."""
+        if not view["picture"]:
+            self._refuse("Choose a picture first: the player can't pick up what isn't drawn.")
+            return
+        self.studio.arm_place({"id": view["id"], "display_name": view["name"], "built_in": "pickup",
+                               "entity": {"sprite": view["picture"]}})
+
+    def _refuse(self, why: str) -> None:
+        self.refused, self.studio._scroll_to = why, "refused"
+        self.studio._rebuild()
+        self.studio._say(why, ok=False)
+
+    def _delete(self, view: Doc) -> None:
+        try:
+            self.studio.project.remove_item(view["id"])
+        except ops.OpError as err:
+            self._refuse(str(err))
+            return
+        self._list_items()
+        self.studio._after_change(f"Deleted {view['name']}. Undo brings it back.")
+
+    def _used_in(self, rows: Rows, entry: Doc, width: int) -> None:
+        uses = self.studio.project.item_uses(entry["id"])
+        rows.add(self.studio._label("Used in" if uses else "Used in: nothing yet", color=C_MUTED, size=10))
+        for place in dict.fromkeys(use["place"] for use in uses):
+            rows.add(self.studio._label(f"  {place}", size=9, width=width))
+        for text in ops.item_warnings([entry], uses):
+            rows.add(self.studio._label(text, color=C_WARN, size=9, width=width))
+
+    def _more(self, rows: Rows, entry: Doc, view: Doc, box: Callable[..., None], width: int) -> None:
+        """What few items need: the description, and what only the file can change, by name."""
+        text = view["description"]
+        if isinstance(text, str) and "\n" not in text:
+            box("Description", "about", text, lambda typed: self._set(description=typed))
+        else:
+            rows.add(self.studio._label(f"Description: {IN_FILE}.", color=C_MUTED, size=9, width=width))
+        shown = EFFECTS.get(view["use"], ("", ""))[0]
+        effects, tags = entry.get("effects"), entry.get("tags")
+        others = [f"{key} {value}" for key, value in effects.items() if key != shown] if isinstance(effects, dict) else []
+        others += [f"tag {tag}" for tag in tags if tag not in ("consumable", "equipment", "weapon")] if isinstance(tags, list) else []
+        others += [str(key) for key in entry if key not in SHOWN]
+        if others:
+            rows.add(self.studio._label(f"Also in the file, kept: {_short(', '.join(others), 300)}", color=C_MUTED, size=9, width=width))
+        rows.add(self.studio._label(f"Its id, which never changes: {entry['id']}", color=C_MUTED, size=9, width=width))
+
+
+def _slot_name(slot: Any) -> str:
+    """A slot as a person reads it: ``accessory_2`` is Accessory 2."""
+    return str(slot).replace("_", " ").capitalize()

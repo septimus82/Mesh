@@ -445,6 +445,11 @@ class Project:
         uses = self._uses_of_items(key for key, _label, _path in self.rooms())
         self._edit_data(project_data.ITEMS, lambda doc: (ops.remove_item_from(doc, item_id, uses), None))
 
+    def item_uses(self, item_id: str) -> list[Doc]:
+        """Every place that names the item ``item_id``, in all rooms, the templates and the shared player
+        (``project_ops_data.item_uses``): what keeps it from being removed."""
+        return [use for use in self._uses_of_items(key for key, _label, _path in self.rooms()) if use["item"] == item_id]
+
     def item_warnings(self, rooms: Iterable[str] | None = None) -> list[str]:
         """What looks wrong about how ``rooms`` (default: all) use the items, in plain words: an item that isn't there, one
         asked for in a number that can't be carried. A warning never refuses an edit."""

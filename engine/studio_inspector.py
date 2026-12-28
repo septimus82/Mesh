@@ -150,7 +150,7 @@ def _on_screen(widget: Any) -> bool:
 
 
 # Panels whose pictures (``_thumbs``) are drawn: the inspector, the picture picker and the 3D model panels.
-_PICTURE_PANELS = ("inspect", "pick_image", "pick_item", "structures", "import_model", "reimport_model")
+_PICTURE_PANELS = ("inspect", "pick_image", "pick_item", "item", "structures", "import_model", "reimport_model")
 
 
 def _short(text: str, limit: int) -> str:
@@ -480,8 +480,8 @@ class InspectorMixin:
         rows.add(row)
 
     # ---------------------------------------------------------------- picture browser
-    def _open_picker_images(self, title: str, choose: Callable[[str], object]) -> None:
-        self.pick = {"title": title, "choose": choose}
+    def _open_picker_images(self, title: str, choose: Callable[[str], object], back: str = "inspect") -> None:
+        self.pick = {"title": title, "choose": choose, "back": back}  # (``back``: the panel Cancel and Esc go to)
         self.panel, self.panel_scroll = "pick_image", 0
         self._rebuild()
 
@@ -503,7 +503,7 @@ class InspectorMixin:
         rows.add(self._label(pick.get("title", "Choose a picture"), bold=True, size=12))
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         row.add(self._button("Import PNG...", lambda: self._import_picture(self._picked), width=130))
-        row.add(self._button("Cancel", self._cancel_panel, width=80))
+        row.add(self._button("Cancel", self._leave_pictures, width=80))
         rows.add(row)
         images = self.project.images()
         if not images:
@@ -515,6 +515,10 @@ class InspectorMixin:
             row.add(space)
             row.add(self._button(_short(rel.removeprefix("assets/"), 34), partial(self._picked, rel), width=width - 38))
             rows.add(row)
+
+    def _leave_pictures(self) -> None:
+        self.panel, self.pick = (self.pick or {}).get("back", "inspect"), None
+        self._rebuild()
 
     def _picked(self, rel: str) -> None:
         choose = (self.pick or {}).get("choose")

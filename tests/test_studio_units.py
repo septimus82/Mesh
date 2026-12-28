@@ -47,8 +47,10 @@ UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
                            "timings"}),
     }),
     "engine/studio_items.py": ("ItemForms", ("engine/studio.py", "Studio"), {
-        "studio": frozenset({"_button", "_edit", "_entity", "_field", "_focus_after_build", "_focusable", "_label", "_rebuild",
-                             "_rewindow", "_say", "_thumbs", "message", "panel", "panel_scroll", "project", "why_refused"}),
+        "studio": frozenset({"_after_change", "_button", "_edit", "_entity", "_field", "_focus_after_build", "_focusable",
+                             "_import_picture", "_label", "_open_picker_images", "_project_config", "_rebuild", "_rewindow",
+                             "_say", "_scroll_to", "_thumbs", "_toggle_expand", "arm_place", "expanded", "message", "panel", "panel_scroll",
+                             "project", "why_refused"}),
     }),
     "engine/studio_lighting.py": ("LightingEditor", ("engine/studio.py", "Studio"), {
         "studio": frozenset({"_button", "_edit", "_field", "_flush_fields", "_label", "_labeled", "_rebuild", "_say",
