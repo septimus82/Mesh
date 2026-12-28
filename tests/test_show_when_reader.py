@@ -89,6 +89,14 @@ def test_validate_stays_quiet_when_it_can_be_there_from_the_start(tmp_path: Path
     assert two == []
 
 
+def test_validate_stays_quiet_when_the_finder_waits_for_the_same_flags_as_its_target(tmp_path: Path) -> None:
+    watcher = {**_watcher("Ghost"), "require_flags": ["seen", "late"]}
+    assert _said(tmp_path, HERO, watcher, _ghost(require_flags=["seen"])) == []  # (there whenever the finder is)
+    other = {**_watcher("Ghost"), "require_flags": ["late"]}
+    assert any("only in the room once flags are set" in line
+               for line in _said(tmp_path, HERO, other, _ghost(require_flags=["seen"])))  # (not necessarily)
+
+
 def test_a_follower_of_one_that_isnt_there_yet_keeps_looking_and_says_so_once(capsys: pytest.CaptureFixture[str]) -> None:
     there: list[Any] = []
     me = SimpleNamespace(center_x=0.0, center_y=0.0)

@@ -15,6 +15,7 @@ import pytest
 
 from engine import optional_arcade
 from engine.behaviours.health import Health
+from engine.events import MeshEvent
 from engine.prefabs import get_prefab_manager
 from tests._b01_arena import close_window, hp_of, make_window
 from tests._b01_arena import hero as player
@@ -193,3 +194,104 @@ def test_what_points_at_it_by_name_finds_nothing_quietly_and_a_cutscene_goes_on(
     play.frame(6)
     assert play.by_id("watcher").center_x > 100  # (it kept looking: it follows the one that came)
     assert len(heard) >= 1
+
+
+# --- review r1: what an object that goes leaves unfinished -----------------------------------------------------------
+
+def poke(play: Play) -> None:
+    """An event queued for the next frame (as a game's own code or a behaviour's sends one)."""
+    play.window._mesh_event_queue.append(MeshEvent("poke", {}))
+
+
+def chest(*, own: bool, actions: list[dict[str, Any]]) -> dict[str, Any]:
+    """A giver: its last answer clears the flag that keeps it in the room (its own flags, or its Show when) and sends
+    "answer"; another behaviour of the same object turns "answer" into the "gift"."""
+    gate = {"require_flags": ["open"]} if own else {}
+    out = thing("chest", "ActionListRunner", "EmitEventOnEvent", **gate, config={
+        "ActionListRunner": {"listen_events": ["poke"], "actions": actions},
+        "EmitEventOnEvent": {"listen_event": "answer", "emit_event": "gift"},
+        **({} if own else {"ConditionalActivator": {"require_flags": ["open"]}})})
+    if not own:
+        out["behaviours"].append("ConditionalActivator")
+    return out
+
+
+ANSWER = [{"type": "clear_flag", "flag": "open"}, {"type": "emit_event", "event_type": "answer"}]
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["own flags", "Show when"])
+def test_an_answer_that_sends_its_giver_away_still_gives_the_gift(play: Play, own: bool) -> None:
+    play.start(chest(own=own, actions=ANSWER))
+    play.flag("open")
+    gift = play.heard("gift")
+    poke(play)
+    play.frame(3)
+    assert "chest" not in play.ids()  # (it went)
+    assert len(gift) == 1  # (and the gift came: once)
+
+
+def test_the_gift_comes_once_even_when_the_object_comes_back_and_goes_again(play: Play) -> None:
+    play.start(chest(own=True, actions=ANSWER))
+    play.flag("open")
+    gift = play.heard("gift")
+    poke(play)
+    play.frame(3)
+    play.flag("open")
+    play.frame(2)
+    assert "chest" in play.ids() and len(gift) == 1  # (back: nothing is sent again)
+
+
+def test_two_that_answer_each_other_on_the_way_out_end(play: Play) -> None:
+    def twin(eid: str, listen: str, send: str) -> dict[str, Any]:
+        return thing(eid, "EmitEventOnEvent", require_flags=["open"],
+                     config={"EmitEventOnEvent": {"listen_event": listen, "emit_event": send}})
+    play.start(twin("a", "ping", "pong"), twin("b", "pong", "ping"), chest(own=True, actions=[
+        {"type": "clear_flag", "flag": "open"}, {"type": "emit_event", "event_type": "ping"}]))
+    play.flag("open")
+    poke(play)
+    play.frame(6)  # (no endless loop: each is handed what is queued once, as it goes)
+    assert not {"a", "b"} & set(play.ids())
+
+
+def test_a_save_made_in_the_frame_it_went_keeps_what_it_did(play: Play) -> None:
+    play.start(chest(own=True, actions=ANSWER))
+    play.flag("open")
+    gift = play.heard("gift")
+    poke(play)
+    for _ in range(6):  # (up to the frame it goes: the gift is sent then)
+        play.frame()
+        if "chest" not in play.ids():
+            break
+    assert "chest" not in play.ids() and len(gift) == 1
+    play.save("a")
+    assert play.load("a")
+    play.frame(3)
+    assert "chest" not in play.ids() and len(gift) == 1  # (still gone, and nothing is sent twice)
+
+
+def test_an_action_list_that_hides_its_object_and_waits_finishes(play: Play) -> None:
+    waiting = thing("chest", "ActionListRunner", require_flags=["open"], config={"ActionListRunner": {
+        "listen_events": ["poke"], "actions": [{"type": "clear_flag", "flag": "open"}, {"type": "delay", "duration": 0.3},
+                                               {"type": "emit_event", "event_type": "done"}]}})
+    play.start(waiting)
+    play.flag("open")
+    done = play.heard("done")
+    poke(play)
+    play.frame(2)
+    assert "chest" in play.ids() and done == []  # (it waits for its list: not gone yet)
+    play.frame(12)
+    assert len(done) == 1 and "chest" not in play.ids()  # (done: then it goes)
+
+
+def test_a_door_to_an_arrival_spot_that_waits_for_its_flag_lands_on_its_authored_place(play: Play) -> None:
+    spot = thing("landing", tag="spawn_point", x=333, y=77, require_flags=["open"])
+    play.start(spot)
+    assert "landing" not in play.ids()
+    play.window.set_next_spawn_point("landing")
+    play.enter()
+    play.frame()
+    hero_ = play.by_id("hero")
+    assert (hero_.center_x, hero_.center_y) == (333, 77)
+    play.window.set_flag("open", True)
+    play.frame(2)
+    assert "landing" in play.ids()

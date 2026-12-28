@@ -154,6 +154,10 @@ class LiveConditions:
         if any(getattr(b, "talking", False) is True for b in getattr(sprite, "mesh_behaviours_runtime", None) or ()):
             self._again = True
             return
+        # What was sent this frame and is still waiting (an answer's last event, a quest step) reaches it before it goes: the
+        # others get it next frame, it won't. Once, for it alone; not the room's own start; what that sends is for the others.
+        queued = [e for e in self.controller.window._mesh_event_queue if e.type != ROOM_EVENT]
+        self.controller._deliver_events_to_behaviours(queued, [sprite])
         state = entity_state.serialize_entity(sprite)
         g.record = state.to_dict() if state is not None else None
         g.layer = next((name for name, layer in self.controller.layers.items() if sprite in layer), g.layer)

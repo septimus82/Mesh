@@ -93,12 +93,25 @@ def resolve_spawn_target(
     return SpawnResolution(marker=None, spawn=None, resolved="none")
 
 
+def authored_spot(scene_data: Any, spawn_id: str) -> dict[str, Any] | None:
+    """The room's file's own object of that id, zone id or name, when it is not in the room now (it waits for its flag
+    ("Show when", ``require_flags``): the arrival is where it is placed, not the room's start)."""
+    entities = scene_data.get("entities") if isinstance(scene_data, dict) else None
+    for key in ("id", "zone_id", "mesh_name", "name"):
+        for entity in entities if isinstance(entities, list) else ():
+            if (isinstance(entity, dict) and entity.get(key) == spawn_id
+                    and isinstance(entity.get("x"), (int, float)) and isinstance(entity.get("y"), (int, float))):
+                return entity
+    return None
+
+
 def apply_pending_spawn_point(controller: Any) -> None:
     spawn_id = controller.window.get_next_spawn_point()
     if not spawn_id:
         return
 
     marker = find_spawn_marker(controller.all_sprites, spawn_id)
+    spot: dict[str, Any] | None = None
     if marker is None:
         # Prefer deterministic indexed lookups before legacy full scans.
         idx = controller._ensure_scene_index()
@@ -110,11 +123,13 @@ def apply_pending_spawn_point(controller: Any) -> None:
         )
         marker = resolution.marker
         spawn = resolution.spawn
+        if marker is None and spawn is None:
+            spot = authored_spot(controller.loaded_scene_data, spawn_id)  # (one that waits for its flag isn't in the room)
     else:
         spawn = None
 
     player = controller._find_player_sprite()
-    if marker is None and spawn is None:
+    if marker is None and spawn is None and spot is None:
         if player is not None:  # (asked of this room: never another's, entered later. A room without a player, a cutscene's
             controller.window._consume_next_spawn_point()  # say, lies on the way: the spot is the next one's)
         controller.window.console_log(f"Spawn point '{spawn_id}' not found in this scene")
@@ -125,7 +140,10 @@ def apply_pending_spawn_point(controller: Any) -> None:
         return
 
     controller.window._consume_next_spawn_point()
-    if marker is not None:
+    if spot is not None:
+        controller.apply_entity_mutation(player, x=spot["x"], y=spot["y"])
+        arrive(controller, player, spot)
+    elif marker is not None:
         controller.apply_entity_mutation(player, x=marker.center_x, y=marker.center_y)
         arrive(controller, player, getattr(marker, "mesh_entity_data", None))
     else:  # (apply_spawn arrives too)
