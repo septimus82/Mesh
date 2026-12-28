@@ -104,6 +104,8 @@ class ScatterLayer:
         self.chunks: dict[tuple[int, int], dict[str, set[tuple[int, int, int, int]]]] = {}
         self.cast: dict[tuple[int, int], array] = {}  # chunk -> its casting models' triangles (positions)
         self.blocks: dict[tuple[int, int], tuple[Any, Any]] = {}  # block -> (geometry, buffer): the casters
+        self.block_boxes: dict[tuple[int, int], Any] = {}  # block -> the box (m) round them
+        self._recast: list[Any] = []  # the boxes (m) of the casters rebuilt, before and now (_tell_lamps)
         self._dirty_blocks: set[tuple[int, int]] = set()
         self.centres: dict[tuple[int, int], tuple[float, float]] = {}
         self.swing: dict[tuple[int, int], float] = {}  # chunk -> m its sprites may lean past its box
@@ -155,17 +157,20 @@ class ScatterLayer:
         self.chunks = by_chunk
         for key in todo:
             self._build(key)
+        self._tell_lamps()
+
+    def _tell_lamps(self) -> None:
+        """The lamps' shadow maps are drawn again where casting models were rebuilt (nowhere for grass, or a fire)."""
+        boxes, self._recast = self._recast, []
         lighting = getattr(self.r, "lighting", None)  # (none yet while the renderer is being made)
         if lighting is not None:
-            lighting.invalidate()
+            lighting.invalidate(boxes)
 
     def apply(self, changes: Iterable[tuple[str, tuple[int, int, int, int], bool]]) -> set[tuple[int, int]]:
         """Instances added (True) or removed (False), as a brush reports them: only their chunks are rebuilt.
         Returns those chunks."""
         touched = set()
-        casting = False  # (a model that casts: the lamps' shadow maps are drawn again)
         for name, row, added in changes:
-            casting = casting or bool(ASSETS[name].model and ASSETS[name].shadow)
             key = _chunk(row[0], row[1])
             rows = self.chunks.setdefault(key, {}).setdefault(name, set())
             every = self.instances.setdefault(name, set())
@@ -180,9 +185,7 @@ class ScatterLayer:
             self.chunks[key] = {k: v for k, v in self.chunks[key].items() if v}
             self._build(key)
         self.instances = {k: v for k, v in self.instances.items() if v}
-        lighting = getattr(self.r, "lighting", None)
-        if casting and lighting is not None:
-            lighting.invalidate()
+        self._tell_lamps()
         return touched
 
     def chunks_of(self, x0: float, y0: float, x1: float, y1: float) -> set[tuple[int, int]]:
@@ -194,9 +197,12 @@ class ScatterLayer:
         """The ground under the box (px) changed height: its chunks stand on it anew."""
         for key in self.chunks_of(x0, y0, x1, y1) & set(self.chunks):
             self._build(key)
+        self._tell_lamps()
 
     def _build(self, key: tuple[int, int]) -> None:
         self._free(key)
+        if key in self.cast:
+            self._recast.append(self.boxes[key])
         rows_by_asset = self.chunks.get(key)
         self.builds[key] = self.builds.get(key, 0) + 1
         self._dirty_blocks.add((key[0] // BLOCK, key[1] // BLOCK))
@@ -315,6 +321,8 @@ class ScatterLayer:
             self.cast[key] = shadow
         self.boxes[key] = ((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])) if lo[0] < math.inf else \
             ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+        if shadow:
+            self._recast.append(self.boxes[key])
         self.swing[key] = swing[0]
         b_lo, b_hi = self.boxes[key]
         self.centres[key] = ((b_lo[0] + b_hi[0]) / 2, (b_lo[1] + b_hi[1]) / 2)
@@ -380,6 +388,10 @@ class ScatterLayer:
         self._refresh_blocks()
         return [(g, None, IDENTITY) for g, _b in self.blocks.values()]
 
+    def caster_boxes(self) -> list[Any]:
+        """The box (m) round each of ``casters``' draws, in the same order."""
+        return [self.block_boxes[block] for block in self.blocks]
+
     def _refresh_blocks(self) -> None:
         """Remake the blocks whose chunks changed: the models' casters and the canopies' (Milestone 20E)."""
         if not self._dirty_blocks:
@@ -389,15 +401,19 @@ class ScatterLayer:
             self._free_block(block)
             data = array("f")
             verts, idx = array("f"), array("I")
+            lows, highs = [], []
             for (i, j), tris in self.cast.items():
                 if (i // BLOCK, j // BLOCK) == block:
                     data.extend(tris)
+                    lows.append(self.boxes[i, j][0])
+                    highs.append(self.boxes[i, j][1])
             for (i, j), (v, ix) in self.cast_quads.items():
                 if (i // BLOCK, j // BLOCK) == block:
                     first = len(verts) // FLOATS
                     verts.extend(v)
                     idx.extend(k + first for k in ix)
             if data:
+                self.block_boxes[block] = tuple(map(min, zip(*lows))), tuple(map(max, zip(*highs)))
                 buffer = self.ctx.buffer(data=data.tobytes())
                 self.blocks[block] = (self.ctx.geometry([gl.BufferDescription(buffer, "3f", ["in_pos"])]), buffer)
             if idx:
