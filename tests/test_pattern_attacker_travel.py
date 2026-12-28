@@ -477,9 +477,34 @@ def test_the_recovery_event_is_sent_at_its_moment_even_when_a_travel_clip_holds_
     plain = {k: v for k, v in pattern.items() if k != "clips"}
     plain["travel"] = {**CHARGE["travel"]}
     room2, _w = _wolf(plain, x=128.0)
-    _run(room2, 2.6)
-    ticks = lambda r: [(e.type, e.payload.get("tick")) for e in r.bus.events if e.type == "enemy_attack_recovery"]  # noqa: E731
-    assert ticks(room) == ticks(room2)
+
+    def frame_of_recovery(r: Room) -> int:  # (the event carries no tick: the frame it first shows on)
+        wolf_ = next(b for sp in r.sprites for b in sp.mesh_behaviours_runtime if isinstance(b, PatternAttacker))
+        for frame in range(1, 200):
+            wolf_.update(1 / 60)
+            if any(e.type == "enemy_attack_recovery" for e in r.bus.events):
+                return frame
+        return -1
+
+    fresh, _wolf2, _animator2 = _with_animator(pattern, x=128.0)
+    first, second = frame_of_recovery(fresh), frame_of_recovery(room2)
+    assert first == second and first > 0, (first, second)
+
+
+def test_two_solid_attackers_from_two_sides_both_stop_short_of_the_players_edges() -> None:
+    room, east = _wolf({**POUNCE, "travel": {"distance": 6.0, "short": -0.5}}, leash_range=1600.0, aggro_range=1600.0)
+    north = room.enemy("Wolf2", 0.0, patterns=[{**POUNCE, "travel": {"distance": 6.0, "short": 0.0}}], speed=0.0,
+                       leash_range=1600.0, aggro_range=1600.0)
+    north.entity.center_y = east.entity.center_y + 96.0
+    north.home = (north.entity.center_x / PX, north.entity.center_y / PX)
+    for wolf in (east, north):
+        room.window.scene_controller.solid_sprites.append(wolf.entity)
+    for _ in range(60):
+        east.update(1 / 60)
+        north.update(1 / 60)
+    assert _edge_gap(room, east, "left") >= 0.001 - 1e-9
+    assert _edge_gap(room, north, "down") >= 0.001 - 1e-9
+    assert [e.type for e in room.bus.events].count("enemy_attack_impact") == 2
 
 
 def test_a_travel_clip_after_the_blow_that_names_no_clip_does_not_hold_the_recovery_clip_back() -> None:
