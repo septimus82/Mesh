@@ -138,6 +138,9 @@ class PatternAttacker(Behaviour):
         self._lunge: _Lunge | None = None  # (a pattern with ``travel``: from its commit to its impact)
         self.provoked = False
         self._side: tuple[Any, int] = (None, 1)  # (_apart: its target, and which way round it the body steps)
+        self._stepping = False
+        self._scanned = -1
+        self._own_rest = 0  # (ticks left of the rest after its own blow; ``resting`` longer than this was set from outside: a stun)
         self.facing = "down"
         self.tick_count = 0
         self._acc = 0.0
@@ -370,28 +373,42 @@ class PatternAttacker(Behaviour):
             self.facing = cardinal(vx, vy)
 
     def _apart(self, dt: float) -> tuple[float, float]:
-        """Between attacks, in reach of its target: if a settled mate with a lower id covers over half of its body, step
-        round the target (same distance) away from it, always the same way for this target, while its own attack would
-        still hit from there. A wall, a ledge, its leash, no hit from there or nothing covering it: it stands, and the
-        speed it really moved is returned (px/s). Nobody waits: with no room they overlap as before."""
+        """``_step_round`` and, during and after a step, facing the target (the picture follows the step otherwise)."""
+        stepping = self._stepping
+        velocity = self._step_round(dt, stepping)
+        self._stepping = velocity != (0.0, 0.0)
+        if (stepping or self._stepping) and self.target is not None:
+            me, there = centre_m(self.entity), centre_m(self.target)
+            self._face(cardinal(there[0] - me[0], there[1] - me[1]))
+        return velocity
+
+    def _step_round(self, dt: float, stepping: bool) -> tuple[float, float]:
+        """Between attacks (in the rest after its own blow, not one set from outside: a stun), in reach of its target: if a
+        settled mate with a lower id covers over half of its body (once stepping, over a fifth: no twitch), step round the
+        target (same distance) away from it, always the same way for this target, while its own attack would still hit from
+        there and it still sees the target. A wall, a ledge, its leash, no hit or sight from there or nothing covering it: it
+        stands, and the speed it really moved is returned (px/s). Nobody waits: with no room they overlap as before."""
         target, pattern = self.target, min(self.patterns, key=lambda p: p.start_range, default=None)
-        if target is None or pattern is None:
+        if target is None or pattern is None or self.resting.remaining > self._own_rest:
             return 0.0, 0.0
         me, there, pad = centre_m(self.entity), centre_m(target), pad_m(target)
         r = math.hypot(me[0] - there[0], me[1] - there[1])
         if r < 1e-6 or not in_reach(me, there, pattern.start_range, pad):
             return 0.0, 0.0
-        mine = entity_aabb(self.entity)
-        mate = None
+        if not stepping and self._scanned == self.tick_count:  # (looking round is once a tick, a step is every frame)
+            return 0.0, 0.0
+        self._scanned = self.tick_count
+        mine, mate, near = entity_aabb(self.entity), None, (pattern.start_range + pad) * 2 * PX + 64.0
         for s in getattr(self.window.scene_controller, "all_sprites", None) or ():
-            if (s is self.entity or s is target or getattr(s, "mesh_tag", None) != getattr(self.entity, "mesh_tag", None)
+            if (abs(s.center_x - self.entity.center_x) > near or abs(s.center_y - self.entity.center_y) > near
+                    or s is self.entity or s is target or getattr(s, "mesh_tag", None) != getattr(self.entity, "mesh_tag", None)
                     or str(getattr(s, "mesh_id", "")) >= str(getattr(self.entity, "mesh_id", "")) or not alive(s)
                     or not self._same_level(s)):
                 continue
             other, c = entity_aabb(s), centre_m(s)
             share = (max(0.0, (mine.w + other.w) / 2 - abs(mine.x - other.x)) * max(0.0, (mine.h + other.h) / 2 - abs(mine.y - other.y))
                      / min(mine.w * mine.h, other.w * other.h))
-            if share > 0.5 and math.hypot(c[0] - there[0], c[1] - there[1]) <= pattern.start_range + pad:
+            if share > (0.2 if stepping else 0.5) and math.hypot(c[0] - there[0], c[1] - there[1]) <= pattern.start_range + pad:
                 mate = c
                 break
         if mate is None:
@@ -406,7 +423,7 @@ class PatternAttacker(Behaviour):
             return 0.0, 0.0
         self._move((new[0] - me[0]) * PX, (new[1] - me[1]) * PX)
         done = centre_m(self.entity)
-        if math.hypot(done[0] - new[0], done[1] - new[1]) > 0.02:  # (stopped short by a wall or a ledge: back, as
+        if math.hypot(done[0] - new[0], done[1] - new[1]) > 0.02 or not self._valid(target):  # (stopped short by a wall or a ledge, or out of sight: back, as
             self._move((me[0] - done[0]) * PX, (me[1] - done[1]) * PX)  # a half step is off the circle and walks it inwards)
             return 0.0, 0.0
         return (done[0] - me[0]) / dt * PX, (done[1] - me[1]) / dt * PX
@@ -477,6 +494,7 @@ class PatternAttacker(Behaviour):
         for cd in self.cooldowns.values():
             cd.tick()
         self.resting.tick()
+        self._own_rest = max(0, self._own_rest - 1)
         if self._flash > 0:
             self._flash -= 1
             if self._flash == 0:  # the landed flash is over (a windup under way draws its own again this tick)
@@ -563,6 +581,7 @@ class PatternAttacker(Behaviour):
             self.run = None
             self.cooldowns[p.name].start(p.cooldown)
             self.resting.start(self.rest)
+            self._own_rest = self.resting.remaining
             if self._flash == 0:
                 self.body.mesh_telegraph = None
             self._emit("enemy_attack_done", pattern=p.name)
