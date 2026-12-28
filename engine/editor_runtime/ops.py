@@ -58,7 +58,7 @@ def _save_room(controller: Any, path: str) -> str:
     if not result.ok:
         _say(controller, f"Room not saved: {'; '.join(result.errors)}", "error")
         return ""
-    if result.errors:  # (its lights and background planes have fields the room format doesn't: saved, as ever)
+    if result.errors:  # (a field the room format doesn't have, e.g. from a hand edit: saved, as ever)
         fields = not_in_the_format(migrate_payload("scene", room), "scene.schema.json")
         _say(controller, f"Room saved, but it won't open in the game until this is put right: {fields}", "warning")
     if unsaved := edits.unsaved if edits is not None else scene_controller.unsaved_edits:

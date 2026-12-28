@@ -484,7 +484,7 @@ without a line here.
   in the world's start room, at its start spawn, whichever menu starts it (the web and `mesh play` too; the runtime-only
   run and the export check agree on the room);
   `config.json`'s `start_scene` is used only when the world names no real room.
-- **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file.
+- **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file. The old editor's light keys (`color_rgba`, `cookie_id`, `cookie_scale`, `cookie_rotation_deg`, `cookie_offset_px`) are in the room format too. 2D rooms only: an HD-2D room draws neither planes nor cookies.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
   skip the "Game saved" toast: `window.save_manager.save_game(slot, quiet=True)` (a failed save still says so).

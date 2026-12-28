@@ -11,6 +11,20 @@
       "id": "player",
       "name": "Player",
       "prefab_id": "player",
+      "behaviours": ["PlayerController", "Health", "Combat", "CameraFollow"],
+      "behaviour_config": {
+        "Health": {
+          "hp": 20,
+          "max_hp": 20
+        },
+        "Combat": {
+          "cooldown": 0.35,
+          "damage": 5,
+          "hitbox_size": 44,
+          "range": 38,
+          "target_tag": "enemy"
+        }
+      },
       "x": 64,
       "y": 256
     },

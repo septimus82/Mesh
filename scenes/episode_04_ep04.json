@@ -1,6 +1,25 @@
 {
   "entities": [
     {
+      "behaviour_config": {
+        "Combat": {
+          "cooldown": 0.35,
+          "damage": 5,
+          "hitbox_size": 44,
+          "range": 38,
+          "target_tag": "enemy"
+        },
+        "Health": {
+          "hp": 20,
+          "max_hp": 20
+        }
+      },
+      "behaviours": [
+        "PlayerController",
+        "Health",
+        "Combat",
+        "CameraFollow"
+      ],
       "id": "episode_04_ep04_player",
       "layer": "entities",
       "name": "Episode04Player",
@@ -292,6 +311,10 @@
             {
               "flag": "ep04.hard_sentry_a_dead",
               "type": "set_flag"
+            },
+            {
+              "event_type": "ep04_hard_sentry_down",
+              "type": "emit_event"
             }
           ],
           "event_filter": {
@@ -319,6 +342,10 @@
             {
               "flag": "ep04.hard_sentry_b_dead",
               "type": "set_flag"
+            },
+            {
+              "event_type": "ep04_hard_sentry_down",
+              "type": "emit_event"
             }
           ],
           "event_filter": {
@@ -360,61 +387,19 @@
               "type": "emit_event"
             }
           ],
-          "event_filter": {
-            "name": "Episode04SentryHardA"
-          },
           "listen_events": [
-            "died"
+            "ep04_hard_sentry_down"
           ],
           "require_flags": [
             "ep04.hard_mode",
+            "ep04.hard_sentry_a_dead",
             "ep04.hard_sentry_b_dead"
           ]
         }
       },
-      "id": "episode_04_ep04_hard_complete_from_a_ctrl",
+      "id": "episode_04_ep04_hard_complete_ctrl",
       "layer": "background",
-      "name": "Episode04HardCompleteFromA",
-      "prefab_id": "ep04_controller",
-      "x": 0.0,
-      "y": 0.0
-    },
-    {
-      "behaviour_config": {
-        "ActionListRunner": {
-          "actions": [
-            {
-              "flag": "ep04.all_enemies_dead",
-              "type": "set_flag"
-            },
-            {
-              "flag": "ep04.exit_unlocked",
-              "type": "set_flag"
-            },
-            {
-              "event_type": "ep04_all_enemies_dead",
-              "type": "emit_event"
-            },
-            {
-              "event_type": "ep04_exit_unlocked",
-              "type": "emit_event"
-            }
-          ],
-          "event_filter": {
-            "name": "Episode04SentryHardB"
-          },
-          "listen_events": [
-            "died"
-          ],
-          "require_flags": [
-            "ep04.hard_mode",
-            "ep04.hard_sentry_a_dead"
-          ]
-        }
-      },
-      "id": "episode_04_ep04_hard_complete_from_b_ctrl",
-      "layer": "background",
-      "name": "Episode04HardCompleteFromB",
+      "name": "Episode04HardComplete",
       "prefab_id": "ep04_controller",
       "x": 0.0,
       "y": 0.0

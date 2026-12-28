@@ -891,7 +891,7 @@ class LightManager:
     def _resolve_light_color(self, cfg: dict[str, Any]) -> tuple[int, int, int, int]:
         if not isinstance(cfg, dict):
             return (255, 255, 255, 255)
-        if "color_rgba" in cfg:
+        if cfg.get("color_rgba") is not None:  # (the old editor writes null for "none chosen")
             return self._normalize_color(cfg.get("color_rgba"))
         return self._normalize_color(cfg.get("color", (255, 255, 255, 255)))
 

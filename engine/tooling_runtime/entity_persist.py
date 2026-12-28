@@ -115,7 +115,7 @@ def persist_scene_payload(
 ) -> PersistResult:
     """Write a room: only what was edited changes, and with nothing edited nothing is written. ``source_path``: the file
     the room was read from, when it is saved under another name. ``allow_unloadable``: write a room the game can't load
-    too, with why in ``errors`` (the legacy editor: its lights and background planes have fields the room format lacks).
+    too, with why in ``errors`` (the legacy editor: a field the room format lacks is saved, and told).
     ``before``: the file before the first of these saves; a room that is that one again is written as those bytes.
 
     ``held``: the lock the window already holds (``window.project_ownership``); with none, the project's lock is taken

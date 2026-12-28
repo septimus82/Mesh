@@ -64,7 +64,7 @@ def _zoom(scene: dict[str, Any]) -> Any:
     return camera.get("zoom") if isinstance(camera, dict) else None
 
 
-AUTHORED = ("tilemap", "lights", "occluders", "background_layers", "foreground_layers")  # (and settings: below)
+AUTHORED = ("tilemap", "lights", "occluders", "background_layers", "background_planes", "foreground_layers")  # (and settings: below)
 
 
 def slim(snapshot: dict[str, Any]) -> None:

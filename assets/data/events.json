@@ -530,6 +530,11 @@
       "payload": {}
     },
     {
+      "description": "Fired when one of Episode 04's two hard-route sentries is defeated (the exit opens once both are).",
+      "name": "ep04_hard_sentry_down",
+      "payload": {}
+    },
+    {
       "description": "Fired when the Episode 04 intro cutscene completes and dialogue begins.",
       "name": "ep04_intro_done",
       "payload": {}

@@ -44,6 +44,7 @@ class CutsceneController:
         self.step_elapsed: float = 0.0
         self._step_state: dict[str, Any] = {}
         self._dialogue_opened: bool = False  # this frame (see handle_dialogue_input)
+        self._plays: int = 0  # cutscenes started or stopped so far: a step that starts another one is told by this
 
     @property
     def is_running(self) -> bool:
@@ -105,6 +106,7 @@ class CutsceneController:
             return False
         self._release_camera()  # (one that was playing gives the camera back)
         self.active = cs
+        self._plays += 1
         self.step_index = 0
         self.step_elapsed = 0.0
         self._step_state = {}
@@ -132,6 +134,7 @@ class CutsceneController:
         self.step_elapsed = step_elapsed
 
     def stop(self) -> None:
+        self._plays += 1
         self._release_camera()
         self.active = None
         self.step_index = -1
@@ -145,8 +148,11 @@ class CutsceneController:
             self.stop()
             return
         step = self.active.steps[self.step_index]
+        plays, playing = self._plays, self.active
         done = self._update_step(step, dt)
-        if done:
+        # (a step that started another cutscene, or stopped this one, has set the next step itself; one that started this
+        # same cutscene again goes on as it always did)
+        if done and (plays == self._plays or self.active is playing):
             self.step_index += 1
             self.step_elapsed = 0.0
             self._step_state = {}

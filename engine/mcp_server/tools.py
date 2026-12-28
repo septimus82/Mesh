@@ -1101,7 +1101,8 @@ def debug_interaction(entity_id: str, root: str = ".") -> dict[str, Any]:
     touch door's own rules, such as ``triggered_by`` and ``overlapping``), ``observed`` (every condition checked,
     with its values), ``flags`` (their current values), ``flag_sources`` (where the project sets them: dialogue
     choices, SetGameStateOnEvent, quest rewards), ``dialogue`` (a conversation's choices: ``conditions_met`` apart
-    from ``selectable_now``, which also needs the choice's node showing), ``not_analysed`` (behaviours whose own
+    from ``selectable_now``, which also needs the choice's node showing; a choice refused for items or a counter lists
+    ``items_short`` / ``counters_short``: which, needed, held), ``not_analysed`` (behaviours whose own
     rules aren't explained) and ``possible_causes`` (hypotheses, kept apart from what was observed).
     Reading changes nothing and needs no permission.
     """
