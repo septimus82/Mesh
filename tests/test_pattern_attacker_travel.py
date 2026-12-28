@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -102,11 +103,11 @@ def test_a_wall_stops_it_and_what_is_drawn_is_where_the_blow_lands() -> None:
 def test_the_leash_and_the_players_body_bound_the_room_ahead() -> None:
     room, wolf = _wolf(LEAP, leash_range=32.0)  # (1 m round home, where it stands)
     here = (wolf.home[0], wolf.home[1])
-    assert wolf._room_ahead(here, (-1.0, 0.0), 0.0) == pytest.approx(1.0)  # (the leash: the hero is 3 m off)
-    assert wolf._room_ahead(here, (1.0, 0.0), 0.0) == pytest.approx(1.0)  # (and the same away from it)
+    assert wolf._room_ahead(here, (-1.0, 0.0), 0.0)[0] == pytest.approx(1.0)  # (the leash: the hero is 3 m off)
+    assert wolf._room_ahead(here, (1.0, 0.0), 0.0)[0] == pytest.approx(1.0)  # (and the same away from it)
     wolf.leash_range = 10.0
-    assert wolf._room_ahead(here, (-1.0, 0.0), 0.5) == pytest.approx(3.0 - 1.5)  # (own half + hero's half + short)
-    assert wolf._room_ahead(here, (1.0, 0.0), 0.5) == pytest.approx(10.0)  # (hero is behind it: only the leash)
+    assert wolf._room_ahead(here, (-1.0, 0.0), 0.5)[0] == pytest.approx(3.0 - 1.5)  # (own half + hero's half + short)
+    assert wolf._room_ahead(here, (1.0, 0.0), 0.5)[0] == pytest.approx(10.0)  # (hero is behind it: only the leash)
 
 
 @pytest.mark.parametrize("hold", ["paused", "dialogue", "locked"])
@@ -323,7 +324,7 @@ def test_travel_stops_for_good_when_the_target_leaves_its_leash_or_its_floor_or_
     assert set(_run(room, 0.4)) == {here}
     room, wolf = _wolf(LEAP)
     wolf.home = (50.0, 50.0)  # (already outside its leash when the lunge begins)
-    assert wolf._room_ahead((3.0, 3.0), (-1.0, 0.0), 0.0) == 0.0
+    assert wolf._room_ahead((3.0, 3.0), (-1.0, 0.0), 0.0)[0] == 0.0
 
 
 def test_a_body_stopped_by_the_players_box_stays_stopped_when_the_player_steps_away() -> None:
@@ -338,11 +339,14 @@ class _Animator:
     """A stand-in Animator (the behaviour is found by its class name) that records the clips asked for."""
 
     def __init__(self) -> None:
-        self.animations = {f"{stem}_{f}": 1 for stem in ("wind", "leap", "charge") for f in ("left", "right", "up", "down")}
+        self.animations = {f"{stem}_{f}": 1 for stem in ("wind", "leap", "charge", "recover") for f in ("left", "right", "up", "down")}
         self.asked: list[tuple[str, float]] = []
+        self.ticks: list[tuple[str, int]] = []  # (the clip, the combat tick of the attacker it was asked on)
+        self.owner: Any = SimpleNamespace(tick_count=0)
 
     def request_state_override(self, clip: str, _again: str, seconds: float) -> None:
         self.asked.append((clip, round(seconds, 2)))
+        self.ticks.append((clip, self.owner.tick_count))
 
     def set_facing(self, _facing: str) -> None:
         return
@@ -373,3 +377,60 @@ def test_a_charge_after_the_blow_ends_exactly_with_the_attack_at_any_frame_rate(
     travel = {**CHARGE["travel"], "over_s": 5.0, "distance": 3.2, "short": -2.0}  # (over the rest of the attack, through the player)
     room, _wolf_ = _wolf({**CHARGE, "travel": travel}, x=4.0 * PX)
     assert _run(room, 1.9, dt)[-1] == pytest.approx(4.0 - 3.2, abs=0.001)
+
+
+def _with_animator(pattern: dict[str, Any], **where: Any) -> tuple[Room, PatternAttacker, _Animator]:
+    room, wolf = _wolf(pattern, **where)
+    animator = _Animator()
+    animator.owner = wolf
+    wolf.entity.mesh_behaviours_runtime.append(animator)
+    return room, wolf, animator
+
+
+def test_the_clip_before_the_blow_starts_with_the_first_moved_frame_not_at_the_lock() -> None:
+    pattern = {**POUNCE, "windup_s": 1.0, "lock_s": 0.5, "clips": {"windup": "wind"}, "travel": {"distance": 1.5, "over_s": 0.2, "clip": "leap"}}
+    room, wolf, animator = _with_animator(pattern)
+    _run(room, 1.1)
+    assert animator.ticks[0][0] == "wind_left"
+    assert ("leap_left", 17) in animator.ticks and ("leap_left", 0.2) in animator.asked, "the last 0.2 s of a 1 s windup: tick 17"
+    assert [c for c, _t in animator.ticks].count("leap_left") == 1
+
+
+def test_the_clip_after_the_blow_is_not_cut_off_by_the_recovery_clip_which_comes_when_the_travel_is_over() -> None:
+    pattern = {**CHARGE, "active_s": 0.15, "clips": {"windup": "wind", "recovery": "recover"}, "travel": {**CHARGE["travel"], "clip": "charge"}}
+    room, wolf, animator = _with_animator(pattern, x=128.0)
+    _run(room, 1.9)
+    names = [c for c, _t in animator.ticks]
+    assert names == ["wind_left", "charge_left", "recover_left"], names
+    assert dict(animator.ticks)["charge_left"] == 13 and dict(animator.ticks)["recover_left"] == 20  # (impact; 0.35 s later)
+
+
+def test_over_s_after_the_blow_is_cut_to_what_is_left_of_the_attack_in_speed_too() -> None:
+    mid = {}
+    for over in (None, 5.0):
+        travel = {**CHARGE["travel"], "distance": 3.2, "short": -2.0}
+        travel.pop("over_s") if over is None else travel.update(over_s=over)
+        room, _wolf_ = _wolf({**CHARGE, "travel": travel}, x=4.0 * PX)
+        mid[over] = _run(room, 1.5)[-1]  # (about half way through what is left of the attack)
+    assert mid[None] == pytest.approx(mid[5.0]) and 0.8 < mid[None] < 4.0
+
+
+def test_a_solid_attacker_never_overlaps_the_player_whatever_short_says_and_a_log_line_says_so(caplog: pytest.LogCaptureFixture) -> None:
+    room, wolf = _wolf({**POUNCE, "travel": {"distance": 6.0, "short": -0.5}})
+    room.window.scene_controller.solid_sprites.append(wolf.entity)
+    with caplog.at_level("WARNING"):
+        _run(room, 0.8)
+    assert _edge_gap(room, wolf, "left") == pytest.approx(0.0, abs=0.02)
+    assert len([r for r in caplog.records if "solid attacker" in r.getMessage()]) == 1
+
+
+def test_a_players_own_body_holding_it_never_tells_of_a_wall_even_if_solid() -> None:
+    room, wolf = _wolf({**POUNCE, "travel": {"distance": 6.0}})
+    hero_edge = (room.hero.center_x + room.hero.width) / PX
+
+    def solid_hero(entity: Any, dx: float, dy: float) -> None:  # (what World.move does against a solid hero: stops a hair early)
+        entity.center_x = max(entity.center_x + dx, (room.hero.center_x + room.hero.width) + 3.0) if dx < 0 else entity.center_x + dx
+
+    room.window.scene_controller.move_entity_with_collision = solid_hero
+    _run(room, 0.8)
+    assert wolf.entity.center_x / PX > hero_edge and not [e for e in room.bus.events if e.type == "enemy_attack_blocked"]

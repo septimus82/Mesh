@@ -19,8 +19,9 @@ seconds, turned into TICK_HZ ticks once). The enemy:
   or "after" it (from the blow to the end of the attack), over ``over_s`` of that span (the last part before the blow, the first after it).
   The area stays laid where it locked, so what
   is drawn is what hits, blocked or not. It stops at its leash, at a wall (``enemy_attack_blocked``: ``travelled``, ``distance``)
-  and ``short`` m (below 0: overlapping by that much) before the edge of any ``target_tag`` body on its level that stands in
-  its path: it never passes through one. It waits with the attack (paused, a conversation, a cutscene), is dropped with it
+  and ``short`` m (below 0: overlapping by that much; 0 for a solid attacker) before the edge of any ``target_tag`` body on
+  its level that stands in its path: it passes through one only if ``short`` says so (far below 0).
+  It waits with the attack (paused, a conversation, a cutscene), is dropped with it
   (hidden or beaten) and stops if its target leaves;
 - **flinches** (its ``hurt`` clip) when hurt between attacks;
 - **fights as a pack** (``pack``, a name; empty: alone): when a member engages a target, or is hurt by one (a
@@ -52,6 +53,7 @@ from engine.hud_model import find_player
 from engine.physics_model import entity_aabb
 from engine.swallowed_exceptions import _log_swallow
 
+from ..log_utils import get_logger
 from .auto_attack import PX, alive, behaviour_named, centre_m, line_clear, pad_m
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
@@ -62,6 +64,7 @@ if TYPE_CHECKING:
 
     from engine.behaviour_window import BehaviourWindow
 
+_LOG = get_logger(__name__)
 MAX_TICKS_PER_FRAME = 5
 BLOCKED_BY = 0.02  # m: a lunge step that moved this much less than asked met a wall
 IMPACT_FLASH_TICKS = 3  # the telegraph stays this long after the impact, marked as landed
@@ -126,6 +129,7 @@ class PatternAttacker(Behaviour):
         self.home = centre_m(entity)
         self.target: Any | None = None
         self.run: AttackRun | None = None
+        self._warned_short = False
         self._lunge: _Lunge | None = None  # (a pattern with ``travel``: from its commit to its impact)
         self.provoked = False
         self.facing = "down"
@@ -406,8 +410,13 @@ class PatternAttacker(Behaviour):
         if "commit" in events:
             if p.travel is not None and p.travel.when == "before":
                 self._lunge = _Lunge(run)
-                self._play(p.travel.clip, self._lunge_span(run)[1])
             self._emit("enemy_attack_commit", pattern=p.name)
+        if self._lunge is not None and p.travel is not None and p.travel.clip:
+            first, n = self._lunge_span(run)
+            if p.travel.when == "before" and run.tick + 1 == first:
+                self._play(p.travel.clip, n)  # (the travel's picture from the first frame it moves: the windup's until then)
+            elif p.travel.when == "after" and run.tick + 1 == first + n and first + n > p.windup + p.active + 1:
+                self._play(p.clip("recovery"), p.length - run.tick - 1)  # (the travel is over: the recovery's picture, late)
         if p.telegraph and run.phase == "windup":
             self._telegraph(run, landed=False)
         if "impact" in events:
@@ -426,7 +435,7 @@ class PatternAttacker(Behaviour):
             if p.travel is not None and p.travel.when == "after":
                 self._lunge = _Lunge(run)  # (the blow has landed: the body goes on, from now until the attack ends)
                 self._play(p.travel.clip, self._lunge_span(run)[1])
-        if "recovery" in events:
+        if "recovery" in events and not self._travel_clip_running(run):
             self._play(p.clip("recovery"), p.recovery)
             self._emit("enemy_attack_recovery", pattern=p.name)
         if "done" in events:
@@ -452,6 +461,14 @@ class PatternAttacker(Behaviour):
             return p.windup + 1, min(travel.over or rest, rest)
         n = min(travel.over or p.lock, p.lock)
         return p.windup - n + 1, n
+
+    def _travel_clip_running(self, run: AttackRun) -> bool:
+        """Whether a travel clip after the blow still has the body (the recovery's clip waits for it to end)."""
+        travel = run.pattern.travel
+        if self._lunge is None or travel is None or not travel.clip or travel.when != "after":
+            return False
+        first, n = self._lunge_span(run)
+        return run.tick + 1 < first + n
 
     def _lunge_frame(self) -> None:
         """Each frame of a travelling attack: the share of its distance the fixed-tick time (and the frame's remainder)
@@ -480,7 +497,15 @@ class PatternAttacker(Behaviour):
             lunge.stopped = True  # (its target left: it goes no further)
             return
         facing, here = lunge.run.facing, centre_m(self.entity)
-        room = min(self._room_ahead(here, facing, travel.short), want)
+        short = travel.short
+        if short < 0 and self.entity in (getattr(self.window.scene_controller, "solid_sprites", None) or ()):
+            short = 0.0  # (a solid body pushed into the player would trap them in a wall)
+            if not self._warned_short:
+                self._warned_short = True
+                _LOG.warning("PatternAttacker '%s': travel short below 0 counts as 0 for a solid attacker",
+                          getattr(self.entity, "mesh_name", ""))
+        room, by_body = self._room_ahead(here, facing, short)
+        room = min(room, want)
         if room < want - 1e-9:
             lunge.stopped = True  # (its leash, or a body in the way)
         if room > 1e-9:
@@ -490,16 +515,19 @@ class PatternAttacker(Behaviour):
             lunge.done += max(0.0, moved)
             if moved < room - BLOCKED_BY:
                 lunge.stopped = True  # (a wall, solid, ledge or water in the way)
+                if by_body is not None and room >= by_body - 1e-6:
+                    return  # (it is the target's own body that holds it, solid or not: no wall to tell of)
                 self._emit("enemy_attack_blocked", pattern=lunge.run.pattern.name, travelled=lunge.done,
                            distance=travel.distance)
 
-    def _room_ahead(self, here: tuple[float, float], facing: tuple[float, float], short: float) -> float:
+    def _room_ahead(self, here: tuple[float, float], facing: tuple[float, float], short: float) -> tuple[float, float | None]:
         """How far (m) along ``facing`` from ``here`` the body may go: not out of its leash, and not into any
         ``target_tag`` body on its level (the two boxes' edges and ``short`` m kept clear along the facing; a body that
         is beside its path is passed)."""
         b = (here[0] - self.home[0]) * facing[0] + (here[1] - self.home[1]) * facing[1]
         c = (here[0] - self.home[0]) ** 2 + (here[1] - self.home[1]) ** 2 - self.leash_range ** 2
         room = 0.0 if c > 0 else -b + math.sqrt(max(0.0, b * b - c))
+        bodies: float | None = None  # (how far the nearest target body lets it go)
         mine = entity_aabb(self.entity)
         wide = abs(facing[0]) > abs(facing[1])  # (4-way: left or right; else up or down)
         for s in getattr(self.window.scene_controller, "all_sprites", None) or ():
@@ -511,8 +539,8 @@ class PatternAttacker(Behaviour):
             ahead = (there[0] - here[0]) * facing[0] + (there[1] - here[1]) * facing[1]
             beside = abs(-(there[0] - here[0]) * facing[1] + (there[1] - here[1]) * facing[0])
             if ahead > 0 and beside < across:
-                room = min(room, max(0.0, ahead - along - short))
-        return max(0.0, room)
+                bodies = min(bodies if bodies is not None else math.inf, max(0.0, ahead - along - short))
+        return max(0.0, room if bodies is None else min(room, bodies)), bodies
 
     def _impact(self, run: AttackRun) -> list[str]:
         controller = self.window.scene_controller
