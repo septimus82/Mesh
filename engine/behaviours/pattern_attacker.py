@@ -133,6 +133,7 @@ class PatternAttacker(Behaviour):
         self._after_clip = False  # (a travel clip after the blow was really asked for: the recovery's waits for it)
         self._lunge: _Lunge | None = None  # (a pattern with ``travel``: from its commit to its impact)
         self.provoked = False
+        self._side: tuple[Any, int] = (None, 1)  # (_apart: its target, and which way round it the body steps)
         self.facing = "down"
         self.tick_count = 0
         self._acc = 0.0
@@ -345,9 +346,54 @@ class PatternAttacker(Behaviour):
                     # the step the leash check passed, capped at the goal: a long frame never carries it past
                     # its leash or beyond home
                     self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
+        if not (vx or vy) and self.run is None and self.target is not None:
+            self.body.mesh_velocity_x, self.body.mesh_velocity_y = self._apart(dt)  # (it keeps facing its target)
+            return
         self.body.mesh_velocity_x, self.body.mesh_velocity_y = vx, vy
         if vx or vy:
             self.facing = cardinal(vx, vy)
+
+    def _apart(self, dt: float) -> tuple[float, float]:
+        """Between attacks, in reach of its target: if a settled mate with a lower id covers over half of its body, step
+        round the target (same distance) away from it, always the same way for this target, while its own attack would
+        still hit from there. A wall, a ledge, its leash, no hit from there or nothing covering it: it stands, and the
+        speed it really moved is returned (px/s). Nobody waits: with no room they overlap as before."""
+        target, pattern = self.target, min(self.patterns, key=lambda p: p.start_range, default=None)
+        if target is None or pattern is None:
+            return 0.0, 0.0
+        me, there, pad = centre_m(self.entity), centre_m(target), pad_m(target)
+        r = math.hypot(me[0] - there[0], me[1] - there[1])
+        if r < 1e-6 or not in_reach(me, there, pattern.start_range, pad):
+            return 0.0, 0.0
+        mine = entity_aabb(self.entity)
+        mate = None
+        for s in getattr(self.window.scene_controller, "all_sprites", None) or ():
+            if (s is self.entity or s is target or getattr(s, "mesh_tag", None) != getattr(self.entity, "mesh_tag", None)
+                    or str(getattr(s, "mesh_id", "")) >= str(getattr(self.entity, "mesh_id", "")) or not alive(s)
+                    or not self._same_level(s)):
+                continue
+            other, c = entity_aabb(s), centre_m(s)
+            share = (max(0.0, (mine.w + other.w) / 2 - abs(mine.x - other.x)) * max(0.0, (mine.h + other.h) / 2 - abs(mine.y - other.y))
+                     / min(mine.w * mine.h, other.w * other.h))
+            if share > 0.5 and math.hypot(c[0] - there[0], c[1] - there[1]) <= pattern.start_range + pad:
+                mate = c
+                break
+        if mate is None:
+            return 0.0, 0.0
+        if self._side[0] is not target:  # (once per target: it never turns back)
+            cross = (me[0] - there[0]) * (mate[1] - there[1]) - (me[1] - there[1]) * (mate[0] - there[0])
+            self._side = (target, -1 if cross > 0 else 1)
+        turn = self._side[1] * self.speed / PX * dt / r
+        sx, sy = me[0] - there[0], me[1] - there[1]
+        new = (there[0] + sx * math.cos(turn) - sy * math.sin(turn), there[1] + sx * math.sin(turn) + sy * math.cos(turn))
+        if not (self._within_leash(new) and pattern.area.contains(new, FACING_VECTORS[cardinal(there[0] - new[0], there[1] - new[1])], there, pad)):
+            return 0.0, 0.0
+        self._move((new[0] - me[0]) * PX, (new[1] - me[1]) * PX)
+        done = centre_m(self.entity)
+        if math.hypot(done[0] - new[0], done[1] - new[1]) > 0.02:  # (stopped short by a wall or a ledge: back, as
+            self._move((me[0] - done[0]) * PX, (me[1] - done[1]) * PX)  # a half step is off the circle and walks it inwards)
+            return 0.0, 0.0
+        return (done[0] - me[0]) / dt * PX, (done[1] - me[1]) / dt * PX
 
     def _move(self, dx: float, dy: float) -> None:
         controller = self.window.scene_controller
