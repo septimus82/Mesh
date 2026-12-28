@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from engine import optional_arcade
+from engine import optional_arcade, paths
 from engine.inventory import load_item_database
 from tests import test_room_entry_transactional as s1
 
@@ -23,6 +23,13 @@ pytestmark = [pytest.mark.integration,  # (a real hidden window: the gpu lane ru
 
 studio = s1.studio  # (S1's fixture: a Studio over a fresh project, an unsaved crate added)
 ITEMS = "assets/data/items.json"
+
+
+@pytest.fixture(autouse=True)
+def _no_items_left_behind() -> Any:
+    """Studio keeps its project's items as the game's item database; the next test (or project) starts without them."""
+    yield
+    paths._project_changed()
 
 
 def test_play_uses_unsaved_items_and_stop_writes_nothing_to_the_file(studio: Any) -> None:

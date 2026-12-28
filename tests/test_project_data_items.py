@@ -664,6 +664,18 @@ def test_setting_every_field_of_every_shipped_item_to_its_own_value_changes_noth
     assert done["ok"] and _tree(root) == before
 
 
+def test_a_bare_item_set_to_what_it_shows_changes_nothing(root: Path) -> None:
+    """What a form shows for an item with no name, carry, description or picture written, set as it shows, adds none."""
+    _only(root, {"id": "bare"})
+    project = _open(root)
+    before = _tree(root)
+    shown = authoring.items(project)[0]
+    assert (shown["name"], shown["carry"], shown["description"], shown["picture"]) == ("bare", 1, "", None)
+    for change in ({"name": "bare"}, {"carry": 1}, {"description": ""}, {"picture": None}, {"picture": ""}, {"use": "nothing"}):
+        project.set_item("bare", **change)
+    assert not project.is_dirty and project.revision == 0 and project.save() == [] and _tree(root) == before
+
+
 @pytest.mark.parametrize("source", SHIPPED, ids=lambda p: p.parent.name)
 def test_changing_one_field_of_a_shipped_item_changes_that_field_only(root: Path, source: Path) -> None:
     (root / "assets" / "sprites").mkdir(parents=True, exist_ok=True)

@@ -198,7 +198,7 @@ def _check_entry(entry: Doc) -> None:
     """Refuse to edit an entry whose fields aren't what the game reads: it is kept exactly as it is."""
     for field, (kind, words) in _KINDS.items():
         value = entry.get(field)
-        if field in entry and (not isinstance(value, kind) or (isinstance(value, bool) and kind != bool)):
+        if field in entry and (not isinstance(value, kind) or (isinstance(value, bool) and kind is not bool)):
             raise OpError(f"The item '{entry.get('name') or entry.get('id')}' has a '{field}' that isn't {words} "
                           f"(it is {value!r}), so it can't be changed here without losing what is there. Fix it in "
                           "assets/data/items.json, then try again.")
@@ -404,7 +404,8 @@ def _settings(entity: Doc) -> Iterator[tuple[str, Doc]]:
     for name, value in (config.items() if isinstance(config, dict) else ()):
         if isinstance(name, str) and isinstance(value, dict):
             yield name, value
-    for entry in entity.get("behaviours") if isinstance(entity.get("behaviours"), list) else ():
+    listed = entity.get("behaviours")
+    for entry in listed if isinstance(listed, list) else ():
         name = (entry if isinstance(entry, str) else str(entry.get("type") or "") if isinstance(entry, dict) else "").strip()
         if name:
             if isinstance(entry, dict):
