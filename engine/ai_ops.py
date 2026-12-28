@@ -16,6 +16,7 @@ from .prefabs import DEFAULT_PREFAB_PATH, load_prefab_palette
 # TD4 L-a: the prefab builder lives in engine.project_ops_base; the same object here, for its importers.
 from .project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition
 from .scene_loader import SceneLoader
+from .schema_validation import SchemaValidationError
 
 
 def _cutscene_step_types() -> set[str]:
@@ -69,20 +70,24 @@ def _unknown_light_settings(settings: dict[str, Any]) -> str | None:
     return f"Lights have no setting {', '.join(map(repr, unknown))}. They have: {', '.join(known)}." if unknown else None
 
 
-def world_scene_paths(base_dir: str | Path, *, existing_only: bool = True) -> list[str]:
+def world_scene_paths(base_dir: str | Path, *, existing_only: bool = True, problems: list[str] | None = None) -> list[str]:
     """The room files of the project at ``base_dir`` (relative to it): the rooms of its world (``config.json``'s
     ``world_file``, start room first), then any other ``scenes/*.json``. ``existing_only`` False: a world room whose file
-    is missing is listed too (a validation must see it)."""
+    is missing is listed too (a validation must see it). ``problems``: given a list, a config or world file that exists but
+    can't be read is added to it (said, not skipped)."""
     from .project_ops import world_rooms
 
     base = Path(base_dir)
     rooms: list[str] = []
+    reading = "config.json"
     try:
         world_file = json.loads((base / "config.json").read_text(encoding="utf-8")).get("world_file")
+        reading = str(world_file)
         world = json.loads((base / str(world_file)).read_text(encoding="utf-8")) if world_file else {}
         rooms = [path for _key, _label, path in world_rooms(world) if path and (not existing_only or (base / path).is_file())]
-    except (OSError, ValueError, AttributeError):  # (no project, or an unreadable one: only scenes/)
-        pass
+    except (OSError, ValueError, AttributeError) as exc:  # (no project, or an unreadable one: only scenes/)
+        if problems is not None and (base / reading).is_file():
+            problems.append(f"{reading} can't be read ({exc}): the world's rooms can't be listed, so none was checked through it.")
     scenes_dir = base / "scenes"
     loose = sorted(path.relative_to(base).as_posix() for path in scenes_dir.glob("*.json")) if scenes_dir.is_dir() else []
     return list(dict.fromkeys(rooms + loose))
@@ -304,6 +309,12 @@ class AIOps:
 
         base = self.base_dir.resolve()
         with project_context.editing(base), using_content_roots(project_content_roots(base)):
+            from .prefabs import reload_from_disk  # noqa: PLC0415
+
+            try:
+                reload_from_disk()  # (a long-running server: the prefab file as it is now, not as it was first read)
+            except (SchemaValidationError, ValueError, OSError):
+                pass  # (a damaged prefab file: said where a prefab object is changed; plain objects still work)
             yield
 
     def add_entity_from_prefab(
@@ -350,6 +361,8 @@ class AIOps:
                 out = change(scene)
         except (ops.OpError, TypeError) as exc:
             return AIOpsResult(False, str(exc))
+        except SchemaValidationError as exc:  # (a damaged prefab file: said, not raised)
+            return AIOpsResult(False, f"assets/prefabs.json can't be read, so no object of a prefab can be changed: {exc}")
         self._save_scene(scene_file, out)
         return AIOpsResult(True, done, data(out) if data else {})
 
@@ -791,11 +804,11 @@ class AIOps:
                 validate(_load_json(cutscenes), "cutscene.schema.json", "cutscenes.json")
             except (SchemaValidationError, ValueError) as exc:
                 errors.append(str(exc))
-        rooms = [scene_path] if scene_path is not None else world_scene_paths(self.base_dir, existing_only=False)
+        rooms = [scene_path] if scene_path is not None else world_scene_paths(self.base_dir, existing_only=False, problems=errors)
         if not rooms and not has_cutscenes:
             return AIOpsResult(False, f"Nothing was checked: no room was given and {self.base_dir.resolve()} has no rooms "
-                                      "(a world's, or scenes/*.json) and no cutscenes.json.",
-                               {"errors": [], "warnings": [], "checked": []})
+                                      "(a world's, or scenes/*.json) and no cutscenes.json. " + " ".join(errors),
+                               {"errors": errors, "warnings": [], "checked": []})
         for room in rooms:  # (the room of THIS project, its files read as its game reads them, from any folder)
             where = "" if scene_path is not None else f"{room}: "
             path = self.base_dir.resolve() / room

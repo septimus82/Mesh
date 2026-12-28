@@ -441,15 +441,15 @@ def test_two_objects_with_one_id_are_refused_by_every_tool_and_say_how_to_go_on(
     out = INTERFACES[label](root, ref)
     assert isinstance(out, dict) and not out.get("ok"), out
     text = _text(out)
-    assert "'Cook'" in text and "'Baker'" in text and "Studio" in text, text  # both named; what a person does
+    assert "'Cook'" in text and "'Baker'" in text and "give_entity_new_id" in text, text  # both named; the step that works
     assert _digest(root) == before  # byte-identical
 
 
 # What the shared player / a placed prefab object has comes from its prefab; adding or setting keeps it.
-PREFABS = [{"id": "elder", "name": "Elder", "sprite": PICTURE, "behaviours": ["Dialogue", "Wander"],
+PREFABS = [{"id": "elder", "name": "Elder", "sprite": PICTURE, "behaviours": ["Dialogue", "Health"],
             "behaviour_config": {"Dialogue": {"once": False, "dialogue": {"speaker": "Elder", "start": "root",
                                                                           "nodes": {"root": {"text": "Hello."}}}},
-                                 "Wander": {"radius": 40}}}]
+                                 "Health": {"max_hp": 5}}}]
 
 
 def _prefab_project(tmp_path: Path, name: str) -> Path:
@@ -481,9 +481,9 @@ def test_a_setting_on_a_prefab_object_keeps_the_prefabs_other_settings(tmp_path:
 def test_a_behaviour_added_to_a_prefab_object_keeps_the_prefabs(tmp_path: Path, how: str) -> None:
     root = _prefab_project(tmp_path, "prefab_add")
     out = _apply_once(how, root, [{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
-                                   "behaviour_name": "Health", "params": {"max_hp": 9}}])
+                                   "behaviour_name": "Wander", "params": {"speed": 20}}])
     assert out["ok"], out
-    assert _entities(root)["elder_1"]["behaviours"] == ["Dialogue", "Wander", "Health"]
+    assert _entities(root)["elder_1"]["behaviours"] == ["Dialogue", "Health", "Wander"]
 
 
 def test_the_shared_player_is_not_written_over_through_a_room_file(tmp_path: Path) -> None:
@@ -575,3 +575,257 @@ def test_item_operations_in_every_way_write_the_same_file(tmp_path: Path) -> Non
         _items_after(root, how, [{"op": "add_item", "name": "Apple", "use": "heal", "amount": 5}])
         written.append((root / ITEMS).read_bytes())
     assert written[0] == written[1] == written[2]
+
+
+def _follow_the_message(tmp_path: Path, how: str) -> tuple[Path, int]:
+    """Do exactly what the refusal says (an AI: the named change; a person: change one object's id in the room's file)."""
+    root = _project(tmp_path, f"follow_{how}", SHARED_A, SHARED_B)
+    first, second = [i for i, e in enumerate(json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"])
+                     if e["id"] == "shared"]
+    message = _text(tools.apply_changes([{"op": "remove_entity", "entity_id": "shared"}], str(root)))
+    assert "give_entity_new_id" in message and f"{second}}}" in message and str([first, second]) in message
+    if how == "ai":
+        assert tools.apply_changes([{"op": "give_entity_new_id", "index": second}], str(root))["ok"] is True
+    else:
+        room = json.loads((root / ROOM).read_text(encoding="utf-8"))
+        room["entities"][second]["id"] = "baker_own"
+        (root / ROOM).write_bytes(json.dumps(room).encode("utf-8"))
+    return root, second
+
+
+@pytest.mark.parametrize("how", ["ai", "file"])
+def test_the_way_out_the_refusal_names_works_in_one_step_and_loses_nothing(tmp_path: Path, how: str) -> None:
+    root, second = _follow_the_message(tmp_path, how)
+    ids = [e["id"] for e in json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"]]
+    assert ids[second] != "shared" and ids.count("shared") == 1 and len(set(ids)) == len(ids)
+    out = tools.apply_changes([{"op": "remove_entity", "entity_id": ids[second]}], str(root))  # (what Studio's Delete asks too)
+    assert out["ok"] is True
+    left = json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"]
+    assert [e["name"] for e in left if e["id"] == "shared"] == ["Cook"] and "Baker" not in _text(left)
+
+
+def test_studios_delete_copy_and_move_are_refused_on_a_shared_id_and_change_nothing(tmp_path: Path) -> None:
+    """Studio's operations are these functions (``Studio.delete_selected`` -> ``remove_entity``, copy -> ``find_entity``, a
+    drag -> ``move_entity``): none may reach one of two objects with an id, or both."""
+    room = json.loads((_project(tmp_path, "studio", GUIDE, SHARED_A, SHARED_B) / ROOM).read_text(encoding="utf-8"))
+    for call in (lambda: ops.remove_entity(room, "shared"), lambda: ops.find_entity(room, "shared"),
+                 lambda: ops.move_entity(room, "shared", 1, 1), lambda: ops.set_entity_fields(room, "shared", scale=2)):
+        with pytest.raises(ops.OpError, match="give_entity_new_id"):
+            call()
+    with pytest.raises(ops.OpError, match="own id|id of its own"):
+        ops.give_entity_new_id(room, "r", next(i for i, e in enumerate(room["entities"]) if e["id"] == "guide"))
+
+
+# --- every operation that changes an object keeps what the game gives it (review r2: P2-1) -------------------------
+
+TARGETED = [  # (operation, its settings, the behaviour it changes)
+    ("add_line", {"text": "New line"}, "Dialogue"),
+    ("set_conversation", {"speaker": "Captain"}, "Dialogue"),
+    ("set_dialogue_text", {"text": "New words"}, "Dialogue"),
+    ("add_choice", {"node_id": "root", "text": "Ask"}, "Dialogue"),
+    ("set_line", {"node_id": "root", "text": "Changed"}, "Dialogue"),
+    ("set_show_when", {"require": ["met"], "forbid": []}, "ConditionalActivator"),
+    ("set_trigger_zone", {"width": 64, "height": 64}, "TriggerVolume"),
+    ("set_campfire", {"enabled": True}, "Campfire"),
+    ("add_behaviour", {"behaviour": "Wander"}, "Wander"),
+    ("set_behaviour_params", {"behaviour": "Health", "params": {"max_hp": 9}}, "Health"),
+    ("set_behaviour_param", {"behaviour": "Health", "param": "max_hp", "value": 9}, "Health"),
+]
+WORDS = {"speaker": "Elder", "start": "root", "nodes": {"root": {"text": "Hello."}}}
+
+
+def _own_words_person() -> dict[str, Any]:  # (words kept on the object itself, as `mesh plan` writes them)
+    return {"id": "own_1", "name": "Own", "x": 300, "y": 200, "sprite": PICTURE, "behaviours": ["Dialogue", "Health"],
+            "behaviour_config": {"Health": {"max_hp": 5}}, "dialogue": json.loads(json.dumps(WORDS))}
+
+
+def _game_view(root: Path, entity_id: str) -> tuple[list[str], dict[str, Any], Any]:
+    """What the game has for an object: its behaviours, their settings (the prefab's included), and the conversation it reads."""
+    from engine.paths import project_content_roots, using_content_roots
+    from engine.prefabs import get_prefab_manager, with_prefab
+
+    entity = _entities(root)[entity_id]
+    with using_content_roots(project_content_roots(root)):
+        get_prefab_manager().load(force=True)
+        seen = with_prefab(entity)
+    config = json.loads(json.dumps(seen.get("behaviour_config") or {}))
+    words = (config.get("Dialogue") or {}).get("dialogue")
+    return ([b if isinstance(b, str) else b["type"] for b in seen.get("behaviours") or []], config,
+            words if isinstance(words, dict) else seen.get("dialogue"))
+
+
+@pytest.mark.parametrize(("op", "args", "target"), TARGETED, ids=[t[0] for t in TARGETED])
+@pytest.mark.parametrize("kind", ["prefab", "own words"])
+def test_an_operation_changes_only_what_it_was_asked_to_in_what_the_game_sees(
+        tmp_path: Path, kind: str, op: str, args: dict[str, Any], target: str) -> None:
+    if kind == "prefab":
+        root = _prefab_project(tmp_path, f"view_p_{op}")
+        who = "elder_1"
+    else:
+        root = _project(tmp_path, f"view_o_{op}", _own_words_person())
+        who = "own_1"
+    behaviours, config, words = _game_view(root, who)
+    out = tools.apply_changes([{"op": op, "entity_id": who, **args}], str(root))
+    assert out["ok"] is True, out
+    after_behaviours, after_config, after_words = _game_view(root, who)
+    assert set(behaviours) <= set(after_behaviours)  # (nothing the object had is gone)
+    for name, before in config.items():
+        if name == target:
+            assert all(key in after_config[name] for key in before if key != "dialogue"), (name, before, after_config)
+        else:
+            assert after_config.get(name) == before, name  # (a behaviour the operation doesn't touch: exactly as it was)
+    if words is not None and op not in ("set_line", "set_conversation", "set_dialogue_text"):
+        assert set(words.get("nodes") or {}) <= set((after_words or {}).get("nodes") or {})  # (no line of it lost)
+    if words is not None:
+        assert (after_words or {}).get("nodes", {}).get("root") is not None  # (the opening is still there)
+
+
+ADDERS = [  # every operation that can add a Dialogue to an object that has none
+    ("add_behaviour", {"behaviour": "Dialogue"}),
+    ("set_behaviour_params", {"behaviour": "Dialogue", "params": {"once": True}}),
+    ("set_conversation", {"speaker": "Captain"}),
+    ("set_dialogue_text", {"text": "New words"}),
+    ("add_line", {"text": "Another"}),
+]
+
+
+@pytest.mark.parametrize(("op", "args"), ADDERS, ids=[a[0] for a in ADDERS])
+def test_adding_a_dialogue_to_an_object_with_words_of_its_own_keeps_them(tmp_path: Path, op: str, args: dict[str, Any]) -> None:
+    mute = {"id": "mute_1", "name": "Mute", "x": 300, "y": 200, "sprite": PICTURE,
+            "dialogue": {"speaker": "Mute", "lines": ["One.", "Two."]}}
+    root = _project(tmp_path, f"adder_{op}", mute)
+    out = tools.apply_changes([{"op": op, "entity_id": "mute_1", **args}], str(root))
+    assert out["ok"] is True, out
+    text = json.dumps(_entities(root)["mute_1"])
+    assert "One." in text and "Two." in text, text  # (the edit made no default conversation over them)
+    edit = tools.apply_ops([{"type": "edit_dialogue", "scene_path": ROOM, "entity_id": "mute_1",
+                             "patch": {"speaker": "Captain"}}], str(_project(tmp_path, f"adder_dlg_{op}", mute)))
+    assert edit["ok"], edit
+
+
+def test_a_damaged_world_file_fails_the_validation_whatever_else_the_project_has(tmp_path: Path) -> None:
+    root = _project(tmp_path, "damaged_world", GUIDE)
+    (root / "cutscenes.json").write_bytes(b'{"cutscenes": []}')
+    config = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    world = root / config["world_file"]
+    world.write_bytes(world.read_bytes()[:20])
+    out = tools.validate_scene(None, str(root))
+    assert out["ok"] is False and "can't be read" in _text(out) and Path(config["world_file"]).name in _text(out), out
+
+
+def test_a_prefab_file_changed_while_the_server_runs_is_read_again(tmp_path: Path) -> None:
+    root = _prefab_project(tmp_path, "prefab_changes")
+    assert tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
+                                 "params": {"once": True}}], str(root))["ok"]
+    path = root / "assets" / "prefabs.json"
+    catalogue = json.loads(path.read_text(encoding="utf-8"))
+    entry = next(e for e in catalogue if e["id"] == "elder")
+    entry["entity"]["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["text"] = "NEW"
+    path.write_bytes(json.dumps(catalogue).encode("utf-8"))
+    for how, call in (("authoring", lambda: tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1",
+                                                                  "behaviour": "Dialogue", "params": {"once": False}}], str(root))),
+                      ("file path", lambda: tools.apply_ops([{"type": "set_behaviour_params", "scene_path": ROOM,
+                                                              "entity_id": "elder_1", "behaviour_name": "Dialogue",
+                                                              "params": {"once": True}}, MIXED], str(root)))):
+        root_after = call()
+        assert root_after["ok"] is True, root_after
+        seen = _entities(root)["elder_1"]["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["text"]
+        assert seen in ("Hello.", "NEW"), (how, seen)
+    # (the first edit copied the old words into the room: only an object that still follows its prefab sees NEW)
+    fresh = _prefab_project(tmp_path, "prefab_changes_2")
+    assert tools.apply_changes([{"op": "add_behaviour", "entity_id": "elder_1", "behaviour": "Wander"}], str(fresh))["ok"]
+    path = fresh / "assets" / "prefabs.json"
+    catalogue = json.loads(path.read_text(encoding="utf-8"))
+    next(e for e in catalogue if e["id"] == "elder")["entity"]["behaviour_config"]["Health"]["max_hp"] = 77
+    path.write_bytes(json.dumps(catalogue).encode("utf-8"))
+    assert tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Wander",
+                                 "params": {"speed": 3}}], str(fresh))["ok"]
+    assert _game_view(fresh, "elder_1")[1]["Health"]["max_hp"] == 77  # (the prefab as it is now, not as first read)
+
+
+def test_a_damaged_prefab_file_is_answered_not_raised_and_plain_objects_still_work(tmp_path: Path) -> None:
+    root = _prefab_project(tmp_path, "damaged_prefabs")
+    (root / "assets" / "prefabs.json").write_bytes(b'[{"id": "elder"}]')
+    for call in (lambda: tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
+                                               "params": {"once": True}}], str(root)),
+                 lambda: tools.apply_ops([{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
+                                           "behaviour_name": "Dialogue", "params": {"once": True}}, MIXED], str(root))):
+        out = call()
+        assert out.get("ok") is False and "prefabs.json can't be read" in _text(out), out
+
+
+def test_the_summary_of_a_change_names_the_setting_asked_for(tmp_path: Path) -> None:
+    root = _prefab_project(tmp_path, "summary")
+    out = tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
+                                "params": {"once": True}}], str(root), dry_run=True)
+    assert out["ok"] is True, out
+    assert any("once" in line for line in out["summary"]), out["summary"]
+
+
+# --- six fixes no test noticed being undone (review r2: P2-5) -----------------------------------------------------
+
+
+def test_setting_the_whole_conversation_drops_the_stale_copy_kept_on_the_object(tmp_path: Path) -> None:
+    root = _own_dialogue_project(tmp_path, "stale_copy")
+    new = {"speaker": "Z", "start": "root", "nodes": {"root": {"text": "New."}}}
+    out = tools.apply_changes([{"op": "set_behaviour_param", "entity_id": "npc", "behaviour": "Dialogue",
+                                "param": "dialogue", "value": new}], str(root))
+    assert out["ok"] is True, out
+    entity = _entities(root)["npc"]
+    assert "dialogue" not in entity and entity["behaviour_config"]["Dialogue"]["dialogue"] == new  # (one conversation)
+
+
+def test_removing_a_behaviour_from_a_prefab_object_keeps_the_prefabs_others(tmp_path: Path) -> None:
+    root = _prefab_project(tmp_path, "remove_prefab")
+    assert tools.apply_changes([{"op": "remove_behaviour", "entity_id": "elder_1", "behaviour": "Health"}], str(root))["ok"]
+    behaviours, config, _words = _game_view(root, "elder_1")
+    assert behaviours == ["Dialogue"] and config["Dialogue"]["dialogue"]["nodes"]["root"]["text"] == "Hello."
+
+
+def test_a_relative_prefab_path_is_the_given_projects_not_the_working_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.ai_ops import AIOps
+
+    here, there = _project(tmp_path, "here", GUIDE), _prefab_project(tmp_path, "there")
+    other = tmp_path / "lantern_prefabs.json"
+    other.write_bytes(b"[]")
+    (there / "mine.json").write_bytes((there / "assets" / "prefabs.json").read_bytes())
+    monkeypatch.chdir(here)
+    count = lambda: len(json.loads((there / ROOM).read_text(encoding="utf-8"))["entities"])  # noqa: E731
+    before = count()
+    result = AIOps(base_dir=there).add_entity_from_prefab(ROOM, "Elder", 5, 5, prefab_path="mine.json")
+    assert result.ok, result.message
+    assert count() == before + 1
+
+
+def test_read_dialogue_shows_the_conversation_the_game_reads_when_there_are_two(tmp_path: Path) -> None:
+    both = {"id": "npc", "name": "Npc", "x": 1, "y": 1, "sprite": PICTURE, "behaviours": ["Dialogue"],
+            "dialogue": {"speaker": "Own", "start": "root", "nodes": {"root": {"text": "Own words."}}},
+            "behaviour_config": {"Dialogue": {"dialogue": {"speaker": "Config", "start": "root",
+                                                           "nodes": {"root": {"text": "Config words."}}}}}}
+    root = _project(tmp_path, "two_conversations", both)
+    assert tools.read_dialogue(ROOM, "npc", str(root))["dialogue"]["nodes"]["root"]["text"] == "Config words."
+
+
+def _run_plan(root: Path, monkeypatch: pytest.MonkeyPatch, name: str, lines: list[str]) -> None:
+    from engine.tooling.plan_executor import PlanExecutor
+    from engine.tooling.plan_types import Action, Plan
+
+    monkeypatch.chdir(root)
+    plan = Plan(wizard="test", version=1, inputs={}, actions=[Action(type="add_npc_dialogue", args={
+        "scene_path": ROOM, "npc_name": name, "lines": lines}, description="words")])
+    PlanExecutor(dry_run=False, safe_paths_only=False).execute(plan)
+
+
+def test_mesh_plan_refuses_two_objects_of_one_name_and_changes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _project(tmp_path, "plan_twins", TWIN_A, TWIN_B)
+    before = _digest(root)
+    with pytest.raises(ValueError, match="Twin"):
+        _run_plan(root, monkeypatch, "Twin", ["Hi"])
+    assert _digest(root) == before
+
+
+def test_mesh_plan_writes_the_lines_where_the_game_reads_them(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _project(tmp_path, "plan_where", GUIDE)  # (its conversation is in the Dialogue config: the game reads that first)
+    _run_plan(root, monkeypatch, "Guide", ["Halt!"])
+    guide = _entities(root)["guide"]
+    assert guide["behaviour_config"]["Dialogue"]["dialogue"]["lines"] == ["Halt!"]

@@ -459,6 +459,9 @@ class EditorLiveOpsController:
             return _result(False, f"Entity '{entity_ref}' not found")
 
         entity_name = _sprite_entity_name(entity)
+        problem = self._name_reaches_another(entity, entity_name)
+        if problem:
+            return _result(False, problem)
         entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         before_x = float(entity_data.get("x", getattr(entity, "center_x", 0.0)) or 0.0)
         before_y = float(entity_data.get("y", getattr(entity, "center_y", 0.0)) or 0.0)
@@ -731,15 +734,15 @@ class EditorLiveOpsController:
         return None
 
     def _name_reaches_another(self, entity: Any, entity_name: str) -> str:
-        """Why the command can't be made (else ""): this editor's commands (and their undo) reach an object by its NAME,
-        and the first object of that name is taken. If that isn't the one found (by its id), the command would change
-        another object than the preview named: nothing is done."""
-        finder = getattr(self._editor, "_find_entity_by_name", None)
-        if not entity_name or not callable(finder) or finder(entity_name) is entity:
+        """Why the command can't be made (else ""): this editor's commands, and their undo and redo, reach an object by its
+        NAME, so with several objects of that name one of them would be changed in place of another. Nothing is done."""
+        sprites = getattr(self._editor.window.scene_controller, "all_sprites", None) or ()
+        same = [s for s in sprites if getattr(s, "mesh_name", None) == entity_name]
+        if not entity_name or len(same) < 2:
             return ""
-        return (f"Several objects are called '{entity_name}', and this editor changes an object by its name, so the "
-                "change would reach another one than the one named. Nothing was changed: give them different names "
-                "first (Mesh Studio's inspector).")
+        return (f"Several objects are called '{entity_name}', and this editor changes an object (and undoes or redoes it) by "
+                "its name, so the change could reach another one than the one named. Nothing was changed: give them "
+                "different names first (Mesh Studio's inspector).")
 
     def _find_live_entity_by_stable_id(self, entity_ref: str) -> Any:
         finder_by_id = getattr(self._editor, "_find_entity_by_id", None)

@@ -37,6 +37,7 @@ from typing import Any, Callable
 from engine import project_data
 from engine import project_ops as ops
 from engine.paths import project_content_roots, using_content_roots
+from engine.schema_validation import SchemaValidationError
 from engine.studio_project import Project
 
 Doc = dict[str, Any]
@@ -71,7 +72,7 @@ _IMPLICIT = {"scene", "scene_key", "self"}
 EDIT_OPS: frozenset[str] = frozenset({
     "add_behaviour", "add_choice", "add_light", "add_line", "add_river", "animation_use_picture", "carve_river_bed",
     "clear_scatter", "clear_scatter_in_rivers", "clear_terrain_paint", "duplicate_light", "expand_hd2d_room",
-    "flatten_all_terrain", "move_entity", "paint_terrain_stroke", "paint_tiles", "paste_entity", "place_blank",
+    "flatten_all_terrain", "give_entity_new_id", "move_entity", "paint_terrain_stroke", "paint_tiles", "paste_entity", "place_blank",
     "place_prefab", "place_structure", "remove_behaviour", "remove_choice", "remove_entity", "remove_light",
     "remove_line", "remove_river", "remove_structure", "remove_trigger_zone", "remove_water", "remove_waterfall",
     "rename_entity", "reset_animation", "resize_map", "scatter_stroke", "sculpt_terrain", "sculpt_terrain_stroke",
@@ -222,6 +223,8 @@ def _apply_one(project: Project, index: int, change: Doc, created: dict[int, str
         return made if isinstance(made, (str, int)) else None
     except ops.OpError as err:
         raise ChangeError(index, name, str(err)) from err
+    except SchemaValidationError as err:  # (a damaged prefab file: said, not raised)
+        raise ChangeError(index, name, f"assets/prefabs.json can't be read, so no object of a prefab can be changed: {err}") from err
     except (TypeError, ValueError) as err:
         if isinstance(err, ChangeError):
             raise
@@ -550,8 +553,18 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
                         else entity.get("prefab_id") or ("a picture" if entity.get("sprite") else "no picture"))
                 lines.append(f"{label}: adds '{name}' ({what}) at {entity.get('x', 0):g}, {entity.get('y', 0):g}")
                 continue
+            shown = 0
             for path, (was, now) in changes_between(olds[eid], entity).items():
-                lines.append(f"{label}: '{name}' {_friendly(path)}: {_short(was)} -> {_short(now)}")
+                if isinstance(now, dict) and now and was is None:  # (a whole new block: each setting in it, not the block cut short)
+                    parts = {path + sub[1:]: pair for sub, pair in changes_between({"v": {}}, {"v": now}).items()}
+                else:
+                    parts = {path: (was, now)}
+                for part, (old_value, new_value) in parts.items():
+                    shown += 1
+                    if shown <= 12:
+                        lines.append(f"{label}: '{name}' {_friendly(part)}: {_short(old_value)} -> {_short(new_value)}")
+            if shown > 12:
+                lines.append(f"{label}: '{name}': and {shown - 12} more settings")
         for eid, entity in olds.items():
             if eid not in news:
                 lines.append(f"{label}: removes '{entity.get('name') or eid}'")

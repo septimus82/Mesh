@@ -61,6 +61,15 @@ def open_project(root: str | Path) -> Project:
         config = json.loads((root / "config.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise authoring.ChangeError(0, "open", f"{root} isn't a Mesh project (no readable config.json).") from exc
+    from engine.paths import project_content_roots, using_content_roots  # noqa: PLC0415
+    from engine.prefabs import reload_from_disk  # noqa: PLC0415
+    from engine.schema_validation import SchemaValidationError  # noqa: PLC0415
+
+    with using_content_roots(project_content_roots(root)):
+        try:
+            reload_from_disk()  # (a long-running server: the prefab file as it is now, not as it was first read)
+        except (SchemaValidationError, ValueError, OSError):
+            pass  # (a damaged prefab file: said where a prefab object is changed; plain objects still work)
     project = Project.open(root, config.get("world_file"))
     if project is None:
         raise authoring.ChangeError(0, "open", f"{root} has no world file, so it has no rooms to edit.")

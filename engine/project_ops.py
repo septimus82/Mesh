@@ -68,6 +68,7 @@ from engine.project_ops_base import slug as slug
 from engine.project_ops_base import start_room as start_room
 from engine.project_ops_base import thin_player as thin_player
 from engine.project_ops_base import unique_entity_id as unique_entity_id
+from engine.project_ops_base import way_out_of_a_shared_id as way_out_of_a_shared_id
 from engine.project_ops_base import world_rooms as world_rooms
 
 # The data documents' ops (the items: engine.project_ops_data) live there; re-exported here as the same objects,
@@ -339,6 +340,22 @@ def set_entity_fields(scene: Doc, entity_id: str, **fields: Any) -> Doc:
     return _checked(scene, out)
 
 
+def give_entity_new_id(scene: Doc, scene_key: str, index: int) -> Doc:
+    """Give the object at ``index`` in the room's list of objects (the first is 0) an id of its own, when another object has
+    the same id (an older room): the way out of a shared id, since every other change by that id is refused. Nothing else
+    about the object changes."""
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(entities(scene)):
+        raise OpError(f"index must be the place of an object in this room, 0 to {len(entities(scene)) - 1}.")
+    out = copy.deepcopy(scene)
+    entity = entities(out)[index]
+    old = entity.get("id")
+    if not old or sum(1 for e in entities(out) if e.get("id") == old) < 2:
+        raise OpError(f"The object at {index} has an id of its own already ('{old}'): nothing to change.")
+    entity["id"] = unique_entity_id(out, make_entity_id(scene_key, str(entity.get("name") or "object"), entity.get("x", 0),
+                                                         entity.get("y", 0)))
+    return out
+
+
 def remove_entity(scene: Doc, entity_id: str) -> Doc:
     """Delete an object from the room."""
     find_entity(scene, entity_id)
@@ -425,7 +442,7 @@ def add_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:
     config = entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})
     derived = DERIVED_WHEN_UNSET.get(behaviour, frozenset())
     for name, spec in fields.items():
-        if name not in config and name not in derived and spec.get("default") is not None:
+        if name not in config and name not in entity and name not in derived and spec.get("default") is not None:
             config[name] = copy.deepcopy(spec["default"])
     return _checked(scene, out)
 
@@ -572,9 +589,8 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     """Set what the object says first (its conversation's opening line), creating the conversation if needed."""
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if "Dialogue" not in entity_behaviours(entity):
-        entity.setdefault("behaviours", []).append("Dialogue")
-    config = entity.setdefault("behaviour_config", {}).setdefault("Dialogue", {})
+    config = _behaviour_config(entity, "Dialogue", create=True)  # (what the game has: prefab's and own words kept)
+    assert config is not None
     dialogue: Doc | None = config.get("dialogue") if isinstance(config.get("dialogue"), dict) else None
     if dialogue is None:
         dialogue = config["dialogue"] = {"speaker": entity.get("name") or "", "start": "root", "nodes": {}}

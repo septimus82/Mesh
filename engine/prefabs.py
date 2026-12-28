@@ -142,6 +142,7 @@ class PrefabManager:
             self._maybe_reload_for_roots()
             return
 
+        self._loaded = False  # (a load that fails stays not loaded: the next use reads again, and says why, not the old content)
         self._resolved_cache.clear()
         self._resolved_variant_cache.clear()
         self._prefab_sources = {}
@@ -545,6 +546,16 @@ _instance = PrefabManager()
 
 def get_prefab_manager() -> PrefabManager:
     return _instance
+
+
+def reload_from_disk() -> None:
+    """Read the prefab files again, as they are now (a long-running tool server), saying nothing on stdout (a command line's
+    answer is the JSON there). A damaged file raises, and leaves the manager not loaded."""
+    from contextlib import redirect_stdout  # noqa: PLC0415
+    from io import StringIO  # noqa: PLC0415
+
+    with redirect_stdout(StringIO()):
+        _instance.load(force=True)
 
 
 def with_prefab(entity: Any) -> Any:

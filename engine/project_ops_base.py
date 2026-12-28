@@ -39,10 +39,23 @@ def entities(scene: Doc) -> list[Doc]:
     return [e for e in scene.get("entities") or [] if isinstance(e, dict)]
 
 
+def way_out_of_a_shared_id(places: list[int]) -> str:
+    """What to do about objects that share an id (``places``: where each is in the room's list of objects, first is 0)."""
+    return (f"Nothing is changed, because a change by that id would reach all {len(places)} of them (or the wrong one). "
+            f"One step on: give one of them an id of its own with the change {{\"op\": \"give_entity_new_id\", \"index\": "
+            f"{places[-1]}}} (apply_changes; its place in the room's list of objects: they are at {places}), or change that "
+            "object's \"id\" in the room's file. Then each can be read, changed and deleted by its own id.")
+
+
 def find_entity(scene: Doc, entity_id: str) -> Doc:
-    for entity in entities(scene):
-        if entity.get("id") == entity_id:
-            return entity
+    """The one object with this id. Two with it (an older room) are refused, never settled by order: a change would reach
+    both, or the first (Studio's Delete, Copy and drag come here too)."""
+    found = [(i, e) for i, e in enumerate(entities(scene)) if e.get("id") == entity_id]
+    if len(found) > 1:
+        who = ", ".join(f"'{e.get('name')}' (place {i})" for i, e in found)
+        raise OpError(f"{len(found)} objects have the id '{entity_id}': {who}. " + way_out_of_a_shared_id([i for i, _e in found]))
+    if found:
+        return found[0][1]
     raise OpError(f"There is no object with id '{entity_id}' in this room.")
 
 
@@ -58,13 +71,11 @@ def find_by_ref(items: Iterable[Any], ref: Any, *, id_of: Callable[[Any], Any] =
     def who(found: list[Any]) -> str:
         return ", ".join(f"id '{id_of(e)}' (called '{name_of(e)}')" for e in found)
 
-    same_id = ("Mesh can't tell them apart, so nothing is read or changed through that id or either name. No operation "
-               "changes an id: in Mesh Studio, copy one of them, paste it (the copy gets a new id) and delete the original.")
-
     def one_with_id(found: Any) -> Any:
-        twins = [e for e in items if id_of(e) and id_of(e) == id_of(found)]
+        twins = [i for i, e in enumerate(items) if id_of(e) and id_of(e) == id_of(found)]
         if len(twins) > 1:  # (a name that finds one of two objects with one id would reach both: refused like the id)
-            raise OpError(f"{len(twins)} objects have the id '{id_of(found)}': {who(twins)}. {same_id}")
+            raise OpError(f"{len(twins)} objects have the id '{id_of(found)}': {who([items[i] for i in twins])}. "
+                          + way_out_of_a_shared_id(twins))
         return found
 
     by_id = [e for e in items if id_of(e) == text]
@@ -303,6 +314,24 @@ def _number(value: Any, what: str, low: float, high: float) -> float:
 
 def _behaviour_config(entity: Doc, behaviour: str, *, create: bool) -> Doc | None:
     """The config of one behaviour on ``entity`` (adding the behaviour if ``create``)."""
+    # (what the game gives the object goes into it first, the one place an operation takes an object to change: an object that
+    # only names its prefab gets the prefab's behaviours list and this behaviour's settings, so the edit adds to them instead
+    # of replacing them; a conversation kept on the object itself (``dialogue``) becomes the Dialogue's own setting, which the
+    # game reads first, so a change to it keeps the rest)
+    if entity.get("prefab_id"):
+        from engine.prefabs import config_to_edit, value_to_edit  # noqa: PLC0415
+
+        has = value_to_edit(entity, "behaviours")
+        if isinstance(has, list) and has:
+            entity["behaviours"] = has
+        from_prefab = config_to_edit(entity, behaviour)
+        if from_prefab:
+            entity.setdefault("behaviour_config", {})[behaviour] = from_prefab
+    own = entity.get("dialogue")
+    root = entity.get("behaviour_config")
+    kept = (root.get("Dialogue") or {}).get("dialogue") if isinstance(root, dict) and isinstance(root.get("Dialogue"), dict) else None
+    if behaviour == "Dialogue" and isinstance(own, dict) and not isinstance(kept, dict):
+        entity.setdefault("behaviour_config", {}).setdefault("Dialogue", {})["dialogue"] = entity.pop("dialogue")
     if behaviour not in entity_behaviours(entity):
         if not create:
             return None
