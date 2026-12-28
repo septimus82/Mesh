@@ -350,6 +350,30 @@ def _extract_refs_from_scene(
                     field_path=f"background_layers[{i}].sprite",
                 ))
 
+    # Background planes (the old editor's and the guide's) and light cookies: pictures the room draws
+    planes = scene_data.get("background_planes")
+    for i, plane in enumerate(planes if isinstance(planes, list) else []):
+        picture = plane.get("asset_path") if isinstance(plane, dict) else None
+        if isinstance(picture, str) and picture:
+            refs.append(AssetReference(
+                asset_id=picture,
+                source_file=source_file,
+                source_type="scene",
+                entity_name=None,
+                field_path=f"background_planes[{i}].asset_path",
+            ))
+    lights = scene_data.get("lights")
+    for i, light in enumerate(lights if isinstance(lights, list) else []):
+        cookie = light.get("cookie_id") if isinstance(light, dict) else None
+        if isinstance(cookie, str) and Path(cookie).suffix:  # (the old editor's "torch", "window", "water" are the engine's own, not files)
+            refs.append(AssetReference(
+                asset_id=cookie,
+                source_file=source_file,
+                source_type="scene",
+                entity_name=None,
+                field_path=f"lights[{i}].cookie_id",
+            ))
+
     # Tilemap references
     tilemap = scene_data.get("tilemap")
     if isinstance(tilemap, dict):

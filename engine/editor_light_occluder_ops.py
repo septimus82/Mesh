@@ -101,7 +101,7 @@ def new_light_payload(
         "cookie_id": None,
         "cookie_scale": 1.0,
         "cookie_rotation_deg": 0.0,
-        "cookie_offset_px": (0.0, 0.0),
+        "cookie_offset_px": [0.0, 0.0],  # (a list: what the file holds, and the room format checks)
     }
 
 

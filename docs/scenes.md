@@ -155,7 +155,7 @@ Engine version: 0.6.0
 ## scenes/episode_04_ep04.json
 [ok] Valid
 
-- Entities: 26
+- Entities: 25
 - Layers: background, entities, foreground
 - Tags: enemy, player
 - Warnings:
@@ -175,8 +175,7 @@ Engine version: 0.6.0
   - Entity 'Episode04EasyDead' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04HardADead' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04HardBDead' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode04HardCompleteFromA' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
-  - Entity 'Episode04HardCompleteFromB' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
+  - Entity 'Episode04HardComplete' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04RewardCtrl' uses prefab_id 'ep04_cutscene_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04Complete' uses prefab_id 'ep04_controller' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.
   - Entity 'Episode04RewardBonusCache' uses prefab_id 'ep04_reward_bonus' and must not set 'name'. Use mesh_name for instance naming or variant_id for display changes.

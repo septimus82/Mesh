@@ -10,6 +10,13 @@
         "$ref": "#/$defs/backgroundLayer"
       }
     },
+    "background_planes": {
+      "type": "array",
+      "description": "Parallax pictures behind the room (2D rooms; an HD-2D room draws none), as the old editor writes them. Sorted by render_layer, then id.",
+      "items": {
+        "$ref": "#/$defs/backgroundPlane"
+      }
+    },
     "foreground_layers": {
       "type": "array",
       "items": {
@@ -265,6 +272,51 @@
         },
         "y": {
           "type": "number"
+        },
+        "color_rgba": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 3,
+              "maxItems": 4
+            }
+          ],
+          "description": "The old editor's colour: red, green, blue, alpha. Wins over color when it is a list."
+        },
+        "cookie_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A picture (a path in the project) laid over the light's circle. 2D rooms only; one that can't be loaded is skipped."
+        },
+        "cookie_scale": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cookie_rotation_deg": {
+          "type": "number"
+        },
+        "cookie_offset_px": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ]
         }
       },
       "required": [
@@ -574,6 +626,55 @@
           "additionalProperties": false
         }
       ]
+    },
+    "backgroundPlane": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "asset_path": {
+          "type": "string",
+          "description": "The picture, a path in the project (an empty one draws nothing)."
+        },
+        "parallax": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "render_layer": {
+          "type": "integer"
+        },
+        "alpha": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "tint": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 4
+        },
+        "offset_x": {
+          "type": "number"
+        },
+        "offset_y": {
+          "type": "number"
+        },
+        "repeat_x": {
+          "type": "boolean"
+        },
+        "repeat_y": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "asset_path"
+      ],
+      "additionalProperties": false
     }
   }
 }

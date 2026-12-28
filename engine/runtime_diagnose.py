@@ -18,8 +18,10 @@ the engine checks them (``engine.interaction``: the same helpers, so the explana
 A door with ``trigger_on_touch`` is used by walking into it, not with the interact key: ``touch`` reports its rules
 (including that only something tagged its ``target_tag`` sets it off) and whether the player overlaps it now.
 ``available`` means usable now (for a touch door: the player is in its doorway); ``touch.on_contact`` says whether
-walking into it would use it. A ``Dialogue`` also lists its choices: ``conditions_met`` (flags and ``once``) apart
-from ``selectable_now``, which also needs the choice's node showing in an open conversation (``dialogue``).
+walking into it would use it. A ``Dialogue`` also lists its choices: ``conditions_met`` (flags, ``once``, items and
+counters) apart from ``selectable_now``, which also needs the choice's node showing in an open conversation
+(``dialogue``). A choice refused for items or a counter says which: ``items_short`` / ``counters_short`` (what it
+needs and what the player holds).
 
 ``blocking`` is the first condition that fails; ``flags`` are the current values of every flag involved, and
 ``flag_sources`` the authored places that set them (dialogue choices, ``SetGameStateOnEvent``, quest rewards: what
@@ -261,9 +263,12 @@ def _dialogue_choices(behaviour: Any, flag: Any) -> tuple[Doc, set[str]]:
             flags |= set(detail["values"])
             if len(choices) < CHOICES_MAX:
                 met = bool(behaviour._choice_is_available(choice))
+                items, counters = behaviour._choice_shortfalls(choice, behaviour.window.game_state)
                 choices.append({"node": node_id, "choice": choice.get("text"), "id": choice.get("id"),
                                 "conditions_met": met, "selectable_now": met and node_id == showing, "used_up": used,
-                                **({k: v for k, v in detail.items() if k != "values"} if require or forbid else {})})
+                                **({k: v for k, v in detail.items() if k != "values"} if require or forbid else {}),
+                                **({"items_short": items} if items else {}),  # (item, needed, held)
+                                **({"counters_short": counters} if counters else {})})
     return {"choices": plain(choices), "conversation_open": showing is not None, "current_node": plain(showing)}, flags
 
 

@@ -225,22 +225,30 @@ HD-2D scenes can optionally draw a subtle outline behind sprites for readability
 - `outline_strength`: Override outline strength
 - `outline_radius_px`: Override outline radius
 
-## Background Planes (HD-2D Parallax)
+## Background Planes (2D parallax)
 
-Scenes can define image-based parallax background planes via `background_planes`. Planes are rendered behind all entities and tilemap layers, sorted deterministically by `(z, id)`.
+A room may carry `background_planes`: pictures drawn behind the entities and tile layers of a **2D room**, sorted by
+`(render_layer, id)`. An HD-2D room (one with `settings.hd2d`) draws its own 3D world instead and **does not draw
+planes**; the key is accepted there and ignored. A plane whose `asset_path` is empty (what the old editor writes for a new
+plane) or names no picture is skipped.
 
-Each entry is an object with:
+Each entry is an object (no other field is accepted):
 
-| Field | Type | Required | Default | Description |
-| ----- | ---- | -------- | ------- | ----------- |
-| `id` | string | **yes** | — | Unique identifier within the scene. |
-| `path` | string | **yes** | — | Image path (relative to repo root). |
-| `z` | int | **yes** | — | Depth value. Lower values draw earlier (further "behind"). |
-| `parallax` | number | no | `1.0` | Movement factor (clamped to `[0, 2]`). |
-| `offset_x` | number | no | `0` | Horizontal offset in pixels. |
-| `offset_y` | number | no | `0` | Vertical offset in pixels. |
-| `repeat_x` | bool | no | `false` | Tile horizontally to fill the viewport. |
-| `repeat_y` | bool | no | `false` | Tile vertically to fill the viewport. |
+| Field | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `asset_path` | string | required | Image path (relative to the project). Export ships it. |
+| `id` | string | | Name, for ordering and messages. |
+| `parallax` | number | `0.5` | Movement factor (0 to 2). |
+| `render_layer` | int | `0` | Lower values draw earlier (further "behind"). |
+| `alpha` | number | `1.0` | Opacity, 0 to 1. |
+| `tint` | 3 or 4 numbers | | Colour multiplied over the picture. |
+| `offset_x`, `offset_y` | number | `0` | Offset in pixels. |
+| `repeat_x`, `repeat_y` | bool | `false` | Tile to fill the viewport. |
+
+A light may also carry the old editor's keys: `color_rgba` (`[r, g, b]` or `[r, g, b, a]`; `null` means "use `color`"),
+and a cookie (a picture laid over the light's circle, 2D rooms only): `cookie_id` (the picture's path, or `null`),
+`cookie_scale`, `cookie_rotation_deg`, `cookie_offset_px` (`[x, y]` or `null`). A wrong value is refused like any other
+field (`mesh validate` says so), never a crash. HD-2D lamps use the colour only.
 
 ### Parallax Formula
 
@@ -258,9 +266,9 @@ Example:
 
 ```json
 "background_planes": [
-  { "id": "Sky", "path": "assets/bg/sky.png", "z": -1000, "parallax": 0.0, "repeat_x": true },
-  { "id": "Mountains", "path": "assets/bg/mountains.png", "z": -900, "parallax": 0.3, "repeat_x": true },
-  { "id": "Trees", "path": "assets/bg/trees.png", "z": -800, "parallax": 0.6, "repeat_x": true }
+  { "id": "Sky", "asset_path": "assets/bg/sky.png", "render_layer": -1000, "parallax": 0.0, "repeat_x": true },
+  { "id": "Mountains", "asset_path": "assets/bg/mountains.png", "render_layer": -900, "parallax": 0.3, "repeat_x": true },
+  { "id": "Trees", "asset_path": "assets/bg/trees.png", "render_layer": -800, "parallax": 0.6, "repeat_x": true }
 ]
 ```
 

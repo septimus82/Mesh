@@ -38,6 +38,8 @@ def collect_cookie_draw_specs(manager: Any, offset: tuple[float, float]) -> list
             static_x = float(cfg.get("x", 0.0))
             static_y = float(cfg.get("y", 0.0))
             static_radius = float(cfg.get("radius", 0.0))
+            static_scale = float(cfg.get("cookie_scale", 1.0))  # (a wrong value skips this light's cookie, not the others')
+            static_turn = float(cfg.get("cookie_rotation_deg", 0.0))
         except Exception:  # noqa: BLE001  # REASON: lighting cookies fallback isolation
             _log_swallow("COOK-005", "static config coords parse", once=True)
             continue
@@ -48,8 +50,8 @@ def collect_cookie_draw_specs(manager: Any, offset: tuple[float, float]) -> list
                 "center_x": static_x - offset_x + offset_px[0],
                 "center_y": static_y - offset_y + offset_px[1],
                 "radius": static_radius,
-                "cookie_scale": float(cfg.get("cookie_scale", 1.0)),
-                "cookie_rotation_deg": float(cfg.get("cookie_rotation_deg", 0.0)),
+                "cookie_scale": static_scale,
+                "cookie_rotation_deg": static_turn,
             }
         )
     for handle in getattr(manager, "_dynamic_handles", []) or []:
@@ -126,10 +128,25 @@ def load_cookie_texture(manager: Any, cookie_id: str) -> Any:
     return texture
 
 
+def _screen_origin(manager: Any, centre: tuple[float, float]) -> tuple[tuple[float, float], float]:
+    """The world point at the window's bottom left, and the zoom, for the camera at ``centre`` (the camera's position is
+    its middle: a cookie is drawn in screen pixels, which start at the corner). The middle itself, zoom 1, if unknown."""
+    try:
+        zoom = float(getattr(manager.window.camera, "zoom", 1.0) or 1.0)
+        return (centre[0] - float(manager.window.width) / 2 / zoom, centre[1] - float(manager.window.height) / 2 / zoom), zoom
+    except (AttributeError, TypeError, ValueError):  # REASON: a window without a size or camera: no shift
+        return centre, 1.0
+
+
 def apply_light_cookies(manager: Any, *, target_fbo: Any, offset: tuple[float, float]) -> int:
-    specs = collect_cookie_draw_specs(manager, offset)
+    origin, zoom = _screen_origin(manager, offset)
+    specs = collect_cookie_draw_specs(manager, origin)
     if not specs:
         return 0
+    for spec in specs:  # (world pixels to screen pixels)
+        spec["center_x"] *= zoom
+        spec["center_y"] *= zoom
+        spec["radius"] *= zoom
     if engine.optional_arcade.arcade is None:
         return 0
     draw_tex = engine.optional_arcade.draw_texture_rect_compat
