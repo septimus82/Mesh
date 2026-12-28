@@ -37,6 +37,8 @@ def test_set_choice_keeps_what_an_item_entry_holds_besides_and_entries_it_cant_r
     with pytest.raises(ops.OpError, match="at least 1"):
         _set(had, give_item=[{"id": "rope", "count": 0}])
     assert "give_item" not in _set(had, give_item=[])
+    alone = {"id": "key", "count": "2"}  # (one entry, not in a list)
+    assert _set({"text": "a", "give_item": alone}, give_item=[alone, "rope"])["give_item"] == [alone, "rope"]
 
 
 def test_an_emptied_counts_up_box_takes_the_counters_out() -> None:
@@ -58,6 +60,56 @@ def test_a_setting_written_beside_the_behaviour_or_on_the_object_is_found() -> N
     assert ops.setting_in_file(inline, "DropTable", "drops") == [{"gold": 1}]
     assert ops.setting_in_file(inline, "RewardChest", "item_id") == "axe"
     assert ops.setting_in_file({"behaviours": ["DropTable"], "behaviour_config": {"DropTable": {"drops": [1]}}}, "DropTable", "drops") is None
+
+
+def test_openings_and_picture_changes_made_in_the_file_stay_beside_an_edited_one() -> None:
+    scene = _scene({"text": "a"})
+    graph = scene["entities"][0]["behaviour_config"]["Dialogue"]["dialogue"]
+    graph["starts"] = [5, {"node": "root", "require_flags": ["met"], "note": "x"}, {"node": "gone"}]
+    out = ops.set_start_rules(scene, "n", [*graph["starts"], {"node": "root", "require_flags": "late"}])
+    assert out["entities"][0]["behaviour_config"]["Dialogue"]["dialogue"]["starts"] == [
+        *graph["starts"], {"node": "root", "require_flags": ["late"], "forbid_flags": []}]
+    with pytest.raises(ops.OpError, match="no line 'gone2'"):
+        ops.set_start_rules(scene, "n", [{"node": "gone2"}])
+    graph["starts"] = 5
+    with pytest.raises(ops.OpError, match="openings are made in the file"):
+        ops.set_start_rules(scene, "n", [{"node": "root"}])
+    graph["nodes"] = [{"id": "root", "text": "Hi"}]  # (the game reads a list too; an edit would have replaced it)
+    with pytest.raises(ops.OpError, match="without losing it"):
+        ops.add_line(scene, "n", text="More")
+
+
+def test_a_comma_is_a_decimal_point_and_a_thousand_is_never_guessed() -> None:
+    from engine.studio_ui import typed_number
+
+    for typed, means in (("2,5", "2.5"), (" -0,125 ", "-0.125"), (",5", "0.5"), ("12,5%", "12.5%"), ("1234,567", "1234.567"),
+                         ("0,000", "0.000"), ("2.5", "2.5"), ("7", "7"), ("", ""), ("auto", "auto"), ("1,2,3", "1,2,3"), ("nan", "nan")):
+        assert typed_number(typed) == means, typed
+    for typed in ("1,000", "12,500", "-1,000", "1.000,5", "1,000.5", "1,000,000", "1.000.000", "1 000 000"):
+        with pytest.raises(ValueError, match="write"):
+            typed_number(typed)
+
+
+def test_every_box_of_studio_for_a_number_says_so() -> None:
+    """The boxes made without ``number=True`` are these, for words (or several numbers): a new box for a number goes unnoticed
+    otherwise, and refuses the comma that every other one takes."""
+    import ast
+    from pathlib import Path
+
+    words = {"picker", "room_name", "tileset_path", "tileset_name", "name", "water_colour", "water_deep", "water_sound", "says",
+             "dlg_speaker", "line_text", "line_speaker", "choice_text", "choice_counters", "preview_flags", "item_search", "item_name",
+             "light_rgb", "model_search", "model_path", "reimport_path", "f'model_import_{key}'", "key",
+             "f'points_{behaviour}_{name}'", "f'param_{behaviour}_{name}'",  # (names, points and structured settings)
+             "dlg_start", "choice_next", "line_next", "f'open_node_{i}'"}  # (a line's number)
+    found = set()
+    for path in sorted((Path(__file__).resolve().parents[1] / "engine").glob("studio*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "_field":
+                given = {k.arg: k.value for k in node.keywords}
+                if "number" not in given:
+                    key = given["key"]
+                    found.add(key.value if isinstance(key, ast.Constant) else ast.unparse(key))
+    assert found == words
 
 
 @needs_gui

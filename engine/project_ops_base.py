@@ -292,12 +292,19 @@ def _drop_behaviour(entity: Doc, behaviour: str) -> None:
     (entity.get("behaviour_config") or {}).pop(behaviour, None)
 
 
+def flags_of(value: Any) -> list[str]:
+    """The flags a room's setting names, as the game reads it (a list, or text with commas; anything else names none).
+    To show them: ``project_ops.flag_names`` checks what is to be written."""
+    items = value.split(",") if isinstance(value, str) else value if isinstance(value, list) else []
+    return [str(item or "").strip() for item in items if str(item or "").strip()]
+
+
 def show_when(entity: Doc) -> tuple[list[str], list[str]]:
     """``(flags that must be set, flags that must be clear)`` for the object to be there."""
     config = (entity.get("behaviour_config") or {}).get("ConditionalActivator")
     if "ConditionalActivator" not in entity_behaviours(entity) or not isinstance(config, dict):
         return [], []
-    return list(config.get("require_flags") or config.get("flags") or []), list(config.get("forbid_flags") or [])
+    return flags_of(config.get("require_flags") or config.get("flags")), flags_of(config.get("forbid_flags"))
 
 
 def _put_show_when(entry: Doc, show_when: Any) -> None:

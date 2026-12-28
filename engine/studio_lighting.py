@@ -330,7 +330,7 @@ class LightingEditor:
             self.studio._labeled(rows, "Strength (0-1, 1: full)", self.studio._field(
                 f"{float(settings.get('lighting_shadow_strength', 1.0)):g}",
                 lambda v: self.set_room_lighting("Shadow strength changed.", shadow_strength=v), width=width - 122,
-                key="shadow_strength_room"), width)
+                key="shadow_strength_room", number=True), width)
         rows.add(self.studio._label("The room's structures block the sun and each lamp that has a shadow map; characters "
                              "cast the sun's shadows only.", color=C_MUTED, size=9, width=width))
         kept = [HD2D_UNUSED_NAMES[key] for key in hd2d_settings.IGNORED_ROOM_SETTINGS if key in settings]
@@ -353,11 +353,11 @@ class LightingEditor:
         edge = settings.get("lighting_shadow_edge")
         self.studio._labeled(rows, "Edge width (px, empty: as the preset)", self.studio._field(
             "" if edge is None else f"{float(edge):g}",
-            lambda v: self.set_room_lighting("Shadow edge changed.", edge=v.strip() or None), width=field_w, key="shadow_edge"), width)
+            lambda v: self.set_room_lighting("Shadow edge changed.", edge=v.strip() or None), width=field_w, key="shadow_edge", number=True), width)
         self.studio._labeled(rows, "Strength (0-1, 1: walls block all)", self.studio._field(
             f"{float(settings.get('lighting_shadow_strength', 1.0)):g}",
             lambda v: self.set_room_lighting("Shadow strength changed.", shadow_strength=v), width=field_w,
-            key="shadow_strength_room"), width)
+            key="shadow_strength_room", number=True), width)
         quality = settings.get("lighting_shadow_quality", "normal")
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         for name in ("low", "normal", "high"):
@@ -465,14 +465,14 @@ class LightingEditor:
         field_w = width - 122
         for label, key in (("X", "x"), ("Y", "y"), ("Size", "radius")):
             self.studio._labeled(rows, label, self.studio._field(f"{float(light.get(key) or 0):g}", partial(self._set_light_field, key),
-                                                   width=field_w, key=f"light_{key}"), width)
+                                                   width=field_w, key=f"light_{key}", number=True), width)
         if hd2d:  # an HD-2D lamp hangs above the ground (1.5 m unless set) and shines this brightly
             height = float(light.get("elevation", 48.0) or 0.0) / 32.0
             self.studio._labeled(rows, "Height (m)", self.studio._field(f"{height:g}", self._set_light_height, width=field_w,
-                                                          key="light_height"), width)
+                                                          key="light_height", number=True), width)
             self.studio._labeled(rows, "Brightness (0-10)", self.studio._field(
                 f"{_brightness(light):g}", lambda v: self.set_light(f"Brightness {v.strip()}x.", intensity=v.strip()),
-                width=field_w, key="light_intensity"), width)
+                width=field_w, key="light_intensity", number=True), width)
         elif light.get("flicker_enabled"):  # (HD-2D lamps don't flicker: _hd2d_lamp_rows says so)
             from engine.lighting.flicker import FLICKER_PRESETS, flicker_profile  # noqa: PLC0415
 
@@ -483,7 +483,7 @@ class LightingEditor:
                                       ("Reach (0-0.5)", "flicker_reach", profile.reach),
                                       ("Irregularity (0-1)", "flicker_irregularity", profile.irregularity)):
                 self.studio._labeled(rows, label, self.studio._field(f"{float(value):g}", partial(self._set_light_field, key),
-                                                       width=field_w, key=f"light_{key}"), width)
+                                                       width=field_w, key=f"light_{key}", number=True), width)
         self.studio._labeled(rows, "Colour (R, G, B)", self.studio._field(", ".join(str(c) for c in current),
                       lambda v: self.set_light("Colour changed.", color=[p.strip() for p in v.split(",")]),
                       width=field_w, key="light_rgb"), width)
