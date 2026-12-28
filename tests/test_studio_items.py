@@ -47,7 +47,7 @@ def test_an_emptied_counts_up_box_takes_the_counters_out() -> None:
 
 
 def test_an_answer_that_gives_more_than_can_be_carried_is_warned_about() -> None:
-    items = [{"id": "axe", "name": "Axe"}, {"id": "log", "name": "Log", "stackable": True, "max_stack": 5}]
+    items: list[dict[str, Any]] = [{"id": "axe", "name": "Axe"}, {"id": "log", "name": "Log", "stackable": True, "max_stack": 5}]
     uses = ops.item_uses({"r": _scene({"text": "a", "give_item": [{"id": "axe", "count": 2}, {"id": "log", "count": 5}]})}, {"r": "Room"})
     assert ops.item_warnings(items, uses) == ["Room: N gives Axe x2, but only 1 can be carried."]
 
@@ -84,7 +84,7 @@ def test_a_row_reads_every_form_the_game_reads_and_changes_only_what_it_shows() 
 def test_what_an_answer_costs_is_what_it_needs_and_takes_alike() -> None:
     from engine.studio_items import gold_cost
 
-    cases = [({}, 0, ""), ({"require_counters": {"gold": 5}, "inc_counters": {"gold": -5}}, 5, ""),
+    cases: list[tuple[dict[str, Any], int, str]] = [({}, 0, ""), ({"require_counters": {"gold": 5}, "inc_counters": {"gold": -5}}, 5, ""),
              ({"inc_counters": {"gold": 5}}, 0, ""), ({"require_counters": {"fame": 5}}, 0, ""),
              ({"require_counters": {"gold": 5}}, 0, "needs 5 gold"), ({"inc_counters": {"gold": -5}}, 0, "changes gold by -5"),
              ({"require_counters": {"gold": 9}, "inc_counters": {"gold": -5}}, 0, "needs 9 gold and changes gold by -5"),

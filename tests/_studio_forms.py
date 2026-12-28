@@ -157,7 +157,7 @@ class Game:
         return next((s for s in self.window.scene_controller.all_sprites if getattr(s, "mesh_name", "") == name), None)
 
     def walk_to(self, x: float, y: float) -> None:
-        k, held = self.k, set()
+        k, held = self.k, set[int]()
         for _ in range(900):
             hero = self.window.scene_controller._find_player_sprite()
             dx, dy = x - hero.center_x, y - hero.center_y

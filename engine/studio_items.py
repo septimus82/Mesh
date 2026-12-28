@@ -193,8 +193,7 @@ class ItemForms:
 
         for i, entry in enumerate(rest):
             self._entry_row(rows, label if i == 0 else "", _read(entry, shape), f"{key}_{i}", width, who, kind,
-                            pick=lambda item, i=i: change(i, item), amount=lambda count, i=i: change(i, None, count),
-                            remove=partial(change, i))
+                            pick=partial(change, i), amount=partial(change, i, None), remove=partial(change, i))
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self.studio._label("" if rest else label, color=C_MUTED, size=10, width=LABEL_W))
         if entries is None:
