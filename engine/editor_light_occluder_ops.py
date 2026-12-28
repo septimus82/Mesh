@@ -4,6 +4,8 @@ import math
 from dataclasses import dataclass
 from typing import Any, cast
 
+from engine.lighting.cookies import OLD_EDITOR_COOKIES
+
 LIGHT_COLOR_PRESETS: list[str] = [
     "#ffffff",  # white
     "#ffddaa",  # warm
@@ -13,7 +15,7 @@ LIGHT_COLOR_PRESETS: list[str] = [
     "#5599ff",  # blue
 ]
 
-COOKIE_PRESETS: list[str | None] = [None, "torch", "window", "water"]
+COOKIE_PRESETS: list[str | None] = [None, *OLD_EDITOR_COOKIES]
 
 LIGHTING_PRESETS: dict[str, dict[str, Any]] = {
     "torch_cave": {

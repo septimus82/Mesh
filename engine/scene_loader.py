@@ -1342,6 +1342,13 @@ def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
     refused = not_in_the_format({key: value for key, value in scene.items() if not saved or key in SCENE_TOP_LEVEL_KEYS},
                                 "scene.schema.json")
     out = [f"the game refuses this {'save' if saved else 'room'}: {refused}"] if refused else []
+    from .lighting.cookies import OLD_EDITOR_COOKIES  # noqa: PLC0415
+
+    lights = scene.get("lights")
+    out += [f"light {i}: its cookie '{light['cookie_id']}' is no picture the game can find (it draws without one)"
+            for i, light in enumerate(lights if isinstance(lights, list) else [])
+            if isinstance(light, dict) and isinstance(light.get("cookie_id"), str) and light["cookie_id"]
+            and light["cookie_id"] not in OLD_EDITOR_COOKIES and not resolve_path(light["cookie_id"]).exists()]
     objects = scene.get("entities")
     objects = [entity for entity in objects if isinstance(entity, dict)] if isinstance(objects, list) else []
     built = [loader.apply_entity_defaults(entity) for entity in objects]

@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from engine.lighting.cookies import OLD_EDITOR_COOKIES
+
 # --------------------------------------------------------------------------- #
 # Asset Types
 # --------------------------------------------------------------------------- #
@@ -365,7 +367,7 @@ def _extract_refs_from_scene(
     lights = scene_data.get("lights")
     for i, light in enumerate(lights if isinstance(lights, list) else []):
         cookie = light.get("cookie_id") if isinstance(light, dict) else None
-        if isinstance(cookie, str) and Path(cookie).suffix:  # (the old editor's "torch", "window", "water" are the engine's own, not files)
+        if isinstance(cookie, str) and cookie and cookie not in OLD_EDITOR_COOKIES:  # (the old editor's own names are no files)
             refs.append(AssetReference(
                 asset_id=cookie,
                 source_file=source_file,

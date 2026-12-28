@@ -197,3 +197,44 @@ def test_episode_6_is_finished_with_the_runes_solved_before_the_fight(person: Pe
     person.use(reward)
     person.use("Episode06ExitDoor")
     assert person.flag("ep06.complete")
+
+
+RUNE_PLANS = {"A then B": ("A", "B"), "B first, then A, then B": ("B", "A", "B")}
+FIGHT_AT = {"fight first": 0, "fight between": 1, "fight last": 99}
+
+
+@_room("episode_06_ep06")
+@pytest.mark.parametrize("answer, sentry, reward", [
+    ("Fight through.", "Episode06FightSentry", "Episode06RewardCache"),
+    ("Solve first.", "Episode06PuzzleSentry", "Episode06RewardBonusCache")])
+@pytest.mark.parametrize("plan", RUNE_PLANS)
+@pytest.mark.parametrize("when", FIGHT_AT)
+def test_episode_6_is_finished_in_every_order_of_runes_and_fight(person: Person, answer: str, sentry: str, reward: str,
+                                                                 plan: str, when: str) -> None:
+    """Touching rune B first starts the puzzle over (it may be touched again); the exit opens when both are done."""
+    person.answer(answer)
+    touches = [f"Episode06Rune{letter}" for letter in RUNE_PLANS[plan]]
+    for index, rune in enumerate(touches):
+        if index == FIGHT_AT[when]:
+            person.fight(sentry)
+        person.use(rune)
+        person.step(120)  # (a wrong order's reset runs its course)
+    if person.alive(sentry):
+        assert not person.flag("ep06.exit_unlocked"), "the runes alone don't open it"
+        person.fight(sentry)
+    assert person.flag("ep06.exit_unlocked")
+    before = {f: person.flag(f) for f in ("ep06.puzzle_solved", "ep06.seq1", "ep06.exit_unlocked")}
+    person.use("Episode06RuneB")  # (touched again once solved: nothing changes)
+    person.use("Episode06RuneA")
+    assert {f: person.flag(f) for f in before} == before
+    person.use(reward)
+    person.use("Episode06ExitDoor")
+    assert person.flag("ep06.complete")
+
+
+@_room("episode_06_ep06")
+def test_episode_6_exit_stays_shut_after_the_fight_without_the_runes(person: Person) -> None:
+    person.answer("Fight through.")
+    person.fight("Episode06FightSentry")
+    person.step(60)
+    assert person.flag("ep06.combat_cleared") and not person.flag("ep06.exit_unlocked")

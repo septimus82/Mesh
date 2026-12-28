@@ -145,12 +145,33 @@ def test_a_cookie_is_placed_by_the_screen_corner_and_the_zoom() -> None:
     assert _screen_origin(manager, (500.0, 300.0)) == ((420.0, 250.0), 2.0)  # (the camera's middle less half the view)
 
 
-def test_an_export_check_names_a_missing_picture_and_not_the_old_editors_cookie(tmp_path: Path) -> None:
+def test_an_export_check_names_a_missing_picture_a_typo_and_one_without_an_ending_not_the_old_editors_cookies(
+        tmp_path: Path) -> None:
     from engine.tooling.asset_manifest import audit_dependencies
 
     (tmp_path / "assets").mkdir()
     (tmp_path / "scenes").mkdir()
-    room = _room(background_planes=[{"asset_path": "assets/gone.png"}], lights=[dict(OLD_LIGHT, cookie_id="torch")])
+    names = ("torch", "window", "water", "torhc", "assets/cookie", "assets/gone.png")
+    room = _room(background_planes=[{"asset_path": "assets/gone_plane.png"}],
+                 lights=[dict(OLD_LIGHT, cookie_id=name) for name in names])
     (tmp_path / "scenes" / "r.json").write_text(json.dumps(room), encoding="utf-8")
     report = audit_dependencies(tmp_path)
-    assert [m.asset_id for m in report.missing] == ["assets/gone.png"]
+    assert sorted(m.asset_id for m in report.missing) == ["assets/cookie", "assets/gone.png", "assets/gone_plane.png", "torhc"]
+
+
+def test_validate_names_a_cookie_that_is_no_picture_but_not_the_old_editors_own(tmp_path: Path,
+                                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.paths import reset_path_caches
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "real.png").write_bytes(b"x")
+    monkeypatch.setenv("MESH_REPO_ROOT", str(tmp_path))
+    reset_path_caches()
+    try:
+        names = ("torch", "water", "assets/real.png", "torhc")
+        room = json.loads(json.dumps(_room(lights=[dict(OLD_LIGHT, cookie_id=name) for name in names])))
+        said = [w for w in setting_warnings(room, SceneLoader()) if "cookie" in w]
+    finally:
+        monkeypatch.undo()
+        reset_path_caches()
+    assert len(said) == 1 and "light 3" in said[0] and "torhc" in said[0]

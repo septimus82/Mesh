@@ -8,6 +8,8 @@ import engine.optional_arcade
 from engine.arcade_compat import activate_framebuffer, close_framebuffer_activation
 from engine.swallowed_exceptions import _log_swallow
 
+OLD_EDITOR_COOKIES = ("torch", "window", "water")  # the legacy editor's K-key cookie names: names, not picture files
+
 
 def normalize_cookie_offset(value: Any) -> tuple[float, float]:
     if isinstance(value, (list, tuple)) and len(value) >= 2:
