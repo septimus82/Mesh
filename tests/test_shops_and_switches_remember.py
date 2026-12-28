@@ -138,6 +138,24 @@ def test_restock_refills_as_it_always_did(play: Play) -> None:
     assert play.left() == 3  # (it does not keep what it sold)
 
 
+def test_a_restocking_shop_records_nothing(play: Play) -> None:
+    play.start(shop(restock=True))
+    assert play.buy().ok
+    memory = play.window.game_state_controller.state.variables.get("room_memory") or {}
+    assert "bought" not in json.dumps(memory)  # (not even to be counted if `restock` is turned off by a later update)
+
+
+def test_what_is_bought_from_a_list_the_game_opened_does_not_empty_the_shelf(play: Play) -> None:
+    play.start(shop())
+    vendor = play.behaviour("shop", "Vendor")
+    own = {"item_id": POTION, "price": 10, "quantity": 5}  # (a game's own list, as ui_controller.open_shop is given)
+    for _ in range(3):
+        assert vendor.handle_buy_request(own).ok
+    assert own["quantity"] == 2 and play.left() == 3
+    play.leave_and_return()
+    assert play.left() == 3  # (the shelf was never sold from)
+
+
 def test_a_new_game_starts_full(play: Play) -> None:
     play.start(shop())
     assert play.buy().ok
@@ -242,9 +260,8 @@ def test_a_switch_that_starts_on_and_was_turned_off_stays_off(play: Play) -> Non
 
 
 def test_a_new_game_and_an_object_without_an_id_start_afresh(play: Play) -> None:
-    play.start(lever(), lever("noid"))
-    for eid in ("lever",):
-        pull(play, eid)
+    play.start(lever())
+    pull(play)
     keyless = lever("x")
     keyless.pop("id")
     play.start(keyless)

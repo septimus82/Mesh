@@ -17,8 +17,9 @@ if TYPE_CHECKING:
 # only listen_event opens it, e.g. a conversation choice that sends open_shop ("Let me see your wares").
 OPEN_ON_HELP = ('"interact": E opens it; on an object that also talks, after the conversation. '
                 '"event": only listen_event does (e.g. a conversation choice that sends it).')
-RESTOCK_HELP = ("false: limited stock that was bought stays sold out (after leaving the room, in a save, until a new game). "
-                "true: the shop refills each time the room is entered or a save loaded.")
+RESTOCK_HELP = ("Tick it and the shop fills its shelves again each time the player comes back or loads a game. Left unticked, "
+                "an item with a limited number stays sold out once it is bought: if the story needs that item, tick this "
+                "or leave its number unlimited.")
 _COMPLETED = frozenset({"advance_complete", "choice_complete"})  # (Dialogue's dialogue_finished reasons)
 
 
@@ -212,9 +213,8 @@ class Vendor(Behaviour):
         # Decrement stock if finite
         if quantity > 0:
             item["quantity"] = quantity - 1
-            self.bought = {**self.bought, item_id: self.bought.get(item_id, 0) + 1}
-            if not self.restock:
-                self.record_fact("bought", dict(self.bought))
+            if not self.restock and any(entry is item for entry in self.stock):  # (a game's own list isn't this shop's shelf)
+                self.record_fact("bought", {**self.bought, item_id: self.bought.get(item_id, 0) + 1})
         name = self._resolve_item_name(item_id, item)
         return self._result(
             True,

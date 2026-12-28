@@ -358,7 +358,7 @@ without a line here.
   leaving the room, in a save, until a new game; if a game update changes a quantity, it counts from the new number. Set
   `restock` on a shop that should refill each visit and each load. Limits: only a shop with an `id` of its own in its room
   remembers (shared or missing: it refills, and the log names the shared id); items sold to a shop are not put on its
-  shelf; a shop a game opens with a stock list of its own is not remembered; older saves start full once.
+  shelf; a shop a game opens with a stock list of its own is not remembered; older saves start full once. A limited item the story needs (a quest item) can now run out for good, used or sold back: tick `restock` on that shop, or leave the item's number unlimited.
 - **Gold and other counters** - money is the game-state counter `gold` (saved; `DropTable` and `Vendor` pay and charge
   it, a dialogue choice's `inc_counters` changes it). HUD counter: config `hud_counter` (off by default), e.g.
   `{"counter": "gold", "icon": "assets/ui/coin.png", "show": "on_change"}` (`{}` shows gold always): one number at the
@@ -417,7 +417,7 @@ without a line here.
   in) once each
   room is built, its player placed and its UI up; `window.player` is the room's player sprite (None in a room without
   one).
-- **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`. A `ToggleSwitch` keeps its position (after leaving the room, in a save, until a new game; it needs an `id` of its own in its room) but sends nothing again when it is restored: what it set going has to remember for itself (a flag, a counter, a door that remembers).
+- **Puzzles** - `ToggleSwitch`, `SwitchInteract`, `DoorLock`. A `ToggleSwitch` keeps its position (after leaving the room, in a save, until a new game; it needs an `id` of its own in its room) but sends nothing again when it is restored. What it sets going has to remember for itself: a flag, a counter, a door that remembers. Room lights (`ToggleSceneLights`), an object moved by a `SequencePlayer` (a gate, a platform) and an action list's tags or timers start as the room has them on each visit, so after leaving the room they no longer match the lever. What works: let the lever set a flag, and give the gate or lamp (an object with `LightSource`) that flag as its condition (`require_flags`, or Show when).
 - **Menus** - `MainMenuBehaviour`; pause menu with settings (volumes, fog, calmer flicker, window, text size, controls)
   built in.
 

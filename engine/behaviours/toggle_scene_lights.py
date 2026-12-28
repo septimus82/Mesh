@@ -14,7 +14,8 @@ if TYPE_CHECKING:
 
 @register_behaviour(
     "ToggleSceneLights",
-    description="Toggle or force on/off one or more scene lights in response to an event.",
+    description=("Toggle or force on/off one or more scene lights in response to an event. The room's lights start as the room "
+                 "has them on each visit: for a lamp that stays on, set a flag and give the lamp that flag as its condition."),
     config_fields=[
         {
             "name": "listen_event",
