@@ -37,6 +37,7 @@ def retry(window: Any) -> None:
     """SPACE on the game-over screen: reload this room, and show the screen again if that brings no player back."""
     window.request_scene_reload()
     controller = window.scene_controller
+    controller._preserved_camera_state = None  # (a new try, not a hot reload: the camera goes to the player)
     path = room_memory.room_key(getattr(controller, "loaded_scene_file", None))
     setattr(window, RETRY, Retry(path, room_memory.session(window)))
 
