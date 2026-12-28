@@ -610,16 +610,32 @@ def link_rooms(
     if key_a == key_b:
         raise OpError("A door has to lead to a different room.")
     out_a, out_b = copy.deepcopy(scene_a), copy.deepcopy(scene_b)
-    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=f"from_{key_b}", player=player,
+    into_a, into_b = _free_spawn_id(out_a, f"from_{key_b}"), _free_spawn_id(out_b, f"from_{key_a}")  # (a pair of its own)
+    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=into_a, leads_to=into_b, player=player,
               elevation=elevation_a, arrival=arrival_a)
-    _add_door(out_b, key_b, at_b, to_key=key_a, to_label=label_a, arrive_as=f"from_{key_a}", player=player)
+    _add_door(out_b, key_b, at_b, to_key=key_a, to_label=label_a, arrive_as=into_b, leads_to=into_a, player=player)
     return _checked(scene_a, out_a), _checked(scene_b, out_b)
 
 
+def _free_spawn_id(scene: Doc, base: str) -> str:
+    """``base`` (``from_<room>``), or ``base_2``, ``base_3``...: the first name no arrival spot of the room has (nor a
+    start spawn, nor an object by that name: the game finds a spot by either), so a door is never sent to another
+    door's spot, a deleted door's leftover or one a creator named. The game compares names without regard to case."""
+    taken = {str(k).strip().lower() for k in (scene.get("spawns") or {})}
+    for e in entities(scene):
+        if e.get("tag") == "spawn_point":
+            taken.update(str(v).strip().lower() for v in (e.get("spawn_id"), e.get("name")) if v)
+    name, n = base, 2
+    while name.lower() in taken:
+        name, n = f"{base}_{n}", n + 1
+    return name
+
+
 def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_label: str, arrive_as: str,
-              player: Doc | None = None, elevation: float = 0.0, arrival: tuple[float, float] | None = None) -> None:
+              leads_to: str, player: Doc | None = None, elevation: float = 0.0,
+              arrival: tuple[float, float] | None = None) -> None:
     x, y = float(at[0]), float(at[1])
-    spawn_into_target = f"from_{key}"
+    spawn_into_target = leads_to
     door = {
         "id": unique_entity_id(scene, make_entity_id(key, f"door_to_{to_key}", x, y)),
         "name": f"Door to {to_label}",
