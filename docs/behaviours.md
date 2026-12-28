@@ -314,7 +314,7 @@ Example configuration snippet:
 ```
 
 ## ConditionalActivator
-Enables a sprite only when required flags are set and forbidden flags remain false.
+Show when: the object is in the room only while its flags allow (not there at all otherwise).
 
 | Name | Description | Type | Default |
 | --- | --- | --- | --- |

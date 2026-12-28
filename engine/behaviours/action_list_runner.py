@@ -147,6 +147,12 @@ class ActionListRunnerBehaviour(Behaviour):
         self._enabled = bool(value)
 
     @property
+    def talking(self) -> bool:
+        """A list is still running: an object its own flags take away waits until the list is done (a ``delay``, an event
+        still to send)."""
+        return bool(self._pending_actions)
+
+    @property
     def is_running(self) -> bool:
         """Whether actions are currently being executed."""
         return bool(self._pending_actions)

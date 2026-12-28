@@ -98,8 +98,8 @@ GUIDES: dict[str, Guide] = {
                                   "Appearance"),
     "PictureByFlags": _G("Change picture with the story", "Shows another picture while flags allow (the Conditions tab).",
                          "Appearance"),
-    "ConditionalActivator": _G("Show only when flags allow", "Hidden (and not blocking) unless its flags allow (the "
-                               "Conditions tab).", "Appearance"),
+    "ConditionalActivator": _G("Show only when flags allow", "Not in the room (no picture, wall or behaviour) "
+                               "unless its flags allow (the Conditions tab).", "Appearance"),
     "TimeOfDayGate": _G("Appear at certain hours", "Shows only between two times of day.", "Appearance",
                         ("start_hour", "end_hour"), {"start_hour": "From hour", "end_hour": "Until hour"}),
     "ParticleEmitter": _G("Particles", "Smoke, sparks, dust: little particles from the object.", "Appearance",

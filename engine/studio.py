@@ -27,7 +27,7 @@ from engine import behaviour_guide, environment, runtime_debug, scene_particles
 from engine import project_ops as ops
 from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
-from engine.player_identity import find_player_sprite, is_player_payload, primary_player_payload
+from engine.player_identity import find_player_sprite, is_player_payload
 from engine.prefabs import get_prefab_manager, with_prefab
 from engine.scene_entity_gating import runtime_entity_passes_flag_gates
 from engine.scene_lifecycle_controller import leave_room
@@ -1183,13 +1183,8 @@ class Studio(InspectorMixin, SoundMixin):
             self._say(f"Created {label}. Add a door from another room to connect it.{kit_note}")
 
     def add_door_to(self, key: str, at: tuple[float, float], elevation: float | None = None) -> None:
-        target_scene = self.project.scene(key)
-        player = primary_player_payload(ops.entities(target_scene))
-        # The far door goes above-right of that room's player, so its arrival spot (below the
-        # door) lands at the player's height rather than off the map or in a wall.
-        far = (float(player["x"]) + 128.0, float(player["y"]) + 96.0) if player else (256.0, 224.0)
-        try:
-            self.project.link_rooms(self.project.current, at, key, far, elevation_a=elevation or 0.0,
+        try:  # (the far door's place: ``ops.link_rooms`` finds one the player can stand on and walk to)
+            self.project.link_rooms(self.project.current, at, key, None, elevation_a=elevation or 0.0,
                                     arrival_a=self.hd2d.floor_arrival(at, elevation) if elevation else None)
         except ops.OpError as err:
             self._say(str(err), ok=False)

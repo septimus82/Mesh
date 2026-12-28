@@ -1,4 +1,6 @@
-"""Behaviour that hides/disables sprites until state flags are satisfied."""
+"""Show when. The room's loader and engine.scene_runtime.live_conditions keep an object out of the room while its flags
+don't allow (2026-12-28: gone, not just unseen). This behaviour still hides and un-walls an object a game makes itself,
+which they don't cover."""
 
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 @register_behaviour(
     "ConditionalActivator",
-    description="Enables a sprite only when required flags are set and forbidden flags remain false.",
+    description="Show when: the object is in the room only while its flags allow (not there at all otherwise).",
     config_fields=[
         {
             "name": "require_flags",

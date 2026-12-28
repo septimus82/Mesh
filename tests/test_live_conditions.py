@@ -198,33 +198,32 @@ def _shown_by(flag: str) -> dict[str, Any]:
     return {"ConditionalActivator": {"require_flags": [flag]}}
 
 
-def test_a_solid_one_that_show_when_hides_is_no_wall(play: Play) -> None:
+def test_a_solid_one_that_show_when_keeps_out_is_not_there_and_no_wall(play: Play) -> None:
+    """(2026-12-28: "Show when" keeps an object out of the room, it doesn't hide one that stays.)"""
     play.start(thing("gate", "ConditionalActivator", config=_shown_by("shown"), solid=True, forbid_flags=["gone"]))
-    gate, solids = play.by_id("gate"), play.controller.solid_sprites
-
-    def there() -> tuple[bool, bool]:
-        return gate.visible, gate in solids
-
+    solids = play.controller.solid_sprites
     play.frame(2)
-    assert there() == (False, False)
+    assert play.ids() == [] and len(solids) == 0
     play.flag("gone")
     for frames in (1, 2):
         play.flag("gone", False, frames)
-        assert play.ids() == ["gate"] and there() == (False, False)
+        assert play.ids() == [] and len(solids) == 0
     play.flag("shown")
-    assert there() == (True, True)
+    gate = play.by_id("gate")
+    assert (gate.visible, gate in solids) == (True, True)
     for value in (True, False):
         play.flag("gone", value)
-    assert there() == (True, True)
+    assert play.by_id("gate") is gate and (gate.visible, gate in solids) == (True, True)
 
 
-def test_one_hidden_by_show_when_as_it_went_is_seen_and_a_wall_once_show_when_allows(play: Play) -> None:
+def test_one_that_show_when_and_its_own_condition_both_allow_is_there_as_a_wall(play: Play) -> None:
     play.start(thing("gate", "ConditionalActivator", config=_shown_by("shown"), solid=True, forbid_flags=["gone"]))
-    gate = play.by_id("gate")
+    assert play.ids() == []
     play.flag("gone")
     play.window.set_flag("shown", True)
     play.flag("gone", False, frames=2)
-    assert play.by_id("gate") is gate and (gate.visible, gate.alpha) == (True, 255) and gate in play.controller.solid_sprites
+    gate = play.by_id("gate")
+    assert (gate.visible, gate.alpha) == (True, 255) and gate in play.controller.solid_sprites
 
 
 def test_one_the_game_itself_hid_comes_back_hidden(play: Play) -> None:
