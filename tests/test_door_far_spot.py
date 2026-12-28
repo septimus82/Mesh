@@ -130,3 +130,73 @@ def test_the_ai_and_command_line_path_gets_the_same_guess(tmp_path: Path) -> Non
     authoring.apply(project, [{"op": "link_rooms", "key_a": project.start_key(), "at_a": [200.0, 240.0], "key_b": "cellar"}])
     player = ops.primary_player_payload(ops.entities(project.scene("cellar")))
     assert _door_and_arrival(project, "cellar", project.start_key())[0] == (float(player["x"]) + 128.0, float(player["y"]) + 96.0)
+
+
+def _apart(points: list[tuple[float, float]], what: str) -> None:
+    for n, a in enumerate(points):
+        for b in points[n + 1:]:
+            assert abs(a[0] - b[0]) >= 64.0 or abs(a[1] - b[1]) >= 64.0, (what, a, b)
+
+
+def test_doors_made_without_a_place_into_one_room_stand_and_arrive_apart_and_off_the_players_start(tmp_path: Path) -> None:
+    """Studio never says where the far door goes: three doors into one room must not stack on one spot, nor on the player's start."""
+    project = _room(tmp_path)
+    start = project.start_key()
+    for at in ((200.0, 240.0), (400.0, 240.0), (600.0, 240.0)):
+        with ops.in_project(project.root):
+            project.link_rooms(start, at, "cellar")
+    scene = project.scene("cellar")
+    player = ops.primary_player_payload(ops.entities(scene))
+    doors = [(e["x"], e["y"]) for e in ops.entities(scene) if e.get("tag") == "door"]
+    arrivals = [(e["x"], e["y"]) for e in ops.entities(scene) if e.get("tag") == "spawn_point" and e["spawn_id"].startswith("from_")]
+    assert len(doors) == len(arrivals) == 3
+    _apart([*doors, (player["x"], player["y"])], "door or start")
+    _apart(arrivals, "arrival spots")
+    for door in doors:
+        _apart([door, *arrivals], "a door and an arrival spot")
+
+
+def test_the_cottages_new_door_leaves_the_front_doors_arrival_spot_alone(tmp_path: Path) -> None:
+    project = _project(tmp_path / "game", "hd2d_rpg")
+    project.current = "start"
+    with ops.in_project(project.root):
+        project.link_rooms("start", (900.0, 600.0), "cottage")
+    scene = project.scene("cottage")
+    front = [(e["x"], e["y"]) for e in ops.entities(scene) if e.get("tag") == "spawn_point" and e["spawn_id"] == "from_start"]
+    new_door, new_arrival = _door_and_arrival(project, "cottage", "start")
+    player = ops.primary_player_payload(ops.entities(scene))
+    assert front and new_door not in front
+    for other in (*front, (player["x"], player["y"])):
+        _apart([other, new_door], "front arrival or start, new door")
+    for door in (e for e in ops.entities(scene) if e.get("tag") == "door" and (e["x"], e["y"]) != new_door):
+        _apart([(door["x"], door["y"]), new_arrival], "the front door, the new arrival spot")
+
+
+def _wall(i: int, x: float, y: float) -> dict[str, Any]:
+    return {"id": f"x{i}", "name": "Wall", "x": x, "y": y, "solid": True, "sprite": "assets/sprites/starter_sign.png"}
+
+
+def test_a_spot_the_player_cannot_walk_to_is_passed_over_for_the_door_and_for_its_arrival_spot(tmp_path: Path) -> None:
+    """(Each fails if the walk always says 'reachable', or if the door's arrival spot is left out of it.) The guess itself is
+    walled, so the nearest good ground is, first, a pocket of floor shut in by walls round it, and then, second, ground
+    whose arrival spot lies beyond a wall right across the room."""
+    project = _room(tmp_path)
+    scene = project.scene("cellar")
+    player = ops.primary_player_payload(ops.entities(scene))
+    start = (float(player["x"]), float(player["y"]))
+    guess = (start[0] + 128.0, start[1] + 96.0)
+    box = ops.player_box(player)
+
+    def reached(room: dict[str, Any], spot: tuple[float, float]) -> bool | None:
+        return ops._Walk(room, box, ops.build_nav_grid_from_scene_payload(room), None, start).reaches(*spot)
+
+    pocket = _walled(scene, guess, 2)
+    pocket["entities"].append(_wall(99, *guess))
+    door = ops._door_spot(pocket, "Cellar")
+    assert door != guess and reached(pocket, door) is True, f"a pocket the player can't walk into: {door}"
+
+    line = {**scene, "entities": [*scene["entities"], _wall(98, *guess),
+                                  *(_wall(n, 16.0 + 32.0 * n, guess[1] + 64.0) for n in range(20))]}
+    door = ops._door_spot(line, "Cellar")
+    arrival = ops._arrival_spot(line, *door)
+    assert reached(line, door) is True and reached(line, arrival) is True, f"door {door}, its arrival {arrival}"

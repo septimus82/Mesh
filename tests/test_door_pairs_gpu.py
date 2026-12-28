@@ -125,3 +125,82 @@ def test_a_door_added_to_the_starter_cottage_can_be_used_both_ways(tmp_path: Pat
         assert abs(hero.center_x - before[0]) < 2 and abs(hero.center_y - before[1]) < 2, "standing, not sent away or falling"
         room, x, y = _walk_through(game, (far["x"], far["y"]))
         assert room.endswith(game.path("start").replace("\\", "/")) and abs(x - village_door[0]) < NEAR and abs(y - village_door[1]) < NEAR
+
+
+def test_three_doors_made_without_a_place_into_one_room_each_lead_to_and_from_their_own_place(tmp_path: Path) -> None:
+    """Studio never says where the far door goes. Three doors into one room (2D and HD-2D): in by each lands at its own
+    arrival spot, and out by its far door leads back to its own spot in the first room."""
+    from engine import project_ops as ops
+
+    for hd2d in (False, True):
+        base = tmp_path / ("hd2d" if hd2d else "2d")
+        base.mkdir()
+        project = new_project(base / "game")
+        if hd2d:
+            first, _kit = project.add_hd2d_room("Yard", 24, 24, outdoor=True)
+            cellar, _kit = project.add_hd2d_room("Cellar", 24, 24, outdoor=False)
+        else:
+            first, cellar = project.start_key(), project.add_room("Cellar")
+        near_doors = [(160.0, 320.0), (352.0, 320.0), (544.0, 320.0)]
+        with ops.in_project(project.root):
+            for at in near_doors:
+                project.link_rooms(first, at, cellar)
+        project.save()
+        (base / "elsewhere").mkdir()
+
+        def spots(room: str) -> list[tuple[float, float]]:
+            return [(e["x"], e["y"]) for e in ops.entities(project.scene(room)) if e.get("tag") == "spawn_point"
+                    and str(e.get("spawn_id", "")).startswith("from_")]
+
+        def far_doors() -> list[tuple[float, float]]:
+            return [(e["x"], e["y"]) for e in ops.entities(project.scene(cellar)) if e.get("tag") == "door"]
+
+        here, there, doors = spots(first), spots(cellar), far_doors()
+        assert len(here) == len(there) == len(doors) == 3
+        with real_game(project, base / "elsewhere") as game:
+            game.enter(first)
+            for n, at in enumerate(near_doors):
+                room, x, y = _walk_through(game, at)
+                assert room.endswith(game.path(cellar).replace("\\", "/")), (hd2d, n, room)
+                assert abs(x - there[n][0]) < 40 and abs(y - there[n][1]) < 40, (hd2d, n, "arrival", (x, y), there[n])
+                room, x, y = _walk_through(game, doors[n])
+                assert room.endswith(game.path(first).replace("\\", "/")), (hd2d, n, room)
+                assert abs(x - here[n][0]) < 40 and abs(y - here[n][1]) < 40, (hd2d, n, "back", (x, y), here[n])
+
+
+def test_the_cottages_front_door_still_works_after_a_new_door_is_added(tmp_path: Path) -> None:
+    """In by the village's own door to the Cottage after "Add door to Cottage": the player stays in the Cottage (the new door
+    used to stand where the front door's arrival spot is, and sent the player straight out again)."""
+    import json
+
+    from engine import project_ops as ops
+    from engine.project_scaffold import create_project
+    from engine.studio_project import Project
+
+    root = tmp_path / "game"
+    create_project(root, "Village", template_id="hd2d_rpg")
+    config = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    config.update(width=320, height=200, vsync=False, master_volume=0.0, tour_completed=True)
+    (root / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    project = Project(root, config["world_file"])
+    front = next(e for e in ops.entities(project.scene("start")) if e.get("tag") == "door"
+                 and e["behaviour_config"]["SceneTransition"]["target_scene"] == "cottage")
+    project.current = "start"
+    with ops.in_project(root):
+        project.link_rooms("start", (900.0, 600.0), "cottage")
+    project.save()
+    (tmp_path / "elsewhere").mkdir()
+    with real_game(project, tmp_path / "elsewhere") as game:
+        game.enter("start")
+        room, x, y = _walk_through(game, (front["x"], front["y"]))
+        assert room.endswith(game.path("cottage").replace("\\", "/")), room
+        game.frames(90)
+        for dx, dy in ((32.0, 0.0), (0.0, 32.0)):  # (a step right and one down, and back: the front door is up and left)
+            hero = game.player()
+            home = (hero.center_x, hero.center_y)
+            hero.center_x, hero.center_y = home[0] + dx, home[1] + dy
+            game.frames(30)
+            hero = game.player()
+            hero.center_x, hero.center_y = home
+            game.frames(30)
+        assert str(game.sc.current_scene_path).replace("\\", "/").endswith(game.path("cottage").replace("\\", "/")), "sent out again"

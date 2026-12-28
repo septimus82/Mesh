@@ -742,7 +742,8 @@ def _door_spot(scene: Doc, label: str, player: Doc | None = None) -> tuple[float
     can walk there now: a cell, a boat or a lever may open the way later), or else the nearest spot to it, a tile at a
     time, with the same two things, that the player can also walk to from where it starts (a spot is not refused for
     being out of reach if that could not be told, or if none is within reach). A room's void and walls are never good.
-    A room without a map keeps the guess. OpError when no spot within ten tiles holds the player, rather than a door
+    A spot within 64 px of a door, an arrival spot or the player's start (or whose arrival spot is that near a door) is
+    passed over, unless nothing else is left. A room without a map keeps the guess. OpError when no spot within ten tiles holds the player, rather than a door
     in the void."""
     start_player = primary_player_payload(entities(scene))
     guess = (float(start_player["x"]) + 128.0, float(start_player["y"]) + 96.0) if start_player else (256.0, 224.0)
@@ -755,7 +756,15 @@ def _door_spot(scene: Doc, label: str, player: Doc | None = None) -> tuple[float
     grid = build_nav_grid_from_scene_payload(scene)
     world = _hd2d_world(scene)
     walk = _Walk(scene, box, grid, world, (float(start_player["x"]), float(start_player["y"]))) if start_player else None
-    unreached: tuple[float, float] | None = None  # (the nearest good spot that can't be walked to: the last resort)
+    unreached: tuple[float, float] | None = None  # (the nearest good spot that can't be walked to)
+    crowded: tuple[float, float] | None = None  # (the nearest spot on top of a door, arrival spot or the start: the last resort)
+    taken = [(float(e["x"]), float(e["y"])) for e in entities(scene) if e.get("tag") in ("door", "spawn_point") and "x" in e and "y" in e]
+    taken += [(float(start_player["x"]), float(start_player["y"]))] if start_player else []
+
+    doors = [(float(e["x"]), float(e["y"])) for e in entities(scene) if e.get("tag") == "door" and "x" in e and "y" in e]
+
+    def near(x: float, y: float, among: list[tuple[float, float]]) -> bool:
+        return any(abs(x - tx) < 64.0 and abs(y - ty) < 64.0 for tx, ty in among)
     reach = 10  # tiles around the guess that are looked at
     offsets = sorted(((i, j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)), key=lambda o: o[0] ** 2 + o[1] ** 2)
     for i, j in offsets:
@@ -765,6 +774,9 @@ def _door_spot(scene: Doc, label: str, player: Doc | None = None) -> tuple[float
         spot, _first = _arrival_search(scene, info, box, grid, world, x, y)
         if spot is None:
             continue
+        if near(x, y, taken) or near(*spot, doors):  # (people arriving by another door would stand in this one's doorway)
+            crowded = crowded or (x, y)
+            continue
         if (i, j) == (0, 0) or walk is None:  # (the usual guess stands where it is good)
             return x, y
         reached = [walk.reaches(x, y), walk.reaches(*spot)]
@@ -773,8 +785,10 @@ def _door_spot(scene: Doc, label: str, player: Doc | None = None) -> tuple[float
         unreached = unreached or (x, y)
     if unreached is not None:
         return unreached
-    raise OpError(f"There is no clear spot in {label} for a door that the player can walk to from where it starts (the "
-                  "room's floor is blocked or too small). Place the door yourself, or make room.")
+    if crowded is not None:
+        return crowded
+    raise OpError(f"There is no clear spot in {label} for a door (the room's floor is blocked or too small). Make room, or add "
+                  f"the door from {label}.")
 
 
 class _Walk:
