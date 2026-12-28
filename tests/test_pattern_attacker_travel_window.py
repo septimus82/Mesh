@@ -37,11 +37,13 @@ def arena(tmp_path: Path) -> Iterator[Any]:
         close_window(window)
 
 
-def _entities(pattern: dict[str, Any], *, wall: float | None = None, hd2d_wall: bool = False) -> list[dict[str, Any]]:
+def _entities(pattern: dict[str, Any], *, wall: float | None = None, vertical: bool = False) -> list[dict[str, Any]]:
     from tests._b01_arena import PIC
 
     def person(eid: str, tag: str, x: float, behaviours: dict[str, Any]) -> dict[str, Any]:
-        return {"id": eid, "name": eid, "tag": tag, "x": x * PX, "y": 4 * PX + 8, "sprite": PIC, "scale": 0.5, "layer": "entities",
+        y = 4 * PX + 8 + ((x - 4.0) * PX if vertical else 0.0)  # (up/down: the wolf 3 m above the player, not east of it)
+        x = 4.0 if vertical else x
+        return {"id": eid, "name": eid, "tag": tag, "x": x * PX, "y": y, "sprite": PIC, "scale": 0.5, "layer": "entities",
                 "components": {"collider": {"kind": "box", "auto": True}}, "behaviours": list(behaviours),
                 "behaviour_config": behaviours}
 
@@ -72,6 +74,8 @@ def _play(arena: Any, entities: list[dict[str, Any]], *, hd2d: bool, fps: int = 
     drawn: list[tuple[float, float]] = []
     impact: list[float] = []
     arena.window.event_bus.subscribe("enemy_attack_impact", lambda e: impact.append(wolf.center_x / PX))
+    blocked: list[dict[str, Any]] = []
+    arena.window.event_bus.subscribe("enemy_attack_blocked", lambda e: blocked.append(dict(e.payload)))
     xs: list[float] = []
     for _ in range(round(seconds * fps)):
         arena.window.on_update(1 / fps)
@@ -81,7 +85,7 @@ def _play(arena: Any, entities: list[dict[str, Any]], *, hd2d: bool, fps: int = 
             drawn.append((area["x"], area["y"]))
     from engine.behaviours.auto_attack import pad_m
 
-    return {"xs": xs, "impact": impact, "drawn": drawn, "hero": arena.by_id("Hero").center_x / PX,
+    return {"xs": xs, "impact": impact, "blocked": blocked, "drawn": drawn, "hero": arena.by_id("Hero").center_x / PX,
             "gap": pad_m(arena.by_id("Hero")) + pad_m(wolf)}
 
 
@@ -110,3 +114,32 @@ def test_the_landing_is_the_same_at_any_frame_rate(arena: Any, hd2d: bool) -> No
 def test_a_pattern_without_travel_stays_where_it_stood(arena: Any, hd2d: bool) -> None:
     seen = _play(arena, _entities(POUNCE), hd2d=hd2d)
     assert seen["impact"] and set(round(x, 3) for x in seen["xs"]) == {7.0}
+
+
+@pytest.mark.parametrize("hd2d", [False, True], ids=["2d", "hd2d"])
+@pytest.mark.parametrize("vertical", [False, True], ids=["sideways", "up_down"])
+def test_the_gap_to_the_player_is_between_the_real_boxes_whichever_way_it_pounces(arena: Any, hd2d: bool, vertical: bool) -> None:
+    from engine.physics_model import entity_aabb
+
+    pattern = {**LEAP, "travel": {"distance": 4.0, "short": 0.2}}
+    arena.write_room(*_entities(pattern, vertical=vertical))
+    arena.enter()
+    if hd2d:
+        _ground(arena.window)
+    for _ in range(80):
+        arena.window.on_update(1 / 60)
+    hero, wolf = entity_aabb(arena.by_id("Hero")), entity_aabb(arena.by_id("Wolf"))
+    centre, size = (abs(wolf.y - hero.y), (wolf.h + hero.h) / 2) if vertical else (abs(wolf.x - hero.x), (wolf.w + hero.w) / 2)
+    assert (centre - size) / PX == pytest.approx(0.2, abs=0.03)
+
+
+@pytest.mark.parametrize("hd2d", [False, True], ids=["2d", "hd2d"])
+def test_a_charge_after_the_blow_runs_on_into_the_recovery_and_a_wall_says_so(arena: Any, hd2d: bool) -> None:
+    charge = {**POUNCE, "name": "charge", "recovery_s": 0.8,
+              "travel": {"distance": 6.0, "when": "after", "over_s": 0.35, "short": -3.0}}
+    seen = _play(arena, _entities(charge), hd2d=hd2d, seconds=1.8)
+    assert seen["impact"] and seen["impact"][0] == pytest.approx(7.0, abs=0.05), "the blow lands from where it stood"
+    assert min(seen["xs"]) < 3.0 and not seen["blocked"], "then it carries on, into the recovery"
+    seen = _play(arena, _entities(charge, wall=5.8), hd2d=hd2d, seconds=1.8)
+    assert seen["impact"][0] == pytest.approx(7.0, abs=0.05) and min(seen["xs"]) >= 5.9
+    assert len(seen["blocked"]) == 1 and seen["blocked"][0]["attacker"] == "Wolf" and 0 < seen["blocked"][0]["travelled"] < 2.0

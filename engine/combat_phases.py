@@ -85,23 +85,33 @@ class Area:
         return -pad <= along <= self.reach + pad and abs(across) <= self.radius + pad
 
 
+TRAVEL_WHEN = ("before", "after")
+TRAVEL_OVER_MAX_S = 30.0  # longer than any attack: a typo, not a design
+
+
 @dataclass(frozen=True, slots=True)
 class Travel:
-    """An attack that carries its attacker: ``distance`` m along the locked facing, spread over the last ``over`` ticks
-    of the windup (0: all of the locked part), so the body is where the blow lands as it lands. Bodies never come
-    nearer than their own edges plus ``short`` m to a target (the attacker never passes through one)."""
+    """An attack that carries its attacker ``distance`` m along the locked facing: ``when`` "before" the blow (from the
+    aim's lock, so the body is where the blow lands as it lands) or "after" it (from the blow to the attack's end), spread
+    over ``over`` ticks of that span (before: the last of them; after: the first; 0: all of it). The body keeps
+    ``short`` m between its edge and a target's (below 0: they overlap by that much). ``clip``: an Animator clip stem played
+    while it travels ("" keeps the windup's or the active clip)."""
 
     distance: float
     short: float = 0.0
     over: int = 0
+    when: str = "before"
+    clip: str = ""
 
     def __post_init__(self) -> None:
         if not (math.isfinite(self.distance) and self.distance > 0):
-            raise ValueError("travel distance must be > 0 (finite metres)")
-        if not (math.isfinite(self.short) and self.short >= 0):
-            raise ValueError("travel short must be >= 0 (finite metres)")
+            raise ValueError("travel distance must be above 0 (finite metres)")
+        if not math.isfinite(self.short):
+            raise ValueError("travel short must be a finite number of metres (below 0: the bodies overlap by that much)")
         if not isinstance(self.over, int) or isinstance(self.over, bool) or self.over < 0:
             raise ValueError(f"travel over must be a whole number of ticks >= 0, not {self.over!r}")
+        if self.when not in TRAVEL_WHEN:
+            raise ValueError(f"travel when must be one of {TRAVEL_WHEN}, not {self.when!r}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +147,11 @@ class AttackPattern:
             raise ValueError(f"{self.name}: damage must be >= 0")
         if not math.isfinite(self.start_range) or self.start_range < 0:
             raise ValueError(f"{self.name}: start_range must be >= 0")
+        if self.travel is not None and self.travel.when == "before" and self.lock < 1:
+            raise ValueError(f"{self.name}: travel before the blow needs the aim to lock first (lock_s above 0, and a "
+                             "windup long enough to hold a lock)")
+        if self.travel is not None and self.travel.when == "after" and self.recovery < 1:
+            raise ValueError(f"{self.name}: travel after the blow needs a recovery (recovery_s above 0)")
 
     @property
     def length(self) -> int:
@@ -186,9 +201,19 @@ class AttackPattern:
             telegraph=bool(data.get("telegraph", False)),
             area=Area(str(area.get("shape", "circle")), float(area.get("reach", 1.0)), float(area.get("radius", 0.75))),
             clips=tuple(sorted((str(k), str(v)) for k, v in clips.items())),
-            travel=None if travel is None else Travel(float(travel.get("distance", 0.0)), float(travel.get("short", 0.0)),
-                                                      ticks(float(travel.get("over_s", 0.0)))),
+            travel=None if travel is None else _travel_from_config(travel),
         )
+
+
+def _travel_from_config(data: dict[str, Any]) -> Travel:
+    over = 0
+    if "over_s" in data:
+        seconds = float(data["over_s"])
+        if not (math.isfinite(seconds) and 0 < seconds <= TRAVEL_OVER_MAX_S):
+            raise ValueError(f"travel over_s must be above 0 and at most {TRAVEL_OVER_MAX_S:g} seconds, not {data['over_s']!r}")
+        over = max(1, ticks(seconds))  # (a short time is one tick at least: the quickest, never the slowest)
+    return Travel(float(data.get("distance", 0.0)), float(data.get("short", 0.0)), over,
+                  str(data.get("when", "before")), str(data.get("clip", "") or ""))
 
 
 @dataclass(slots=True)

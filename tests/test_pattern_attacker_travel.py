@@ -155,8 +155,221 @@ def test_the_games_own_calls_of_move_and_within_leash_still_work_as_they_are() -
     assert wolf._within_leash((wolf.home[0] + 100.0, wolf.home[1])) is False
 
 
-@pytest.mark.parametrize("bad", [{"distance": 0}, {"distance": -1}, {"distance": math.inf}, {"distance": 1, "short": -0.1},
-                                 "far", []])
+@pytest.mark.parametrize("bad", [{"distance": 0}, {"distance": -1}, {"distance": math.inf}, {"distance": 1, "short": math.nan},
+                                 {"distance": 1, "over_s": math.inf}, {"distance": 1, "over_s": -1}, {"distance": 1, "over_s": 0},
+                                 {"distance": 1, "over_s": 999}, {"distance": 1, "when": "during"}, "far", []])
 def test_a_bad_travel_refuses_the_pattern(bad: Any) -> None:
     with pytest.raises((ValueError, TypeError)):
         AttackPattern.from_config({**POUNCE, "travel": bad})
+
+
+# ---------------------------------------------------------------------------------------------- round 2
+def _pair(facing: str, hero_wh: tuple[float, float], wolf_wh: tuple[float, float], **travel: Any) -> tuple[Room, PatternAttacker]:
+    """The hero and a wolf 3 m apart (centres) along ``facing`` (the way the wolf attacks), bodies of the given sizes (px)."""
+    dx, dy = {"left": (1, 0), "right": (-1, 0), "down": (0, 1), "up": (0, -1)}[facing]
+    room = Room()
+    room.hero.center_x, room.hero.center_y, room.hero.width, room.hero.height = 200.0, 200.0, *hero_wh
+    wolf = room.enemy("Wolf", 0.0, patterns=[{**POUNCE, "travel": {"distance": 6.0, **travel}}])
+    wolf.entity.center_x, wolf.entity.center_y = 200.0 + dx * 3 * PX, 200.0 + dy * 3 * PX
+    wolf.entity.width, wolf.entity.height = wolf_wh
+    wolf.home = (wolf.entity.center_x / PX, wolf.entity.center_y / PX)
+    return room, wolf
+
+
+def _edge_gap(room: Room, wolf: PatternAttacker, facing: str) -> float:
+    """Clear metres between the two boxes' facing edges at the end."""
+    along = {"left": (0, "w"), "right": (0, "w"), "up": (1, "h"), "down": (1, "h")}[facing]
+    me, them = wolf.entity, room.hero
+    centre = abs(me.center_x - them.center_x) if along[0] == 0 else abs(me.center_y - them.center_y)
+    size = (me.width + them.width) / 2 if along[1] == "w" else (me.height + them.height) / 2
+    return (centre - size) / PX
+
+
+@pytest.mark.parametrize("facing", ["left", "right", "up", "down"])
+@pytest.mark.parametrize("short", [0.0, 0.3, -0.4])
+def test_the_gap_is_between_the_two_boxes_in_every_direction_for_bodies_that_are_not_square(facing: str, short: float) -> None:
+    room, wolf = _pair(facing, (24.0, 60.0), (80.0, 24.0), short=short)  # (a tall player, a wide wolf)
+    _run(room, 0.8)
+    assert wolf.entity.center_x != 0  # (it did attack:)
+    assert room.bus.events and [e for e in room.bus.events if e.type == "enemy_attack_impact"]
+    assert _edge_gap(room, wolf, facing) == pytest.approx(short, abs=0.02)
+
+
+def test_a_body_beside_its_path_is_passed_and_one_on_another_floor_does_not_stop_it() -> None:
+    room, wolf = _pair("left", (32.0, 32.0), (32.0, 32.0), distance=2.0)
+    aside = room.add(__import__("tests.test_pattern_attacker_pack", fromlist=["_sprite"])._sprite("Aside", 200.0 + 2 * PX, 200.0 + 3 * PX,
+                                                                                                tag="player", eid="p2"))
+    _run(room, 0.8)
+    assert _impact_x(room) == pytest.approx(wolf.home[0] - 2.0, abs=0.01), "it went its whole way past the body beside it"
+    room, wolf = _pair("left", (32.0, 32.0), (32.0, 32.0), distance=2.0)
+    under = room.add(__import__("tests.test_pattern_attacker_pack", fromlist=["_sprite"])._sprite("Under", 200.0 + 2 * PX, 200.0,
+                                                                                                 tag="player", eid="p3"))
+    wolf._same_level = lambda target: target is room.hero  # (the other body is on another floor)
+    _run(room, 0.8)
+    assert _impact_x(room) == pytest.approx(wolf.home[0] - 2.0, abs=0.01) and aside is not under
+
+
+def test_short_below_zero_lets_the_bodies_overlap_by_that_much() -> None:
+    room, wolf = _pair("left", (32.0, 32.0), (32.0, 32.0), short=-0.5)
+    _run(room, 0.8)
+    assert _edge_gap(room, wolf, "left") == pytest.approx(-0.5, abs=0.02)
+
+
+def _over_start(**travel: Any) -> float:
+    """When (s after the attack began) the body first moves, for a one second windup locked for its last half."""
+    pattern = {**POUNCE, "windup_s": 1.0, "lock_s": 0.5, "travel": {"distance": 2.0, **travel}}
+    room, _wolf_ = _wolf(pattern)
+    xs = _run(room, 1.1)
+    return next(i for i, x in enumerate(xs) if x < 3.0 - 1e-6) / 60
+
+
+def test_over_s_spreads_the_travel_over_the_last_part_and_never_before_the_lock() -> None:
+    assert _over_start() == pytest.approx(0.5, abs=0.07), "by default over all the locked part"
+    assert _over_start(over_s=0.2) == pytest.approx(0.8, abs=0.07), "over the last 0.2 s before the blow"
+    assert _over_start(over_s=5.0) == pytest.approx(0.5, abs=0.07), "longer than the lock: from the lock, no earlier"
+    assert _over_start(over_s=0.02) == pytest.approx(0.95, abs=0.07), "a short time is one tick at least: the quickest"
+
+
+def test_over_longer_than_the_lock_is_cut_to_the_lock_in_speed_too() -> None:
+    xs = {}
+    for over in (None, 5.0):
+        travel = {"distance": 1.5} | ({} if over is None else {"over_s": over})
+        room, _wolf_ = _wolf({**POUNCE, "windup_s": 1.0, "lock_s": 0.5, "travel": travel})
+        xs[over] = _run(room, 0.76)[-1]  # (about half way through the locked half)
+    assert xs[None] == pytest.approx(xs[5.0]) and xs[None] == pytest.approx(3.0 - 0.75, abs=0.2)
+
+
+def test_a_lock_of_nothing_or_a_windup_too_short_to_lock_refuses_travel_before_but_not_after() -> None:
+    short_windup = {k: v for k, v in POUNCE.items() if k != "lock_s"} | {"windup_s": 0.1}  # (rounds to no lock)
+    for bad in ({**POUNCE, "lock_s": 0}, short_windup):
+        with pytest.raises(ValueError, match="lock"):
+            AttackPattern.from_config({**bad, "travel": {"distance": 1.0}})
+        assert AttackPattern.from_config({**bad, "travel": {"distance": 1.0, "when": "after"}}).travel is not None
+    with pytest.raises(ValueError, match="recovery"):
+        AttackPattern.from_config({**POUNCE, "recovery_s": 0, "active_s": 0.05, "travel": {"distance": 1.0, "when": "after"}})
+
+
+def test_an_infinite_windup_or_over_takes_out_that_pattern_only() -> None:
+    room = Room()
+    wolf = room.enemy("Wolf", 96.0, patterns=[{**POUNCE, "name": "bad", "windup_s": math.inf}, {**POUNCE, "name": "ok"},
+                                              {**POUNCE, "name": "worse", "travel": {"distance": 1, "over_s": math.inf}}])
+    assert [p.name for p in wolf.patterns] == ["ok"]
+
+
+CHARGE = {**POUNCE, "name": "charge", "windup_s": 0.6, "lock_s": 0.3, "active_s": 0.35, "recovery_s": 0.8, "start_range": 4.0,
+          "area": {"shape": "box", "reach": 4.0, "radius": 0.8}, "travel": {"distance": 4.0, "when": "after", "over_s": 0.35}}
+
+
+def test_travel_after_the_blow_starts_at_the_blow_over_over_s_and_ends_with_the_attack() -> None:
+    room, wolf = _wolf(CHARGE, x=128.0)  # (4 m from the hero)
+    xs = _run(room, 1.9)
+    impact_at = next(i for i, e in enumerate(xs) if any(ev.type == "enemy_attack_impact" for ev in room.bus.events))
+    assert xs[0] == xs[28] == pytest.approx(4.0), "it stays through the windup"
+    moved_from = next(i for i, x in enumerate(xs) if x < 4.0 - 1e-6)
+    assert 0.6 <= moved_from / 60 <= 0.7 and impact_at >= 0
+    assert xs[-1] == pytest.approx(xs[int(1.2 * 60)], abs=1e-6), "and is where it ends over its 0.35 s"
+    assert xs[-1] == pytest.approx(1.0, abs=0.01), "up to the hero's box, not into it"
+    hit = [e for e in room.bus.events if e.type == "enemy_attack_impact"][0]
+    assert float(hit.payload["x"]) / PX == pytest.approx(4.0), "the blow lands from where it stood"
+
+
+def _walled(pattern: dict[str, Any]) -> tuple[Room, PatternAttacker, dict[str, float | None]]:
+    room, wolf = _wolf(pattern, x=128.0 if pattern is CHARGE else 96.0)
+    wall: dict[str, float | None] = {"x": 2.4 * PX}
+
+    def move(entity: Any, dx: float, dy: float) -> None:
+        x = entity.center_x + dx
+        entity.center_x = x if wall["x"] is None or dx >= 0 else max(x, float(wall["x"]) + 16)
+
+    room.window.scene_controller.move_entity_with_collision = move
+    return room, wolf, wall
+
+
+def test_a_wall_in_the_way_is_told_once_with_how_far_it_got_and_it_stays_stopped_when_the_wall_goes() -> None:
+    room, wolf, wall = _walled(LEAP)
+    _run(room, 0.45)
+    wall["x"] = None  # (the wall is gone: a body that stopped stays stopped)
+    xs = _run(room, 0.4)
+    (blocked,) = [e for e in room.bus.events if e.type == "enemy_attack_blocked"]
+    assert blocked.payload["attacker"] == "Wolf" and blocked.payload["pattern"] == "pounce"
+    assert blocked.payload["distance"] == 2.0 and 0 < blocked.payload["travelled"] < 2.0
+    assert len(set(xs)) == 1, "stopped for good"
+    room, wolf, wall = _walled({**CHARGE, "travel": {**CHARGE["travel"], "distance": 6.0}})
+    _run(room, 1.9)
+    assert len([e for e in room.bus.events if e.type == "enemy_attack_blocked"]) == 1
+
+
+def test_the_target_its_leash_and_an_already_stopped_body_do_not_tell_of_a_wall() -> None:
+    room, wolf = _wolf({**POUNCE, "travel": {"distance": 6.0}})
+    _run(room, 0.8)  # (stops at the hero's body)
+    room2, wolf2 = _wolf(LEAP, leash_range=64.0)
+    wolf2.home = (wolf2.home[0] + 0.3, wolf2.home[1])  # (home is where the leash is: the travel is held there)
+    _run(room2, 0.8)
+    assert not [e for e in room.bus.events + room2.bus.events if e.type == "enemy_attack_blocked"]
+
+
+def test_travel_stops_for_good_when_the_target_leaves_its_leash_or_its_floor_or_the_body_is_out_of_leash() -> None:
+    room, wolf = _wolf(LEAP)
+    _run(room, 0.35)
+    wolf._same_level = lambda target: False
+    here = wolf.entity.center_x / PX
+    assert set(_run(room, 0.1)) == {here}
+    wolf._same_level = lambda target: True  # (back on its floor: it was stopped for good)
+    assert set(_run(room, 0.3)) == {here}
+    room, wolf = _wolf(LEAP)
+    _run(room, 0.35)
+    room.hero.center_x = 1000.0  # (out of its leash)
+    here = wolf.entity.center_x / PX
+    assert set(_run(room, 0.4)) == {here}
+    room, wolf = _wolf(LEAP)
+    wolf.home = (50.0, 50.0)  # (already outside its leash when the lunge begins)
+    assert wolf._room_ahead((3.0, 3.0), (-1.0, 0.0), 0.0) == 0.0
+
+
+def test_a_body_stopped_by_the_players_box_stays_stopped_when_the_player_steps_away() -> None:
+    room, wolf = _wolf({**CHARGE, "travel": {**CHARGE["travel"], "distance": 6.0}}, x=128.0)
+    xs = _run(room, 1.0)
+    assert xs[-1] == pytest.approx(1.0, abs=0.01)
+    room.hero.center_y += 100.0  # (out of its way, still within its leash)
+    assert set(round(x, 4) for x in _run(room, 0.9)) == {round(xs[-1], 4)}
+
+
+class _Animator:
+    """A stand-in Animator (the behaviour is found by its class name) that records the clips asked for."""
+
+    def __init__(self) -> None:
+        self.animations = {f"{stem}_{f}": 1 for stem in ("wind", "leap", "charge") for f in ("left", "right", "up", "down")}
+        self.asked: list[tuple[str, float]] = []
+
+    def request_state_override(self, clip: str, _again: str, seconds: float) -> None:
+        self.asked.append((clip, round(seconds, 2)))
+
+    def set_facing(self, _facing: str) -> None:
+        return
+
+
+_Animator.__name__ = "SpriteAnimatorBehaviour"
+
+
+def test_the_travel_clip_plays_for_the_time_it_travels_and_without_one_the_windups_stays() -> None:
+    for travel, expect in (({"distance": 2.0, "clip": "leap"}, ("leap_left", 0.25)), ({"distance": 2.0}, None)):
+        room, wolf = _wolf({**POUNCE, "clips": {"windup": "wind"}, "travel": travel})
+        animator = _Animator()
+        wolf.entity.mesh_behaviours_runtime.append(animator)
+        _run(room, 0.7)
+        if expect:
+            assert expect in animator.asked and animator.asked[0][0] == "wind_left"
+        else:
+            assert [c for c, _s in animator.asked] == ["wind_left"] * len(animator.asked)
+    room, wolf = _wolf({**CHARGE, "travel": {**CHARGE["travel"], "clip": "charge"}}, x=128.0)
+    animator = _Animator()
+    wolf.entity.mesh_behaviours_runtime.append(animator)
+    _run(room, 1.0)
+    assert ("charge_left", 0.35) in animator.asked
+
+
+@pytest.mark.parametrize("dt", [1 / 20, 1 / 60, 1 / 144])
+def test_a_charge_after_the_blow_ends_exactly_with_the_attack_at_any_frame_rate(dt: float) -> None:
+    travel = {**CHARGE["travel"], "over_s": 5.0, "distance": 3.2, "short": -2.0}  # (over the rest of the attack, through the player)
+    room, _wolf_ = _wolf({**CHARGE, "travel": travel}, x=4.0 * PX)
+    assert _run(room, 1.9, dt)[-1] == pytest.approx(4.0 - 3.2, abs=0.001)
