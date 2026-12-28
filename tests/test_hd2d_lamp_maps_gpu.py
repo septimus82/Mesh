@@ -257,12 +257,14 @@ def test_a_hill_levelled_under_a_lamp_takes_its_shadow_with_it(maps: Maps) -> No
 
     hd = maps.load(6)
     ground, light = hd.ensure_terrain(), hd.lighting
+    hd.draw()
     for i, lamp in enumerate(light.lamps[:2]):  # (raised: the flat ground is 1.5 m out of their reach)
         object.__setattr__(lamp, "elevation", lamp.radius + 1.5 * PX)
         light.face_vps[i * 6:i * 6 + 6] = face_matrices(light._lamp_pos(lamp), lamp.radius / PX)
     light.invalidate()
     hd.draw()
     flat, lamp = maps.atlas(hd), light.lamps[0]
+    assert flat == maps.whole(hd), "told that all may have changed, nothing worked out for the lamps as they were is kept"
     hd.update_terrain(ground, ground.sculpt("raise", lamp.x, lamp.y, 96.0, 4 * PX))
     hd.draw()
     assert maps.atlas(hd) != flat
