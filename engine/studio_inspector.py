@@ -1258,14 +1258,15 @@ class InspectorMixin:
             blocked = [f for f in choice.get("forbid_flags") or [] if f in state["flags"]]
             missing = missing + [item for item, _count in self._preview_items_missing(choice, state)]
             missing = missing + [f"{name} {amount:g}" for name, amount in self._preview_counters_missing(choice, state)]
-            used = bool(choice.get("once")) and self._preview_once_key(choice) in state.get("used", ())
+            used = bool(choice.get("once")) and self._preview_once_key(choice, state.get("node")) in state.get("used", ())
             if not ((missing or blocked or used) and choice.get("when_unmet") == "hide"):
                 listed.append((choice, missing, blocked))
         return listed
 
     @staticmethod
-    def _preview_once_key(choice: dict[str, Any]) -> str:
-        return str(choice.get("id") or choice.get("text") or "")
+    def _preview_once_key(choice: dict[str, Any], node: Any = "") -> str:
+        """What the tester remembers a used "Choice once" answer by: its line and its id (or words), as the game does."""
+        return f"{node}/{choice.get('id') or choice.get('text') or ''}"
 
     @staticmethod
     def _preview_items(choice: dict[str, Any], key: str) -> list[tuple[str, int]]:
@@ -1292,7 +1293,7 @@ class InspectorMixin:
     def _preview_choose(self, choice: dict[str, Any]) -> None:
         state = self.preview or {}
         if choice.get("once"):
-            state.setdefault("used", set()).add(self._preview_once_key(choice))  # (a "Choice once" answer taken: gone, if hidden)
+            state.setdefault("used", set()).add(self._preview_once_key(choice, state.get("node")))  # (a "Choice once" answer taken: gone, if hidden)
         items = state.setdefault("items", {})
         for item_id, count in self._preview_items(choice, "take_item"):
             items[item_id] = max(0, items.get(item_id, 0) - count)

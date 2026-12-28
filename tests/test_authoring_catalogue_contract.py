@@ -9,7 +9,9 @@ What is scanned: ``Project``, ``AIOps``, the plan executor, ``entity_persist``, 
 and the HD-2D starter village, those that mention a scene or a world). A writer somewhere else in ``engine/`` is not
 found by this scan.
 
-Owner D4 added three operations only (``add_hd2d_room``, ``share_player``, ``set_start_room``): no further ones.
+Owner D4 added three operations only (``add_hd2d_room``, ``share_player``, ``set_start_room``). The owner's approval of
+the Studio forms (2026-12-28) adds the items file's: ``add_item``, ``set_item``, ``remove_item`` (the forms' further
+operations follow in their own pull requests, each with its row here).
 Studio keeps ``Project.edit_scene`` (owner Q2, T3d); tests/test_studio_edits_contract.py checks that every op
 it runs is an authoring op."""
 
@@ -47,7 +49,8 @@ REPORT = "legacy: report/artifact/doc/export output, writes no project document"
 
 # Public ``Project`` methods (engine/studio_project.py).
 _PROJECT = {
-    **dict.fromkeys(["add_room", "add_map", "link_rooms", "set_start_room", "share_player", "add_hd2d_room"], APPLY),
+    **dict.fromkeys(["add_room", "add_map", "link_rooms", "set_start_room", "share_player", "add_hd2d_room", "add_item",
+                     "set_item", "remove_item"], APPLY),
     "edit_scene": STUDIO,
     **dict.fromkeys(["import_tileset", "import_sprite", "import_sound", "import_model", "reimport_model",
                      "set_model_properties", "ensure_hd2d_kit"], IMPORT),
@@ -57,7 +60,7 @@ _PROJECT = {
                      "can_redo", "player_template", "documents", "is_shared_player", "shared_players", "player_prefab",
                      "own_players", "player_differences", "all_documents", "clone", "map_path", "project_tilesets",
                      "room_tilesets", "sounds", "music_files", "model_assets", "plan_reimport", "images",
-                     "hd2d_kit_gaps"], READS),
+                     "hd2d_kit_gaps", "data_document", "item_warnings"], READS),
 }
 _AIOPS = {
     **dict.fromkeys(["create_scene", "add_entity_from_prefab", "delete_entity", "set_behaviour_params", "edit_dialogue",
@@ -216,7 +219,7 @@ def _discovered() -> frozenset[str]:
 def test_every_edit_path_is_classified() -> None:
     unclassified = sorted(_discovered() - set(CLASSIFIED))
     assert not unclassified, ("These edit paths are in no row of CLASSIFIED: register the operation in authoring "
-                              f"(owner D4 allows no further ones) or name the legacy path and why: {unclassified}")
+                              f"(owner D4: no further ones but the Studio forms', 2026-12-28) or name the legacy path and why: {unclassified}")
 
 
 def test_no_row_names_a_function_that_is_gone() -> None:
