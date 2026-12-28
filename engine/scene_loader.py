@@ -136,7 +136,7 @@ class ValidationReport:
 
 SCENE_TOP_LEVEL_KEYS = frozenset({
     "name", "version", "schema_version", "description", "settings", "state", "layers",
-    "collision_rules", "entities", "tilemap", "background_layers", "foreground_layers",
+    "collision_rules", "entities", "tilemap", "background_layers", "background_planes", "foreground_layers",
     "lights", "occluders",
 })
 
@@ -408,6 +408,10 @@ class SceneLoader:
 
         backgrounds_section = scene.get("background_layers")
         self._validate_background_layers_section(backgrounds_section, report)
+
+        planes = scene.get("background_planes")
+        if planes is not None and not isinstance(planes, list):
+            report.add_error("Scene 'background_planes' must be an array if provided")
 
         lights = scene.get("lights")
         if lights is not None and not isinstance(lights, list):
