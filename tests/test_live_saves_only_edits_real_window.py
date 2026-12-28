@@ -222,20 +222,21 @@ def test_the_editor_in_a_launch_without_a_hold_does_not_lock_its_own_window_out(
         dispose_game_window(game.window)
 
 
-def test_a_room_the_game_cannot_open_is_saved_and_the_message_names_the_fields(editor: Editor) -> None:
-    """The editor's lights and background planes have fields the room format lacks. It has always saved such rooms: the
-    work isn't lost, and now it says what to take out."""
+def test_the_editors_own_planes_and_lights_are_saved_and_the_game_can_open_them(editor: Editor) -> None:
+    """The editor's lights and background planes have fields the room format used to lack (it saved such rooms and said
+    what to take out). The format has them now: the room is saved with them, and nothing says it won't open."""
     from engine.editor.editor_actions import run_editor_action
+    from engine.schema_validation import not_in_the_format
 
     run_editor_action("editor.background_planes.add", editor.editor, editor.window)
     editor.editor._toggle_lights_mode(True)
     editor.editor.lights.handle_lights_mouse_press(120.0, 90.0)
     saved = editor.save()
     assert saved["background_planes"] and "color_rgba" in saved["lights"][-1]
+    assert not_in_the_format(saved, "scene.schema.json") == ""
     message = editor.said()
-    assert "Room saved, but it won't open in the game until this is put right" in message
-    assert "background_planes" in message and "color_rgba, cookie_id" in message and "(in lights)" in message
-    assert "Scene saved" in message, "both are on the screen"
+    assert "won't open in the game" not in message
+    assert "Scene saved" in message
 
 
 def test_an_edit_is_kept_when_the_editor_closes_and_a_play_test_starts_before_the_save(editor: Editor) -> None:
