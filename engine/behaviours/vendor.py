@@ -100,7 +100,7 @@ class Vendor(Behaviour):
         bought = {str(k): int(n) for k, n in recorded.items() if isinstance(n, int) and not isinstance(n, bool) and n > 0}
         self.bought, left = dict(bought), dict(bought)
         for entry in self.stock:
-            item_id, quantity = entry.get("item_id"), entry.get("quantity", -1)
+            item_id, quantity = str(entry.get("item_id")), entry.get("quantity", -1)
             if quantity > 0 and left.get(item_id, 0) > 0:
                 taken = min(quantity, left[item_id])
                 entry["quantity"], left[item_id] = quantity - taken, left[item_id] - taken
