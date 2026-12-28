@@ -127,8 +127,11 @@ def create_sprite(self, entity: dict[str, Any]) -> Any | None:
     again. An ``id`` of its own must not be one the room uses (one that is gone included: the room's object is back once
     the player leaves and returns). Under the id of a spawned object that is gone, it starts as new."""
     import engine.scene_controller_core as scene_controller_module
+    from engine.behaviours.utils import without_gate_flags  # noqa: PLC0415
 
     room_memory.forget_gone(self, entity)
+    conditions = getattr(self, "live_conditions", None)
+    kept = conditions is not None and conditions.keeps(entity)  # (the room's own object: its flags say whether it is there)
     if entity.get("prefab_id"):
         entity = scene_controller_module.get_prefab_manager().resolve(entity)
 
@@ -175,7 +178,7 @@ def create_sprite(self, entity: dict[str, Any]) -> Any | None:
         ]
         entity_data["behaviours"] = clean_behaviour_configs
         behaviour_config_root = scene_controller_module.build_behaviour_config_map(
-            entity_data,
+            without_gate_flags(entity_data) if kept else entity_data,
             raw_behaviour_configs,
         )
         entity_data["behaviour_config"] = behaviour_config_root
@@ -187,6 +190,7 @@ def create_sprite(self, entity: dict[str, Any]) -> Any | None:
             or entity_data.get("prefab_id")
         )
         sprite_any.mesh_entity_data = entity_data
+        sprite_any.mesh_live_gated = kept  # (its behaviours don't take the object's flags for their own: see merge_entity_data)
         sprite_any.mesh_behaviours = [
             cfg.get("type") for cfg in clean_behaviour_configs
         ]

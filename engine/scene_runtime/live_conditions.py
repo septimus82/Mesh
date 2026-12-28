@@ -115,6 +115,10 @@ class LiveConditions:
         for g in coming:
             self._come(g)
 
+    def keeps(self, entity: Any) -> bool:
+        """Whether ``entity`` (as the room's file has it) is an object whose flags this keeps."""
+        return id(entity) in self._gated
+
     def away(self, sprite: Any) -> bool:
         """Whether ``sprite`` is one its condition keeps out now (not defeated: it may come back)."""
         return any(g.sprite is sprite and not g.here and not g.over for g in self._gated.values())

@@ -171,9 +171,21 @@ def parse_flag_list(text: str) -> list[str]:
     return entries
 
 
+GATE_FLAG_KEYS = ("require_flags", "forbid_flags", "forbidden_flags")
+
+
+def without_gate_flags(data: dict[str, Any]) -> dict[str, Any]:
+    """``data`` without the flags that say whether the object is in the room."""
+    return {key: value for key, value in data.items() if key not in GATE_FLAG_KEYS}
+
+
 def merge_entity_data(entity: Any, config: dict[str, Any] | None) -> dict[str, Any]:
-    """A behaviour's settings: the entity's own fields, then what its behaviour config says."""
-    return {**(getattr(entity, "mesh_entity_data", {}) or {}), **(config or {})}
+    """A behaviour's settings: the entity's own fields, then what its behaviour config says. The flags of an object the
+    room's conditions keep (engine.scene_runtime.live_conditions: it is in the room only while they hold) are no setting of
+    its behaviours: one that asks them again would refuse the very event that took the object's flags away. An object a
+    game made itself, and a behaviour's own flags, work as they did."""
+    own = getattr(entity, "mesh_entity_data", {}) or {}
+    return {**(without_gate_flags(own) if getattr(entity, "mesh_live_gated", False) is True else own), **(config or {})}
 
 
 def payload_matches(wanted: dict[str, Any], payload: dict[str, Any]) -> bool:
