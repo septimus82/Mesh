@@ -411,3 +411,16 @@ def test_a_prefab_of_the_given_project_is_found_from_any_working_folder(tmp_path
 
 def _entities_all(root: Path) -> list[dict[str, Any]]:
     return json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"]
+
+
+def test_a_proposal_pins_the_object_the_reference_meant_when_it_was_made(tmp_path: Path) -> None:
+    """Studio open: the proposal keeps the id the reference resolved to then, so accepting it later reaches the same
+    object, and the same one a tool that inspected it reached."""
+    from engine import authoring, authoring_session
+
+    root = _project(tmp_path, "pinned", GUIDE, IMPOSTOR)
+    changes = tools._studio_changes([{"type": "delete_entity", "scene_path": ROOM, "entity_id": "guide"}], str(root))
+    assert changes is not None
+    pins: list[dict[str, Any]] = []
+    authoring.dry_run(authoring_session.open_project(root), changes, pins=pins)
+    assert [p["entity_id"] for p in pins] == ["guide"] and _inspect(root, "guide") == "guide"
