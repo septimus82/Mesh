@@ -600,26 +600,45 @@ def new_room(world: Doc, label: str, scenes_dir: str, player_template: Doc | Non
 
 def link_rooms(
     scene_a: Doc, key_a: str, label_a: str, at_a: tuple[float, float],
-    scene_b: Doc, key_b: str, label_b: str, at_b: tuple[float, float],
+    scene_b: Doc, key_b: str, label_b: str, at_b: tuple[float, float] | None,
     player: Doc | None = None, elevation_a: float = 0.0, arrival_a: tuple[float, float] | None = None,
 ) -> tuple[Doc, Doc]:
     """Add a walk-in door in each room leading to the other, each with an arrival spot beside it where ``player``
     (the game's player definition; by default each room's own player object) stands clear of walls. ``elevation_a``
     (px; an HD-2D room): the floor the first door and its arrival spot stand on; ``arrival_a``: where whoever
-    comes back arrives there instead of the usual spot (Studio asks the floor for one)."""
+    comes back arrives there instead of the usual spot (Studio asks the floor for one). ``at_b`` None: the door in the
+    other room goes where the player can stand and walk to, near where its player starts (``_door_spot``)."""
     if key_a == key_b:
         raise OpError("A door has to lead to a different room.")
+    if at_b is None:
+        at_b = _door_spot(scene_b, label_b, player)
     out_a, out_b = copy.deepcopy(scene_a), copy.deepcopy(scene_b)
-    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=f"from_{key_b}", player=player,
+    into_a, into_b = _free_spawn_id(out_a, f"from_{key_b}"), _free_spawn_id(out_b, f"from_{key_a}")  # (a pair of its own)
+    _add_door(out_a, key_a, at_a, to_key=key_b, to_label=label_b, arrive_as=into_a, leads_to=into_b, player=player,
               elevation=elevation_a, arrival=arrival_a)
-    _add_door(out_b, key_b, at_b, to_key=key_a, to_label=label_a, arrive_as=f"from_{key_a}", player=player)
+    _add_door(out_b, key_b, at_b, to_key=key_a, to_label=label_a, arrive_as=into_b, leads_to=into_a, player=player)
     return _checked(scene_a, out_a), _checked(scene_b, out_b)
 
 
+def _free_spawn_id(scene: Doc, base: str) -> str:
+    """``base`` (``from_<room>``), or ``base_2``, ``base_3``...: the first name no arrival spot of the room has (nor a
+    start spawn, nor an object by that name: the game finds a spot by either), so a door is never sent to another
+    door's spot, a deleted door's leftover or one a creator named. The game compares names without regard to case."""
+    taken = {str(k).strip().lower() for k in (scene.get("spawns") or {})}
+    for e in entities(scene):
+        if e.get("tag") == "spawn_point":
+            taken.update(str(v).strip().lower() for v in (e.get("spawn_id"), e.get("name")) if v)
+    name, n = base, 2
+    while name.lower() in taken:
+        name, n = f"{base}_{n}", n + 1
+    return name
+
+
 def _add_door(scene: Doc, key: str, at: tuple[float, float], *, to_key: str, to_label: str, arrive_as: str,
-              player: Doc | None = None, elevation: float = 0.0, arrival: tuple[float, float] | None = None) -> None:
+              leads_to: str, player: Doc | None = None, elevation: float = 0.0,
+              arrival: tuple[float, float] | None = None) -> None:
     x, y = float(at[0]), float(at[1])
-    spawn_into_target = f"from_{key}"
+    spawn_into_target = leads_to
     door = {
         "id": unique_entity_id(scene, make_entity_id(key, f"door_to_{to_key}", x, y)),
         "name": f"Door to {to_label}",
@@ -688,11 +707,22 @@ def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> 
     info = map_info(scene)
     if info is None:
         return x + ARRIVAL_OFFSET[0], y + ARRIVAL_OFFSET[1]
-    w, h = info["width"] * info["tilewidth"], info["height"] * info["tileheight"]
-    margin = max(info["tilewidth"], info["tileheight"])  # keep clear of the border walls
     box = player_box(player or primary_player_payload(entities(scene)))
     grid = build_nav_grid_from_scene_payload(scene)  # (once: up to 24 spots are tried)
     world = _hd2d_world(scene)  # (an HD-2D room's structures, water and ground too: likewise once)
+    clear, first = _arrival_search(scene, info, box, grid, world, x, y)
+    if clear is not None:
+        return clear
+    _LOG.warning("No clear arrival spot near the door at (%s, %s): the player may arrive in a wall.", x, y)
+    return first or (x + ARRIVAL_OFFSET[0], y + ARRIVAL_OFFSET[1])
+
+
+def _arrival_search(scene: Doc, info: Doc, box: tuple[float, float, float, float], grid: NavGrid | None, world: Any,
+                    x: float, y: float) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
+    """``(the nearest clear arrival spot, the first spot on the map at 96 px)`` for a door at ``(x, y)``: below it first, then
+    above, right and left, 96 px away and then a tile further each time."""
+    w, h = info["width"] * info["tilewidth"], info["height"] * info["tileheight"]
+    margin = max(info["tilewidth"], info["tileheight"])  # keep clear of the border walls
     first: tuple[float, float] | None = None
     for ring in range(6):
         d = -ARRIVAL_OFFSET[1] + ring * margin
@@ -702,9 +732,100 @@ def _arrival_spot(scene: Doc, x: float, y: float, player: Doc | None = None) -> 
                 continue
             first = first or ((ax, ay) if ring == 0 else None)
             if _clear_for(scene, box, ax, ay, grid, world):
-                return ax, ay
-    _LOG.warning("No clear arrival spot near the door at (%s, %s): the player may arrive in a wall.", x, y)
-    return first or (x + ARRIVAL_OFFSET[0], y + ARRIVAL_OFFSET[1])
+                return (ax, ay), first
+    return None, first
+
+
+def _door_spot(scene: Doc, label: str, player: Doc | None = None) -> tuple[float, float]:
+    """Where a door goes in a room when nobody said where: the usual guess (beside its player's start, 128 px right and 96
+    up; 256, 224 with no player) when the player can stand there and its arrival spot is clear (whether or not the player
+    can walk there now: a cell, a boat or a lever may open the way later), or else the nearest spot to it, a tile at a
+    time, with the same two things, that the player can also walk to from where it starts (a spot is not refused for
+    being out of reach if that could not be told, or if none is within reach). A room's void and walls are never good.
+    A spot within 64 px of a door, an arrival spot or the player's start (or whose arrival spot is that near a door) is
+    passed over, unless nothing else is left. A room without a map keeps the guess. OpError when no spot within ten tiles holds the player, rather than a door
+    in the void."""
+    start_player = primary_player_payload(entities(scene))
+    guess = (float(start_player["x"]) + 128.0, float(start_player["y"]) + 96.0) if start_player else (256.0, 224.0)
+    info = map_info(scene)
+    if info is None:
+        return guess
+    w, h = info["width"] * info["tilewidth"], info["height"] * info["tileheight"]
+    margin = max(info["tilewidth"], info["tileheight"])
+    box = player_box(player or start_player)
+    grid = build_nav_grid_from_scene_payload(scene)
+    world = _hd2d_world(scene)
+    walk = _Walk(scene, box, grid, world, (float(start_player["x"]), float(start_player["y"]))) if start_player else None
+    unreached: tuple[float, float] | None = None  # (the nearest good spot that can't be walked to)
+    crowded: tuple[float, float] | None = None  # (the nearest spot on top of a door, arrival spot or the start: the last resort)
+    taken = [(float(e["x"]), float(e["y"])) for e in entities(scene) if e.get("tag") in ("door", "spawn_point") and "x" in e and "y" in e]
+    taken += [(float(start_player["x"]), float(start_player["y"]))] if start_player else []
+
+    doors = [(float(e["x"]), float(e["y"])) for e in entities(scene) if e.get("tag") == "door" and "x" in e and "y" in e]
+
+    def near(x: float, y: float, among: list[tuple[float, float]]) -> bool:
+        return any(abs(x - tx) < 64.0 and abs(y - ty) < 64.0 for tx, ty in among)
+    reach = 10  # tiles around the guess that are looked at
+    offsets = sorted(((i, j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)), key=lambda o: o[0] ** 2 + o[1] ** 2)
+    for i, j in offsets:
+        x, y = guess[0] + i * margin, guess[1] + j * margin
+        if not (margin <= x <= w - margin and margin <= y <= h - margin) or not _clear_for(scene, box, x, y, grid, world):
+            continue
+        spot, _first = _arrival_search(scene, info, box, grid, world, x, y)
+        if spot is None:
+            continue
+        if near(x, y, taken) or near(*spot, doors):  # (people arriving by another door would stand in this one's doorway)
+            crowded = crowded or (x, y)
+            continue
+        if (i, j) == (0, 0) or walk is None:  # (the usual guess stands where it is good)
+            return x, y
+        reached = [walk.reaches(x, y), walk.reaches(*spot)]
+        if False not in reached:
+            return x, y
+        unreached = unreached or (x, y)
+    if unreached is not None:
+        return unreached
+    if crowded is not None:
+        return crowded
+    raise OpError(f"There is no clear spot in {label} for a door (the room's floor is blocked or too small). Make room, or add "
+                  f"the door from {label}.")
+
+
+class _Walk:
+    """The spots of a room the player can walk to from its start, a tile at a time, found as asked (not all at once)."""
+
+    LIMIT = 1500  # tiles looked at before giving up (then a spot is neither reached nor refused: not told)
+
+    def __init__(self, scene: Doc, box: tuple[float, float, float, float], grid: NavGrid | None, world: Any,
+                 start: tuple[float, float]) -> None:
+        self.scene, self.box, self.grid, self.world, self.start = scene, box, grid, world, start
+        self.step = 32.0
+        self.seen: set[tuple[int, int]] = {(0, 0)}
+        self.queue: list[tuple[int, int]] = [(0, 0)]
+        self.head = 0
+
+    def _at(self, cell: tuple[int, int]) -> tuple[float, float]:
+        return self.start[0] + cell[0] * self.step, self.start[1] + cell[1] * self.step
+
+    def _free(self, x: float, y: float) -> bool:
+        return _clear_for(self.scene, self.box, x, y, self.grid, self.world)
+
+    def reaches(self, x: float, y: float) -> bool | None:
+        """True: the player can walk there. False: it can't (every tile it can reach was looked at). None: not told (the
+        limit was reached first)."""
+        goal = (round((x - self.start[0]) / self.step), round((y - self.start[1]) / self.step))
+        while goal not in self.seen and self.head < len(self.queue) and len(self.seen) < self.LIMIT:
+            cx, cy = self.queue[self.head]
+            self.head += 1
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nxt = (cx + dx, cy + dy)
+                if nxt in self.seen:
+                    continue
+                here, there = self._at((cx, cy)), self._at(nxt)
+                if self._free(*there) and self._free((here[0] + there[0]) / 2, (here[1] + there[1]) / 2):
+                    self.seen.add(nxt)
+                    self.queue.append(nxt)
+        return True if goal in self.seen else (False if self.head >= len(self.queue) else None)
 
 
 def player_box(player: Doc | None) -> tuple[float, float, float, float]:

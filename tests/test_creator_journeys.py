@@ -378,9 +378,16 @@ def test_a_filled_room_edited_after_a_play_test_keeps_the_edits_and_nothing_of_t
         assert fight["seen"] > 200 and fight["gone"] and {who for who, _amount in fight["blows"]} == {"Player", name}, fight
     assert again["sign"]["said"] == ["Read me! Change what I say in Talk."] and again["sign"]["seen"] > 200
     assert again["potion_seen"] > 200 and again["bag"] == {"healing_potion": 1}
-    # Not checked: where the new door sets the player down. A second door between two rooms leads to the first one's spot.
-    # Not checked: the way back through the new door inside. Studio puts it outside the Cottage's walls, out of reach.
     assert again["door"] == "cottage" and again["cottage"]["seen"] > 200 and again["cottage"]["bag"] == {"healing_potion": 1}
+    # Where the new door sets the player down: on the spot made for it inside the Cottage (a floor, beside the new door inside,
+    # not the spot of the Cottage's first door to the village), and the way back through the new door inside: to the village,
+    # beside the new door there (not at the village's front).
+    arrived = [e for e in now.values() if e.get("name") == "Arrival from Cottage"][-1]  # (the newest: not the template's own)
+    spot = inside[-1]
+    for got, want, what in ((again["cottage"]["at"], spot, "in the Cottage"), (again["way_back"]["at"], arrived, "back in the village")):
+        assert abs(got[0] - want["x"]) < 48 and abs(got[1] - want["y"]) < 48, (what, got, (want["x"], want["y"]))
+    assert again["cottage"]["floor"] is not None, "a floor of the Cottage under the player, not the void"
+    assert again["way_back"]["room"] == "start" and again["way_back"]["seen"] > 200, again["way_back"]
 
 
 # ------------------------------------------------------------------------- 6. the finished adventure, exported
