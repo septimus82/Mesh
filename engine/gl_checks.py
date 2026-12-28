@@ -19,10 +19,12 @@ tested with, nothing is changed and one line says so (tests/test_gl_checks.py ho
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from typing import Any, Callable
 
+from engine.log_utils import log_once
 from engine.logging_tools import get_logger
 
 logger = get_logger(__name__)
@@ -46,9 +48,6 @@ CHECKED = frozenset({
     "glCheckFramebufferStatus",
 })
 
-_told: set[str] = set()  # what was logged already
-_short_of_memory = False  # the player is to be told (``frame``)
-_frames = 0
 ASK_EVERY = 60  # frames: the question waits for what the driver still has to take in, 0.1 ms in a full frame
 
 
@@ -118,34 +117,32 @@ def _asking(name: str, function: Callable[..., Any]) -> Callable[..., Any]:
 
 def earlier_calls() -> None:
     """Take away the errors of calls nobody asked about, each kind logged once."""
-    global _short_of_memory
     gl = sys.modules.get("pyglet.gl")
-    if gl is None or not gl.current_context:  # (no OpenGL, or no window yet)
+    context = gl.current_context if gl is not None else None
+    if gl is None or context is None:  # (no OpenGL, or no window yet)
         return
     for _ in range(8):  # (OpenGL may hold a few)
         error = gl.glGetError()
         if not error:
             return
-        _short_of_memory = _short_of_memory or error == OUT_OF_MEMORY
-        _once(f"error {error:#06x}", f"an earlier OpenGL call was refused (error {error:#06x}). The game goes on. "
-                                     f"To find the call, start it with {SWITCH}=1")
-
-
-def _once(key: str, text: str) -> None:
-    if key not in _told:
-        _told.add(key)
-        logger.error("[Mesh][OpenGL] %s", text)
+        if error == OUT_OF_MEMORY and not hasattr(context, "mesh_short_of_memory"):
+            context.mesh_short_of_memory = True  # (for ``frame``: the player is to be told)
+        log_once(f"engine.gl_checks.{error:#06x}", f"[Mesh][OpenGL] an earlier OpenGL call was refused (error {error:#06x}). "
+                 f"The game goes on. To find the call, start it with {SWITCH}=1", logger=logger, level=logging.ERROR)
 
 
 def frame(hud: Any) -> None:
     """Each frame, when it is drawn; now and then: was anything refused that nobody asked about? Out of memory: the player
     is told, once, on ``hud`` (the game's player_hud)."""
-    global _frames
-    _frames += 1
-    if _frames % ASK_EVERY == 0:
+    gl = sys.modules.get("pyglet.gl")
+    context = gl.current_context if gl is not None else None
+    if context is None:
+        return
+    context.mesh_frames = getattr(context, "mesh_frames", 0) + 1
+    if context.mesh_frames % ASK_EVERY == 0:
         earlier_calls()
-    if _short_of_memory and hud is not None and "player" not in _told:
+    if hud is not None and getattr(context, "mesh_short_of_memory", False):
         from engine.i18n import tr  # noqa: PLC0415
 
-        _told.add("player")
+        context.mesh_short_of_memory = False
         hud.enqueue_toast(tr("UI_GRAPHICS_MEMORY_FULL"), seconds=12.0)

@@ -17,6 +17,7 @@ from typing import Any, Iterator
 import pytest
 
 from engine import gl_checks
+from engine.log_utils import reset_log_once_state
 
 REPO = Path(__file__).resolve().parents[1]
 # Not asked about, though their names say Data, Image or Storage: none of them reserves memory
@@ -123,9 +124,8 @@ def flags(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
     answers: list[int] = []
     monkeypatch.setattr(gl, "glGetError", lambda: answers.pop(0) if answers else 0)
-    monkeypatch.setattr(gl, "current_context", object())
-    monkeypatch.setattr(gl_checks, "_told", set())
-    monkeypatch.setattr(gl_checks, "_short_of_memory", False)
+    monkeypatch.setattr(gl, "current_context", SimpleNamespace())
+    reset_log_once_state()
     return answers
 
 
@@ -143,7 +143,9 @@ def test_an_earlier_calls_error_is_logged_once_and_never_blamed_on_a_good_call(f
     flags[:] = [0x0500]
     with pytest.raises(GLException, match="Out of memory"):
         refused(1)
-    assert gl_checks._short_of_memory is False, "(what catches it says what is off)"
+    import pyglet.gl as gl
+
+    assert not hasattr(gl.current_context, "mesh_short_of_memory"), "(what catches it says what is off)"
 
 
 @pytest.mark.integration
