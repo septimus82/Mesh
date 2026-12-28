@@ -655,7 +655,9 @@ def edit_village_again(p: Person) -> None:
     p.press(K.E, 3)
     facts["bag"] = p.bag()
     facts["door"] = p.through("Door to Cottage")
-    facts["cottage"] = {**state(p), "seen": p.seen("Player")}
+    facts["cottage"] = {**state(p), "seen": p.seen("Player"), "floor": getattr(p.hero(), "mesh_hd2d_floor", None)}
+    facts["way_back"] = {"room": p.through("Door to Village")}  # (the new door inside, the way back)
+    facts["way_back"].update(at=state(p)["at"], seen=p.seen("Player"))
     d.key(K.F4)
     d.advance(3)
     facts["after_play"] = rooms(d)
