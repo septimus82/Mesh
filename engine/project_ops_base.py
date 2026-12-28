@@ -58,17 +58,24 @@ def find_by_ref(items: Iterable[Any], ref: Any, *, id_of: Callable[[Any], Any] =
     def who(found: list[Any]) -> str:
         return ", ".join(f"id '{id_of(e)}' (called '{name_of(e)}')" for e in found)
 
+    same_id = ("Mesh can't tell them apart, so nothing is read or changed through that id or either name. No operation "
+               "changes an id: in Mesh Studio, copy one of them, paste it (the copy gets a new id) and delete the original.")
+
+    def one_with_id(found: Any) -> Any:
+        twins = [e for e in items if id_of(e) and id_of(e) == id_of(found)]
+        if len(twins) > 1:  # (a name that finds one of two objects with one id would reach both: refused like the id)
+            raise OpError(f"{len(twins)} objects have the id '{id_of(found)}': {who(twins)}. {same_id}")
+        return found
+
     by_id = [e for e in items if id_of(e) == text]
-    if len(by_id) > 1:
-        raise OpError(f"{len(by_id)} objects have the id '{text}': {who(by_id)}.")
     if by_id:
-        return by_id[0]
+        return one_with_id(by_id[0])
     named = [e for e in items if name_of(e) == text]
     if len(named) > 1:
         raise OpError(f"{len(named)} objects are called '{text}'; use an id. They are {who(named)}.")
     if not named:
         raise OpError(f"There is no object '{text}' in this room.")
-    return named[0]
+    return one_with_id(named[0])
 
 
 def entity_ref(scene: Doc, ref: Any) -> str:

@@ -381,13 +381,11 @@ def read_dialogue(scene_path: str, entity_id: str, root: str = ".") -> dict[str,
     entity, refused = _entity_in(loaded.get("scene"), entity_id, scene_path)
     if entity is None:
         return refused or {"ok": False, "message": f"Entity '{entity_id}' not found in {scene_path}"}
-    dialogue = entity.get("dialogue")
+    config = entity.get("behaviour_config")  # (the behaviour's own setting first, as the game reads it)
+    inner = config.get("Dialogue") if isinstance(config, dict) else None
+    dialogue = inner.get("dialogue") if isinstance(inner, dict) else None
     if not isinstance(dialogue, dict):
-        config = entity.get("behaviour_config")
-        if isinstance(config, dict):
-            inner = config.get("Dialogue")
-            if isinstance(inner, dict) and isinstance(inner.get("dialogue"), dict):
-                dialogue = inner["dialogue"]
+        dialogue = entity.get("dialogue")  # (a conversation kept on the object itself, which `mesh plan` writes)
     has_dialogue = isinstance(dialogue, dict) and bool(dialogue)
     return {
         "ok": True,
@@ -784,21 +782,7 @@ def validate_scene(scene_path: str | None = None, root: str = ".") -> dict[str, 
     be, ``ok`` is false and the message says nothing was checked."""
     from engine.ai_ops import AIOps
 
-    validator = AIOps(base_dir=root)
-    if scene_path is not None:
-        return _result_to_dict(validator.run_validation(scene_path))
-    rooms = list_scenes(root)
-    if not rooms:
-        return {"ok": False, "message": f"Nothing was checked: no room was given and {Path(root).resolve()} has no "
-                                        "rooms (a world's, or scenes/*.json).", "data": {"errors": [], "warnings": [], "checked": []}}
-    errors: list[str] = list((validator.run_validation(None).data or {}).get("errors", []))  # (cutscenes.json, once)
-    warnings: list[str] = []
-    for room in rooms:
-        found = validator.run_validation(room).data or {}
-        errors += [f"{room}: {e}" for e in found.get("errors", []) if e not in errors]
-        warnings += [f"{room}: {w}" for w in found.get("warnings", [])]
-    message = f"ok ({len(rooms)} room(s) checked)" if not errors else f"{len(errors)} error(s) in {len(rooms)} room(s)"
-    return {"ok": not errors, "message": message, "data": {"errors": errors, "warnings": warnings, "checked": rooms}}
+    return _result_to_dict(AIOps(base_dir=root).run_validation(scene_path))  # (one check: a listed room whose file is gone fails it)
 
 
 # ----------------------------------------------------------- playability
@@ -1184,7 +1168,9 @@ def debug_play_action(action: str, direction: str = "", frames: int = 30, choice
     ``gameplay_control_off`` until the person allows AI play in Studio's AI panel (separate from starting
     play-tests), and with a reason when it doesn't fit (``not_playing``, ``dialogue_open``, ``no_dialogue``,
     ``choice_needed``, ``no_choices``, ``choice_not_available``, ``game_paused``, ``input_locked``,
-    ``person_using_controls``, ``action_running``, ``invalid_action``). An action the person interrupts
+    ``person_using_controls``, ``action_running``, ``invalid_action``, ``choice_ambiguous`` (two choices have those words:
+    use the index), ``panel_open`` (a panel such as the inventory holds the key: a person closes it), ``room_changing``
+    (a door's fade is running: wait a moment and try again), ``game_over``, ``no_key``, ``action_not_found``). An action the person interrupts
     (taking back the permission, stopping, pausing) comes back ``cancelled``.
     ``request_id`` (optional; 1-64 letters, digits, ``-``, ``_``): starting the action: send the same one again to retry safely, e.g. after
     ``outcome_unknown``: it is done at most once (#462 S3).

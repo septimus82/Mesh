@@ -113,3 +113,24 @@ def test_the_debugger_the_prompt_and_the_key_agree_on_how_far_the_player_reaches
         radius, distance, debugger["blocking"], prompt, pressed)
     if radius is not None:
         assert next(c for c in debugger["observed"] if c["code"] == "distance")["detail"]["radius"] == radius
+
+
+def test_an_ai_play_action_during_a_doors_fade_says_wait_not_close_something(made: Any) -> None:  # noqa: F811
+    from engine import runtime_debug
+    from engine.runtime_play import PlayDriver
+    from engine.ui_overlays.transition_fade import TransitionFadeOverlay
+
+    studio = made(HERO, GUIDE)
+    menu = getattr(studio.window, "main_menu_overlay", None)
+    if menu is not None:
+        menu.visible = False
+    fade = next((e for e in studio.window.ui_controller.ui_elements if isinstance(e, TransitionFadeOverlay)), None)
+    assert fade is not None
+    driver = PlayDriver(studio)
+    fade._state = "fading_out"
+    assert runtime_debug._panels(studio.window) == [] or all(p["kind"] != "TransitionFadeOverlay" for p in runtime_debug._panels(studio.window))
+    refused = driver.start({"action": "interact"})
+    assert refused["ok"] is False and refused["reason"] == "room_changing" and "wait" in refused["message"], refused
+    fade._state = "idle"
+    assert driver.start({"action": "interact"})["ok"] is True
+    driver.cancel("test over")

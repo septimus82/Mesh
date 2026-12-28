@@ -695,3 +695,36 @@ def test_move_entity_proposal_accept_applies_once_via_batch() -> None:
     payload = _entity_by_name(scene_controller.build_scene_snapshot(compact=False), "batch_move_crate")
     assert payload["x"] == 128.0
     assert payload["y"] == 80.0
+
+
+def _two_guards_with_one_name(controller: EditorModeController) -> list[dict[str, Any]]:
+    """Two objects called 'Twin' (ids twin_a, twin_b), as an older room can have."""
+    scene_controller = controller.window.scene_controller
+    datas = [{"id": i, "name": "Twin", "x": n * 40, "y": 0, "behaviours": ["Patrol"], "behaviour_config": {"Patrol": {"speed": 1.0}}}
+             for n, i in enumerate(("twin_a", "twin_b"))]
+    for data in datas:
+        scene_controller.loaded_scene_data["entities"].append(data)
+        scene_controller.add_sprite_to_layer(_FakeSprite(data))
+    return datas
+
+
+@pytest.mark.parametrize("op", [{"type": "set_behaviour_params", "entity_id": "twin_b", "behaviour_name": "Patrol",
+                                 "params": {"speed": 9.0}}, {"type": "delete_entity", "entity_id": "twin_b"}])
+def test_a_live_proposal_never_changes_another_object_than_the_one_it_names(op: dict[str, Any]) -> None:
+    """The editor's commands (and their undo) reach an object by its name: with two of one name, the change would have gone
+    to the first. Refused, nothing changed."""
+    controller = _make_controller()
+    datas = _two_guards_with_one_name(controller)
+    before = deepcopy(datas)
+    result = controller.apply_live_op(op)
+    assert result["ok"] is False and "Twin" in result["message"], result
+    assert datas == before and not controller.undo.undo_stack
+    assert len(controller.window.scene_controller.all_sprites) == 2
+
+
+def test_a_live_proposal_that_only_has_a_name_two_objects_share_is_refused() -> None:
+    controller = _make_controller()
+    datas = _two_guards_with_one_name(controller)
+    before = deepcopy(datas)
+    result = controller.apply_live_op({"type": "delete_entity", "entity_id": "Twin"})
+    assert result["ok"] is False and datas == before and not controller.undo.undo_stack

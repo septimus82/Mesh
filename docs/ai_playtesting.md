@@ -17,7 +17,8 @@ There is one MCP tool, `debug_play_action(action, direction, frames, choice)`, w
 Every action is also refused while a **panel has the player's keys** (`panel_open`): the bag, a shop, the quest log, the
 character panel or a menu takes the same key for its own use (interact in the bag equips an item), so nothing is
 pressed, and the refusal names what is open (`panels`). The snapshot lists them too (`panels`, empty when none is
-open). A person's own keys are unchanged: the panel still takes them as it always did.
+open). A person's own keys are unchanged: the panel still takes them as it always did. While a door's fade runs the
+game takes no keys either, but nobody needs to close anything: the answer is `room_changing` (wait a moment, try again).
 
 It answers `{ok, action, snapshot}`:
 

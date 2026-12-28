@@ -424,3 +424,110 @@ def test_a_proposal_pins_the_object_the_reference_meant_when_it_was_made(tmp_pat
     pins: list[dict[str, Any]] = []
     authoring.dry_run(authoring_session.open_project(root), changes, pins=pins)
     assert [p["entity_id"] for p in pins] == ["guide"] and _inspect(root, "guide") == "guide"
+
+
+# --- the review's four forms (2026-12-28 r1) ----------------------------------------------------------------------
+
+
+SHARED_A = _person("shared", "Cook", "First cook.")
+SHARED_B = _person("shared", "Baker", "Second baker.")
+
+
+@pytest.mark.parametrize("label", sorted(INTERFACES))
+@pytest.mark.parametrize("ref", ["shared", "Cook", "Baker"])
+def test_two_objects_with_one_id_are_refused_by_every_tool_and_say_how_to_go_on(tmp_path: Path, label: str, ref: str) -> None:
+    root = _project(tmp_path, "same_id", SHARED_A, SHARED_B)
+    before = _digest(root)
+    out = INTERFACES[label](root, ref)
+    assert isinstance(out, dict) and not out.get("ok"), out
+    text = _text(out)
+    assert "'Cook'" in text and "'Baker'" in text and "Studio" in text, text  # both named; what a person does
+    assert _digest(root) == before  # byte-identical
+
+
+# What the shared player / a placed prefab object has comes from its prefab; adding or setting keeps it.
+PREFABS = [{"id": "elder", "name": "Elder", "sprite": PICTURE, "behaviours": ["Dialogue", "Wander"],
+            "behaviour_config": {"Dialogue": {"once": False, "dialogue": {"speaker": "Elder", "start": "root",
+                                                                          "nodes": {"root": {"text": "Hello."}}}},
+                                 "Wander": {"radius": 40}}}]
+
+
+def _prefab_project(tmp_path: Path, name: str) -> Path:
+    root = _project(tmp_path, name, {"id": "elder_1", "name": "Elder", "prefab_id": "elder", "x": 300, "y": 200})
+    path = root / "assets" / "prefabs.json"
+    catalogue = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    path.write_bytes(json.dumps(catalogue + [{"id": p["id"], "display_name": "Elder", "tags": [], "entity": {k: v for k, v in p.items() if k != "id"}} for p in PREFABS]).encode("utf-8"))
+    return root
+
+
+def _apply_once(how: str, root: Path, ops_: list[dict[str, Any]]) -> Any:
+    return tools.apply_ops(ops_ + ([MIXED] if how == "mixed" else []), str(root))
+
+
+@pytest.mark.parametrize("how", ["alone", "mixed"])
+def test_a_setting_on_a_prefab_object_keeps_the_prefabs_other_settings(tmp_path: Path, how: str) -> None:
+    root = _prefab_project(tmp_path, "prefab_set")
+    out = _apply_once(how, root, [{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
+                                   "behaviour_name": "Dialogue", "params": {"once": True}}])
+    assert out["ok"], out
+    config = _entities(root)["elder_1"]["behaviour_config"]["Dialogue"]
+    assert config["once"] is True and config["dialogue"]["nodes"]["root"]["text"] == "Hello."
+
+
+@pytest.mark.parametrize("how", ["alone", "mixed"])
+def test_a_behaviour_added_to_a_prefab_object_keeps_the_prefabs(tmp_path: Path, how: str) -> None:
+    root = _prefab_project(tmp_path, "prefab_add")
+    out = _apply_once(how, root, [{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
+                                   "behaviour_name": "Health", "params": {"max_hp": 9}}])
+    assert out["ok"], out
+    assert _entities(root)["elder_1"]["behaviours"] == ["Dialogue", "Wander", "Health"]
+
+
+def test_the_shared_player_is_not_written_over_through_a_room_file(tmp_path: Path) -> None:
+    root = _project(tmp_path, "player")
+    room = json.loads((root / ROOM).read_text(encoding="utf-8"))
+    room["entities"] = [{"id": "player_1", "name": "Hero", "prefab_id": "player", "x": 10, "y": 10}]
+    (root / ROOM).write_bytes(json.dumps(room).encode("utf-8"))
+    before = _digest(root)
+    out = _apply_once("mixed", root, [{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "player_1",
+                                       "behaviour_name": "Health", "params": {"max_hp": 9}}])
+    assert not out["ok"] and "apply_changes" in _text(out) and _digest(root) == before
+
+
+# A conversation kept on the object itself (``entity["dialogue"]``: what `mesh plan` writes).
+def _own_dialogue_project(tmp_path: Path, name: str) -> Path:
+    return _project(tmp_path, name, {"id": "npc", "name": "Npc", "x": 300, "y": 200, "sprite": PICTURE,
+                                     "behaviours": ["Dialogue"],
+                                     "dialogue": {"speaker": "Npc", "start": "root", "nodes": {"root": {"text": "Own."}}}})
+
+
+@pytest.mark.parametrize("how", ["alone", "mixed"])
+def test_a_partial_change_to_a_conversation_kept_on_the_object_keeps_the_rest(tmp_path: Path, how: str) -> None:
+    root = _own_dialogue_project(tmp_path, f"own_{how}")
+    out = _apply_once(how, root, [{"type": "edit_dialogue", "scene_path": ROOM, "entity_id": "npc",
+                                   "patch": {"speaker": "Captain"}}])
+    assert out["ok"], out
+    said = tools.read_dialogue(ROOM, "npc", str(root))["dialogue"]
+    assert said["speaker"] == "Captain" and said["nodes"]["root"]["text"] == "Own."  # nothing of it lost
+
+
+def test_a_null_inside_a_patch_is_refused_in_plain_words(tmp_path: Path) -> None:
+    root = _project(tmp_path, "null", GUIDE)
+    before = _digest(root)
+    out = _apply_once("alone", root, [{"type": "edit_dialogue", "scene_path": ROOM, "entity_id": "guide",
+                                       "patch": {"nodes": {"root": None}}}])
+    assert not out["ok"] and "null" in _text(out) and _digest(root) == before
+
+
+def test_validate_scene_fails_for_a_listed_room_whose_file_is_missing(tmp_path: Path) -> None:
+    root = _project(tmp_path, "missing", GUIDE)
+    (root / ROOM).unlink()
+    out = tools.validate_scene(None, str(root))
+    assert not out["ok"] and ROOM in _text(out)
+
+
+def test_validate_scene_on_a_room_that_is_a_list_says_so(tmp_path: Path) -> None:
+    root = _project(tmp_path, "listroom", GUIDE)
+    (root / ROOM).write_bytes(b"[]")
+    out = tools.validate_scene(ROOM, str(root))
+    assert not out["ok"] and "object" in _text(out)

@@ -109,11 +109,14 @@ PANELS = {"InventoryOverlay": "the bag", "ShopPanel": "a shop", "QuestLog": "the
           "CharacterPanel": "the character panel", "MenuStackOverlay": "a menu", "MonsterBattleOverlay": "a battle"}
 
 
+FADE = "TransitionFadeOverlay"  # (a door's fade: it takes the keys while it runs and ends by itself: no person closes it)
+
+
 def open_panels(window: "GameWindow") -> list[Doc]:
     """The panels that have the player's keys now (a bag, a shop, a menu, ...): what the game itself calls blocking
     (``UIElement.blocks_input``, as ``UIController.input_blocked`` reads it), except the conversation box, which
-    ``dialogue_view`` reports. While one is open, pressing interact does that panel's own thing (equips an item), not
-    what it does in the world."""
+    ``dialogue_view`` reports, and a door's fade (``room_is_changing``). While one is open, pressing interact does that
+    panel's own thing (equips an item), not what it does in the world."""
     try:
         ui = window.ui_controller
     except AttributeError:  # (a window with no UI controller has no panels)
@@ -121,8 +124,18 @@ def open_panels(window: "GameWindow") -> list[Doc]:
     elements = getattr(ui, "ui_elements", None)
     return [{"panel": PANELS.get(type(element).__name__, type(element).__name__), "kind": type(element).__name__}
             for element in (elements if isinstance(elements, list) else [])
-            if element is not getattr(ui, "dialogue_box", None) and bool(getattr(element, "blocks_input", False))]
+            if element is not getattr(ui, "dialogue_box", None) and type(element).__name__ != FADE
+            and bool(getattr(element, "blocks_input", False))]
 
+
+def room_is_changing(window: "GameWindow") -> bool:
+    """A door's fade is running: the game takes no keys until it ends, in a moment, by itself."""
+    try:
+        elements = window.ui_controller.ui_elements
+    except AttributeError:
+        return False
+    return any(type(e).__name__ == FADE and bool(getattr(e, "blocks_input", False)) for e in elements) \
+        if isinstance(elements, list) else False
 
 def _player(window: Any) -> Any:
     finder = getattr(window.scene_controller, "_find_player_sprite", None)
@@ -365,6 +378,9 @@ class PlayDriver:
         """Why no action may start: a panel has the keys, so what the action presses would go to it (interact would
         equip an item in the bag), not to the world. Checked when an action starts, not while one runs: an interact
         that opens a shop has done what it was for."""
+        if room_is_changing(self.window):
+            return _refused("room_changing", "The room is changing (a door's fade is running): wait a moment, then try "
+                                             "again. Nothing was pressed.")
         panels = open_panels(self.window)
         if not panels:
             return None

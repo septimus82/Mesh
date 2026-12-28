@@ -388,15 +388,25 @@ DERIVED_WHEN_UNSET: dict[str, frozenset[str]] = {"Health": frozenset({"hp", "max
                                                  "ParticleEmitter": frozenset({"angle_deg"})}
 
 
+def _behaviours_it_has(entity: Doc) -> list[Any]:
+    """A copy of the behaviours the game gives ``entity`` (``prefabs.value_to_edit``: an object that only names its prefab
+    has the prefab's), to change and set on it: adding one to such an object keeps the prefab's."""
+    from engine.prefabs import value_to_edit  # noqa: PLC0415
+
+    has = value_to_edit(entity, "behaviours")
+    return has if isinstance(has, list) else []
+
+
 def add_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:
     """Give an object a behaviour (see list_behaviours), with that behaviour's default settings (but none of
     DERIVED_WHEN_UNSET's: those stay unset until the creator sets them)."""
     fields = _fields(behaviour)
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if behaviour in entity_behaviours(entity):
+    has = _behaviours_it_has(entity)  # (what the game gives it: its prefab's included, which are kept)
+    if behaviour in entity_behaviours({"behaviours": has}):
         raise OpError(f"This object already has {behaviour}.")
-    entity.setdefault("behaviours", []).append(behaviour)
+    entity["behaviours"] = [*has, behaviour]
     config = entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})
     derived = DERIVED_WHEN_UNSET.get(behaviour, frozenset())
     for name, spec in fields.items():
@@ -409,9 +419,10 @@ def remove_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:
     """Take a behaviour (and its settings) off an object."""
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if behaviour not in entity_behaviours(entity):
+    has = _behaviours_it_has(entity)
+    if behaviour not in entity_behaviours({"behaviours": has}):
         raise OpError(f"This object doesn't have {behaviour}.")
-    entity["behaviours"] = [b for b in entity.get("behaviours") or [] if (b if isinstance(b, str) else b.get("type")) != behaviour]
+    entity["behaviours"] = [b for b in has if (b if isinstance(b, str) else b.get("type")) != behaviour]
     (entity.get("behaviour_config") or {}).pop(behaviour, None)
     return out
 
@@ -463,12 +474,20 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
     fields = _fields(behaviour)
     if param not in fields:
         raise OpError(f"{behaviour} has no setting called '{param}'.")
+    from engine.prefabs import config_to_edit  # noqa: PLC0415
+
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if behaviour not in entity_behaviours(entity):
+    if behaviour not in entity_behaviours({"behaviours": _behaviours_it_has(entity)}):
         raise OpError(f"This object doesn't have {behaviour}.")
     with _check_behaviour_config(entity, behaviour, param):  # an environment behaviour's settings, as the game reads them
-        entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})[param] = coerce_field(fields[param], value)
+        config = config_to_edit(entity, behaviour)  # (what it has, its prefab's included: the other settings are kept)
+        config[param] = coerce_field(fields[param], value)
+        if not isinstance(entity.get("behaviour_config"), dict):
+            entity["behaviour_config"] = {}
+        entity["behaviour_config"][behaviour] = config
+        if (behaviour, param) == ("Dialogue", "dialogue"):
+            entity.pop("dialogue", None)  # (a conversation kept on the object itself: this one is the game's now)
     return _checked(scene, out)
 
 
@@ -480,6 +499,10 @@ def _merge_objects(current: Doc, patch: Doc) -> Doc:
     return merged
 
 
+def _null_inside(value: Any) -> bool:
+    return isinstance(value, dict) and any(v is None or _null_inside(v) for v in value.values())
+
+
 def set_behaviour_params(scene: Doc, entity_id: str, behaviour: str, params: Doc) -> Doc:
     """Give an object a behaviour if it lacks it, then change the settings in ``params``: one change, alone or in a
     batch, in Studio or in the files. An object value is MERGED into the setting's current object, at every depth (so a
@@ -487,11 +510,21 @@ def set_behaviour_params(scene: Doc, entity_id: str, behaviour: str, params: Doc
     replaces the setting. To replace a whole object setting, use set_behaviour_param."""
     if not isinstance(params, dict):
         raise OpError("params must be an object of settings, like {\"max_hp\": 9}.")
+    from engine.prefabs import config_to_edit, with_prefab  # noqa: PLC0415
+
+    for param, value in params.items():
+        if _null_inside(value):  # (a null would be written as a value, not remove anything: no silent meaning)
+            raise OpError(f"'{param}' has a null inside it, and a patch can't remove a line that way. To take something "
+                          "out, give the whole setting again without it (set_behaviour_param).")
     out = scene
-    if behaviour not in entity_behaviours(find_entity(scene, entity_id)):
+    if behaviour not in entity_behaviours({"behaviours": _behaviours_it_has(find_entity(scene, entity_id))}):
         out = add_behaviour(out, entity_id, behaviour)
     for param, value in params.items():
-        current = ((find_entity(out, entity_id).get("behaviour_config") or {}).get(behaviour) or {}).get(param)
+        entity = find_entity(out, entity_id)
+        config = config_to_edit(entity, behaviour)
+        # (what the game has: the behaviour's own setting, else the object's field of that name: a conversation kept on
+        # the object itself, as build_behaviour_config_map reads it)
+        current = config[param] if param in config else with_prefab(entity).get(param)
         if isinstance(value, dict) and isinstance(current, dict):
             value = _merge_objects(current, value)
         out = set_behaviour_param(out, entity_id, behaviour, str(param), value)

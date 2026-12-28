@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from engine import project_ops as ops
+from engine.paths import project_content_roots, using_content_roots
 from engine.studio_project import Project
 
 Doc = dict[str, Any]
@@ -143,7 +144,8 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
         raise ChangeError(0, "?", "changes must be a list of objects like {\"op\": ..., ...}.")
     created: dict[int, str | int] = {}
     lights: dict[str, set[int]] = {}  # room -> indexes of the lights this batch added (they sit at the end)
-    with project.transaction(), ops.in_project(project.root):  # (#391: its files, whatever the current folder)
+    # (#391: its files, whatever the current folder; a prefab's values are this project's too)
+    with project.transaction(), ops.in_project(project.root), using_content_roots(project_content_roots(project.root)):
         for index, change in enumerate(changes):
             made = _apply_one(project, index, change, created, pins, lights)
             if made is not None:

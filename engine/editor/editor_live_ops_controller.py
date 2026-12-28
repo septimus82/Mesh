@@ -379,6 +379,9 @@ class EditorLiveOpsController:
             return _result(False, f"Behaviour '{behaviour_name}' not found on '{entity_ref}'")
 
         entity_name = _sprite_entity_name(entity)
+        problem = self._name_reaches_another(entity, entity_name)
+        if problem:
+            return _result(False, problem)
         current = _entity_behaviour_config(entity_data, behaviour_name)
         child_commands: list[dict[str, Any]] = []
         for key, value in params.items():
@@ -419,6 +422,9 @@ class EditorLiveOpsController:
             return _result(False, f"Entity '{entity_ref}' not found")
 
         entity_name = _sprite_entity_name(entity)
+        problem = self._name_reaches_another(entity, entity_name)
+        if problem:
+            return _result(False, problem)
         entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         command = {
             "type": "DeleteEntity",
@@ -723,6 +729,17 @@ class EditorLiveOpsController:
         if callable(finder_by_name):
             return finder_by_name(entity_ref)
         return None
+
+    def _name_reaches_another(self, entity: Any, entity_name: str) -> str:
+        """Why the command can't be made (else ""): this editor's commands (and their undo) reach an object by its NAME,
+        and the first object of that name is taken. If that isn't the one found (by its id), the command would change
+        another object than the preview named: nothing is done."""
+        finder = getattr(self._editor, "_find_entity_by_name", None)
+        if not entity_name or not callable(finder) or finder(entity_name) is entity:
+            return ""
+        return (f"Several objects are called '{entity_name}', and this editor changes an object by its name, so the "
+                "change would reach another one than the one named. Nothing was changed: give them different names "
+                "first (Mesh Studio's inspector).")
 
     def _find_live_entity_by_stable_id(self, entity_ref: str) -> Any:
         finder_by_id = getattr(self._editor, "_find_entity_by_id", None)

@@ -69,6 +69,25 @@ def _unknown_light_settings(settings: dict[str, Any]) -> str | None:
     return f"Lights have no setting {', '.join(map(repr, unknown))}. They have: {', '.join(known)}." if unknown else None
 
 
+def world_scene_paths(base_dir: str | Path, *, existing_only: bool = True) -> list[str]:
+    """The room files of the project at ``base_dir`` (relative to it): the rooms of its world (``config.json``'s
+    ``world_file``, start room first), then any other ``scenes/*.json``. ``existing_only`` False: a world room whose file
+    is missing is listed too (a validation must see it)."""
+    from .project_ops import world_rooms
+
+    base = Path(base_dir)
+    rooms: list[str] = []
+    try:
+        world_file = json.loads((base / "config.json").read_text(encoding="utf-8")).get("world_file")
+        world = json.loads((base / str(world_file)).read_text(encoding="utf-8")) if world_file else {}
+        rooms = [path for _key, _label, path in world_rooms(world) if path and (not existing_only or (base / path).is_file())]
+    except (OSError, ValueError, AttributeError):  # (no project, or an unreadable one: only scenes/)
+        pass
+    scenes_dir = base / "scenes"
+    loose = sorted(path.relative_to(base).as_posix() for path in scenes_dir.glob("*.json")) if scenes_dir.is_dir() else []
+    return list(dict.fromkeys(rooms + loose))
+
+
 def find_prefab_palette_entry(
     palette: list[dict[str, Any]],
     prefab_name: str,
@@ -299,6 +318,8 @@ class AIOps:
         scene_file, scene = self._load_scene(scene_path)
         # No path: the project's prefab catalogue (an empty path would name the project folder itself)
         # (no path: THIS project's catalogue, whatever the working folder is)
+        if prefab_path:  # (a relative path is this project's, not the working folder's)
+            prefab_path = str(self.base_dir.resolve() / prefab_path)
         palette = load_prefab_palette(prefab_path or str(self.base_dir.resolve() / DEFAULT_PREFAB_PATH), strict=False)
         match = find_prefab_palette_entry(palette, prefab_name)
         if match is None and prefab_path:
@@ -325,7 +346,8 @@ class AIOps:
         if any(isinstance(e, dict) and not e.get("id") for e in ops.entities(scene)):
             scene = ops.ensure_entity_ids(scene, scene_file.stem)  # older scenes: objects are edited by id
         try:
-            out = change(scene)
+            with self._in_project():  # (a prefab's values are this project's, whatever the working folder is)
+                out = change(scene)
         except (ops.OpError, TypeError) as exc:
             return AIOpsResult(False, str(exc))
         self._save_scene(scene_file, out)
@@ -349,10 +371,15 @@ class AIOps:
         change Mesh Studio's proposals and ``apply_changes`` run too."""
         from . import project_ops as ops
 
-        return self._edit_scene(
-            scene_path, lambda scene: ops.set_behaviour_params(scene, ops.entity_ref(scene, entity_id), behaviour_name,
-                                                               params or {}),
-            f"Updated {behaviour_name} on '{entity_id}'")
+        def change(scene: dict[str, Any]) -> dict[str, Any]:
+            target = ops.entity_ref(scene, entity_id)
+            if ops.find_entity(scene, target).get("prefab_id") == ops.PLAYER_PREFAB:
+                raise ops.OpError("The player is shared by every room, and a room file only says where it starts: this "
+                                  "operation would write over its behaviours there. Change the player with apply_changes "
+                                  "(set_behaviour_params, add_behaviour on its id), which edits the shared player.")
+            return ops.set_behaviour_params(scene, target, behaviour_name, params or {})
+
+        return self._edit_scene(scene_path, change, f"Updated {behaviour_name} on '{entity_id}'")
 
     def edit_dialogue(self, scene_path: str, entity_id: str, patch: dict[str, Any]) -> AIOpsResult:
         return self.set_behaviour_params(scene_path, entity_id, "Dialogue", {"dialogue": patch})
@@ -750,27 +777,42 @@ class AIOps:
         return None
 
     def run_validation(self, scene_path: str | None = None) -> AIOpsResult:
-        """The scene at ``scene_path`` (if given) and the project's ``cutscenes.json`` (if it has one, #642)."""
+        """The room at ``scene_path`` and the project's ``cutscenes.json`` (if it has one, #642); with no ``scene_path``,
+        every room of the project's world (a listed room whose file is missing is an error) and its cutscenes. ``data.
+        checked`` lists the rooms looked at. When nothing could be checked it is not ok: it says so."""
         from .schema_validation import SchemaValidationError, validate
 
         errors: list[str] = []
         warnings: list[str] = []
         cutscenes = self.base_dir / "cutscenes.json"
-        if cutscenes.is_file():
+        has_cutscenes = cutscenes.is_file()
+        if has_cutscenes:
             try:
                 validate(_load_json(cutscenes), "cutscene.schema.json", "cutscenes.json")
             except (SchemaValidationError, ValueError) as exc:
                 errors.append(str(exc))
-        elif scene_path is None:
-            return AIOpsResult(True, "No scene provided; skipped validation")
-        if scene_path is not None:  # (the room of THIS project, its files read as its game reads them, from any folder)
+        rooms = [scene_path] if scene_path is not None else world_scene_paths(self.base_dir, existing_only=False)
+        if not rooms and not has_cutscenes:
+            return AIOpsResult(False, f"Nothing was checked: no room was given and {self.base_dir.resolve()} has no rooms "
+                                      "(a world's, or scenes/*.json) and no cutscenes.json.",
+                               {"errors": [], "warnings": [], "checked": []})
+        for room in rooms:  # (the room of THIS project, its files read as its game reads them, from any folder)
+            where = "" if scene_path is not None else f"{room}: "
+            path = self.base_dir.resolve() / room
+            try:
+                root_is_object = not path.is_file() or isinstance(json.loads(path.read_text(encoding="utf-8")), dict)
+            except (OSError, ValueError):
+                root_is_object = True  # (the loader says what is wrong with it)
+            if not root_is_object:
+                errors.append(f"{where}Scene root must be a JSON object (dictionary)")
+                continue
             with self._in_project():
-                report = SceneLoader().validate_scene_file(str(self.base_dir.resolve() / scene_path))
-            errors += report.errors
-            warnings += report.warnings
+                report = SceneLoader().validate_scene_file(str(path))
+            errors += [where + e for e in report.errors]
+            warnings += [where + w for w in report.warnings]
         ok = not errors
-        message = "ok" if ok else f"{len(errors)} error(s)"
-        return AIOpsResult(ok, message, {"errors": errors, "warnings": warnings})
+        message = (f"ok ({len(rooms)} room(s) checked)" if scene_path is None else "ok") if ok else f"{len(errors)} error(s)"
+        return AIOpsResult(ok, message, {"errors": errors, "warnings": warnings, "checked": rooms})
 
     # ------------------------------------------------------------------ job runner
     def apply_job(self, job_payload: dict[str, Any]) -> dict[str, Any]:
