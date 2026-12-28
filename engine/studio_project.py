@@ -25,6 +25,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
+from engine import project_data
 from engine import project_ops as ops
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
@@ -104,6 +105,7 @@ class _State:
     world_dirty: bool
     player: Doc | None
     player_dirty: bool
+    data: dict[str, Any]
 
 
 class Project:
@@ -132,6 +134,12 @@ class Project:
         self._views: dict[str, tuple[Doc, Doc | None, Doc]] = {}  # room -> (stored, player, expanded) cache
         self.player: Doc | None = self._read_player()  # the shared player's definition (None: rooms have their own)
         self.player_dirty = False
+        # The data documents (``engine.project_data``: the items today), each read when first needed (``data_document``):
+        # path -> document. ``_data_base`` is each as last read or saved (what a save compares with), ``_data_first`` as
+        # first read (what a state from before it was read comes back to).
+        self.data: dict[str, Any] = {}
+        self._data_base: dict[str, Any] = {}
+        self._data_first: dict[str, Any] = {}
         self.ids_seen: set[str] = set()  # every object id this session (#462 S1-ID): a new object never gets one
         self._as_read: dict[str, Doc] = {}  # each room as first read (#462 S2): what every state before that holds
         # The newest copy the undo history holds of each room, with its pickle: the next undo step holds the same
@@ -219,7 +227,7 @@ class Project:
 
     @property
     def is_dirty(self) -> bool:
-        return bool(self.dirty) or self.world_dirty or self.player_dirty
+        return bool(self.dirty) or self.world_dirty or self.player_dirty or bool(self._data_changed())
 
     def can_undo(self) -> bool:
         return bool(self._undo)
@@ -327,6 +335,89 @@ class Project:
         self._record(before)
         return differences
 
+    # --- data documents (the items today: engine.project_data) -------------------------------------------------
+    def data_document(self, rel: str) -> Any:
+        """The data document at ``rel`` (a key of ``project_data.DATA_FILES``) as Studio holds it, read from the file the
+        first time it is needed. A file that can't be read or isn't what it should be is never taken for an empty one:
+        ``ops.OpError``, in plain words, and nothing changed."""
+        if rel not in self.data:
+            spec = project_data.DATA_FILES[rel]
+            try:
+                doc, existed = project_data.read(self.root, spec)
+            except project_data.DataError as err:
+                raise ops.OpError(str(err)) from err
+            # (when it was read, for ``save`` to notice a change made outside since; 0.0 for a file there was none of:
+            # one that appears meanwhile is kept beside as an outside change too, never replaced unseen)
+            self._seen_on_disk[rel] = (self.root / rel).stat().st_mtime if existed else 0.0
+            self.data[rel], self._data_base[rel], self._data_first[rel] = doc, copy_json(doc), copy_json(doc)
+        return self.data[rel]
+
+    def _readable_data(self) -> dict[str, Any]:
+        """Every data document that can be read (a whole-project view skips one that can't: editing it says why)."""
+        for rel in project_data.DATA_FILES:
+            try:
+                self.data_document(rel)
+            except ops.OpError:
+                continue
+        return self.data
+
+    def _data_changed(self) -> list[str]:
+        return [rel for rel, doc in self.data.items() if doc != self._data_base.get(rel)]
+
+    def _edit_data(self, rel: str, change: Callable[[Any], tuple[Any, Any]]) -> Any:
+        """Replace the data document at ``rel`` with ``change(document)[0]``, as one undo step (inside a transaction, a
+        part of it); returns ``change``'s second value. An OpError leaves everything untouched."""
+        doc = self.data_document(rel)
+        before = self._snapshot()
+        updated, result = change(doc)
+        self._record(before)
+        self.data[rel] = updated
+        return result
+
+    def _packs_items(self) -> list[tuple[str, Doc]]:
+        """The items packs bring (``packs/<name>/assets/data/items.json``): read-only, never changed here."""
+        return project_data.pack_entries(self.root, project_data.DATA_FILES[project_data.ITEMS])
+
+    def add_item(self, name: str, use: str = "nothing", amount: Any = ops._UNSET, slot: Any = ops._UNSET,
+                 carry: Any = ops._UNSET, description: str = "", picture: str | None = None) -> str:
+        """A new item last in the project's items, and its id, made from the name (unique, never changed: renaming an
+        item changes only the name people see). ``use``: ``nothing`` (just an item, carries up to 99), ``heal``
+        (eat/drink: ``amount`` health, default 5), ``weapon`` (``amount`` attack, default 5) or ``worn`` (``amount``
+        defence, default 2, ``slot`` default armor); equipment carries 1 unless ``carry`` says. ``picture``: a project
+        picture, shown when the item lies on the ground. The name can't be empty or another item's."""
+        packs = [entry for _pack, entry in self._packs_items()]
+        added: str = self._edit_data(project_data.ITEMS, lambda doc: ops.add_item_to(
+            doc, name, use, amount, slot, carry, description, picture, root=self.root, packs=packs))
+        return added
+
+    def set_item(self, item_id: str, name: Any = ops._UNSET, use: Any = ops._UNSET, amount: Any = ops._UNSET,
+                 slot: Any = ops._UNSET, carry: Any = ops._UNSET, description: Any = ops._UNSET,
+                 picture: Any = ops._UNSET) -> None:
+        """Change what is given of an item (its id or name; the id itself never changes). Fields Mesh's forms don't know
+        are kept. See ``add_item`` for the settings; heals must be above 0 and carry at least 1."""
+        packs = self._packs_items()
+        self._edit_data(project_data.ITEMS, lambda doc: (ops.set_item_in(
+            doc, item_id, name=name, use=use, amount=amount, slot=slot, carry=carry, description=description,
+            picture=picture, root=self.root, packs=packs), None))
+
+    def remove_item(self, item_id: str) -> None:
+        """Remove an item (its id or name). Refused, with the places, while a room still gives, asks for, sells, drops or
+        holds it: a save of the game that holds one keeps it, but nothing can use it."""
+        packs = self._packs_items()
+        uses = ops.item_uses({key: self._room(key) for key, _label, _path in self.rooms()},
+                             {key: label for key, label, _path in self.rooms()})
+        self._edit_data(project_data.ITEMS, lambda doc: (ops.remove_item_from(doc, item_id, uses, packs), None))
+
+    def item_warnings(self, rooms: Iterable[str] | None = None) -> list[str]:
+        """What looks wrong about how ``rooms`` (default: all) use the items, in plain words: an item that isn't there, one
+        asked for in a number that can't be carried. A warning never refuses an edit."""
+        if project_data.ITEMS not in self._readable_data():
+            return []  # (an unreadable items file: nothing can be said about what names it)
+        items = project_data.entries(self.data[project_data.ITEMS], project_data.DATA_FILES[project_data.ITEMS])
+        keys = [key for key, _label, _path in self.rooms()] if rooms is None else list(rooms)
+        uses = ops.item_uses({key: self._room(key) for key in keys}, {key: label for key, label, _path in self.rooms()})
+        return ops.item_warnings(items, uses)
+
     # --- editing ----------------------------------------------------------------------------
     def _freeze(self, key: str, room: Doc) -> Doc:
         """The undo history's own copy of a room as it is now: never the room itself, so nothing done to the room
@@ -361,7 +452,8 @@ class Project:
 
     def _snapshot(self) -> _State:
         return _State(copy_json(self.world), {key: self._freeze(key, room) for key, room in self.scenes.items()},
-                      self.current, frozenset(self.dirty), self.world_dirty, copy_json(self.player), self.player_dirty)
+                      self.current, frozenset(self.dirty), self.world_dirty, copy_json(self.player), self.player_dirty,
+                      copy_json(self.data))
 
     def _restore(self, state: _State, now: _State | None = None) -> None:
         """``now``: a snapshot taken just before, nothing changed since (undo and redo). A room whose copy in
@@ -377,6 +469,9 @@ class Project:
         self.world_dirty = state.world_dirty
         self.player = copy_json(state.player)
         self.player_dirty = state.player_dirty
+        self.data = copy_json(state.data)
+        for rel, first in self._data_first.items():  # (a state from before a document was read: as it was read)
+            self.data.setdefault(rel, copy_json(first))
 
     def _record(self, before: _State, uses: str | None = None) -> None:
         """``before`` is an undo step now (outside a transaction). ``uses``: a map file the edit being made uses (its
@@ -411,14 +506,14 @@ class Project:
             raise
         self._tx_depth -= 1
         if not self._tx_depth and (self.scenes != before.scenes or self.world != before.world
-                                   or self.player != before.player):
+                                   or self.player != before.player or self.data != before.data):
             self._record(before)
 
     def all_documents(self) -> Doc:
         """``{"world": ..., "rooms": {key: room}, "player": ...}`` with every room loaded: a whole-project
         view (rooms as stored; ``player`` is the shared player's definition, or None)."""
         return {"world": self.world, "rooms": {key: self._room(key) for key, _label, _path in self.rooms()},
-                "player": self.player}
+                "player": self.player, "data": self._readable_data()}
 
     def clone(self) -> "Project":
         """A copy to try changes on (a dry run): same documents, no undo history, writes nothing."""
@@ -427,6 +522,8 @@ class Project:
         copy_.world, copy_.scenes = copy.deepcopy(self.world), copy.deepcopy(self.scenes)
         copy_.dirty, copy_.world_dirty, copy_.current = set(self.dirty), self.world_dirty, self.current
         copy_.player, copy_.player_dirty, copy_._views = copy.deepcopy(self.player), self.player_dirty, {}
+        copy_.data, copy_._data_base = copy.deepcopy(self.data), dict(self._data_base)  # (a dry run reads its own)
+        copy_._data_first = dict(self._data_first)
         copy_._undo, copy_._redo, copy_.revision, copy_.writes_files, copy_._tx_depth = [], [], self.revision, False, 0
         copy_.session = self.session  # (a dry run of this session's project, at its revision)
         copy_._seen_on_disk = dict(self._seen_on_disk)  # (a room loaded first in the copy records when it was read)
@@ -442,6 +539,8 @@ class Project:
         self.world, self.scenes = copy.deepcopy(docs["world"]), copy.deepcopy(docs["rooms"])
         if "player" in docs:
             self.player = copy.deepcopy(docs["player"])
+        if "data" in docs:
+            self.data = copy.deepcopy(docs["data"])
 
     def edit_scene(self, change: Callable[[Doc], Doc], key: str | None = None) -> None:
         """Replace one room with ``change(room)``. An OpError leaves everything untouched."""
@@ -1041,6 +1140,8 @@ class Project:
         planned = [(self.path(key), "room") for key in rooms]
         if self.world_dirty:
             planned.append((self.world_file, "world"))
+        changed_data = self._data_changed()
+        planned += [(rel, "data") for rel in changed_data]
         try:  # an HD-2D room's map file at the room's size first: checked before anything is written
             maps = [m for m in (self._map_file_at_size(key) for key in rooms) if m is not None]
         except ops.OpError as err:
@@ -1059,6 +1160,17 @@ class Project:
                 raise self._refused(refused("prefab_catalogue_unreadable", str(err), involved, self.root)) from err
             prefabs = [p for p in catalogue if not (isinstance(p, dict) and p.get("id") == ops.PLAYER_PREFAB)]
             documents.append((self.PREFABS, "prefabs", [ops.player_prefab_entry(self.player), *prefabs]))
+        for rel in changed_data:
+            # Only the entries that changed, put onto the file as it is now, as its own text (``project_data``): a damaged
+            # file refuses the save here, before anything is written, and one made or changed outside since it was read
+            # is kept beside it as ``.outside-change.bak`` (``data_document`` noted when it was read).
+            try:
+                data = project_data.merged_bytes(self.root, project_data.DATA_FILES[rel], self._data_base[rel], self.data[rel])
+            except project_data.DataError as err:
+                involved = [(r, kind) for r, kind, _doc in documents] + [(rel, "data")]
+                raise self._refused(refused("data_file_unreadable", str(err), involved, self.root)) from err
+            if data is not None:
+                documents.append((rel, "data", data))
         foreign = [rel for rel, _kind, _doc in documents if owner is not None and not owner.owns(self.root / rel)]
         if foreign:
             from engine.project_ownership import project_root  # noqa: PLC0415
@@ -1089,6 +1201,8 @@ class Project:
         # in the states that have them (#462 S2: not in one from before a new room was added, or after it was undone),
         # and so is a room the world just written doesn't list (its file may be gone by then: it is no room's now).
         saved, world, player = frozenset(self.dirty), self.world_dirty, self.player_dirty
+        for rel in changed_data:  # (what is on the file now, as far as Studio knows: the next save compares with it)
+            self._data_base[rel] = copy_json(self.data[rel])
         listed = set(self.world.get("scenes") or {})
         self._undo, self._redo = [[replace(s, dirty=(s.dirty | saved | (set(s.world.get("scenes") or {}) - listed))
                                            .intersection(s.world.get("scenes") or {}),

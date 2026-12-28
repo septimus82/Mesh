@@ -64,6 +64,7 @@ SHARED = ("OpError", "_UNSET", "_RETIRED", "_ROOM", "_PLAYERS")
 # Which op modules each op module may import (T3c DESIGN §1). A new op module adds its row here.
 ALLOWED = {
     "engine.project_ops_base": set(),
+    "engine.project_ops_data": {"engine.project_ops_base"},
     "engine.project_ops_environment": {"engine.project_ops_base"},
     "engine.project_ops_hd2d": {"engine.project_ops_base", "engine.project_ops_environment"},
 }

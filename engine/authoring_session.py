@@ -172,7 +172,8 @@ def read_project(root: str | Path = ".") -> Doc:
     rooms = {key: {"label": label, "path": path, "room": project.scene(key)} for key, label, path in project.rooms()}
     return {"ok": True, "source": "files", "revision": None, "revision_id": None, "current_room": project.current,
             "world": docs["world"],
-            "rooms": rooms, "player": docs["player"], "models": authoring.models(project)}
+            "rooms": rooms, "player": docs["player"], "data": docs["data"], "items": authoring.items(project),
+            "models": authoring.models(project)}
 
 
 def propose(root: str | Path, changes: list[Doc], *, title: str = "", base_revision: int | None = None,
@@ -276,9 +277,11 @@ def _apply_to_files(root: str | Path, changes: list[Doc], dry_run: bool, held: A
     writes only files ``held`` covers (#462 R5 remediation B: a room in a nested project refuses it, nothing written)."""
     try:
         project = open_project(root)
-        before, after = authoring.dry_run(project, changes)
+        warnings: list[str] = []
+        before, after = authoring.dry_run(project, changes, warnings=warnings)
         if dry_run:
-            return {"ok": True, "source": "files", "dry_run": True, "summary": authoring.summarize(before, after, project.root)}
+            return {"ok": True, "source": "files", "dry_run": True, "summary": authoring.summarize(before, after, project.root),
+                    **({"warnings": warnings} if warnings else {})}
         result = authoring.apply(project, changes)
         written = project.save(owner=held)
     except authoring.ChangeError as err:
@@ -290,4 +293,5 @@ def _apply_to_files(root: str | Path, changes: list[Doc], dry_run: bool, held: A
         return _fail("save_failed", f"The changes were checked but not saved: {err} {again}",
                      save={**err.report, "unsaved_edits_kept": False})
     return {"ok": True, "source": "files", "summary": authoring.summarize(before, after, project.root),
-            "created": {str(k): v for k, v in result["created"].items()}, "written": written}
+            "created": {str(k): v for k, v in result["created"].items()}, "written": written,
+            **({"warnings": result["warnings"]} if result.get("warnings") else {})}
