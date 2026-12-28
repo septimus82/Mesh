@@ -362,7 +362,8 @@ class SceneLoader:
             if not isinstance(entity, dict):
                 continue
             where = f"Entity '{entity.get('name') or entity.get('id')}'"
-            configured = (entity.get("behaviour_config") or {}).get("Dialogue")
+            config = entity.get("behaviour_config")
+            configured = config.get("Dialogue") if isinstance(config, dict) else None
             for dialogue in (entity.get("dialogue"), {"nodes": entity.get("dialogue_nodes")},
                              configured.get("dialogue") if isinstance(configured, dict) else None):
                 for problem in choice_when_unmet_errors(dialogue):
