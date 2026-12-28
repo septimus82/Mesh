@@ -13,7 +13,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 from .behaviours import load_builtin_behaviours
 from .behaviours.base import param_kind
-from .behaviours.dialogue import choice_item_errors
+from .behaviours.dialogue import choice_item_errors, choice_when_unmet_errors
 from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
 from .behaviours.utils import build_behaviour_config_map
 from .diagnostics import error as diag_error
@@ -358,6 +358,16 @@ class SceneLoader:
 
         scene = self.apply_scene_defaults(raw_scene)
         report = self.validate_scene(scene, strict=strict)
+        for entity in scene.get("entities") or []:  # (a misspelt when_unmet fails validate only: on load it greys, the person stays)
+            if not isinstance(entity, dict):
+                continue
+            where = f"Entity '{entity.get('name') or entity.get('id')}'"
+            config = entity.get("behaviour_config")
+            configured = config.get("Dialogue") if isinstance(config, dict) else None
+            for dialogue in (entity.get("dialogue"), {"nodes": entity.get("dialogue_nodes")},
+                             configured.get("dialogue") if isinstance(configured, dict) else None):
+                for problem in choice_when_unmet_errors(dialogue):
+                    report.add_error(f"{where}: {problem}")
         for problem in environment_problems(scene):  # (checked here, not on load: there each is set aside instead)
             report.add_error(problem)
         for warning in setting_warnings(scene, self):

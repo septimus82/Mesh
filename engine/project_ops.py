@@ -1781,7 +1781,7 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
                require_flags: Any = _UNSET, forbid_flags: Any = _UNSET, set_flags: Any = _UNSET,
                clear_flags: Any = _UNSET, add_counters: Any = _UNSET, once: Any = _UNSET,
                require_counters: Any = _UNSET, give_item: Any = _UNSET, take_item: Any = _UNSET,
-               require_items: Any = _UNSET) -> Doc:
+               require_items: Any = _UNSET, hide_when_unmet: Any = _UNSET) -> Doc:
     """Edit a choice: its words, where it leads, what it needs and what it changes.
 
     ``require_counters`` is ``{"gold": 50}``; ``give_item`` / ``take_item`` / ``require_items`` are an item id,
@@ -1827,6 +1827,11 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
             choice["once"] = True
         else:
             choice.pop("once", None)
+    if hide_when_unmet is not _UNSET:
+        if hide_when_unmet:
+            choice["when_unmet"] = "hide"
+        else:
+            choice.pop("when_unmet", None)
     if require_counters is not _UNSET:
         try:  # (the game's and the scene validator's own rule)
             amounts = parse_counter_amounts(require_counters or None)
