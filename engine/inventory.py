@@ -34,6 +34,13 @@ def load_item_database(root: str | Path | None = None) -> "ItemDatabase":
     return db
 
 
+def install_item_database(db: "ItemDatabase | None") -> None:
+    """Make ``db`` the game's item database (None: read the project's file again): Mesh Studio's play-test and its rooms
+    use the items as edited, saved or not (``Project.data``). Cleared with the rest when the project changes."""
+    global _ITEM_DB_CACHE
+    _ITEM_DB_CACHE = db
+
+
 def clear_item_database_cache() -> None:
     """Clear cached item definitions; existing Vendor instances keep stored references until rebuilt."""
     global _ITEM_DB_CACHE
@@ -85,7 +92,11 @@ class ItemDatabase:
         data_path = Path(root or project_root()) / "assets" / "data" / "items.json"
         if not data_path.exists():
             raise FileNotFoundError(f"Item database not found at {data_path}")
-        raw = json.loads(data_path.read_text(encoding="utf-8"))
+        return cls.from_document(json.loads(data_path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def from_document(cls, raw: Any) -> "ItemDatabase":
+        """The items an items document holds (what ``load`` reads from the file; Mesh Studio's unsaved items too)."""
         entries = raw.get("items", []) if isinstance(raw, dict) else []
         items: Dict[str, ItemDefinition] = {}
         for entry in entries:

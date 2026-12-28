@@ -146,12 +146,15 @@ class StudioAIHost:
         self._remember(self.project.revision, docs)
         rooms = {key: {"label": label, "path": path, "room": docs["rooms"][key]} for key, label, path in self.project.rooms()}
         scene_controller = getattr(self.window, "scene_controller", None)
-        return {"ok": True, "mode": "live_studio", "revision": self.project.revision, "revision_id": self.revision_id(),
-                "current_room": self.project.current,
-                "unsaved": self.project.is_dirty, "last_save": self.project.last_save_report,
-                "last_reload": getattr(scene_controller, "last_reload_result", None), "world": docs["world"],
-                "rooms": rooms,
-                "models": authoring.models(self.project)}
+        result = {"ok": True, "mode": "live_studio", "revision": self.project.revision, "revision_id": self.revision_id(),
+                  "current_room": self.project.current,
+                  "unsaved": self.project.is_dirty, "last_save": self.project.last_save_report,
+                  "last_reload": getattr(scene_controller, "last_reload_result", None), "world": docs["world"],
+                  "rooms": rooms, "player": docs["player"], "data": docs["data"], "items": authoring.items(self.project),
+                  "models": authoring.models(self.project)}
+        if (why := authoring.items_error(self.project)) is not None:  # (no items listed because the file can't be read: said)
+            result["items_error"] = why
+        return result
 
     def revision_id(self) -> str:
         """The identity of the project as it is now (#462 R1): its revision in this opening of it. Another session (a
@@ -183,13 +186,16 @@ class StudioAIHost:
             return found
         base_revision, base, base_revision_id = found
         pinned: list[Doc] = []  # (#462 S1: as resolved here, so accepting it writes where this preview does)
+        warned: list[str] = []
         try:
-            before, after = authoring.dry_run(self.project, changes, base=base, pins=pinned)
+            before, after = authoring.dry_run(self.project, changes, base=base, pins=pinned, warnings=warned)
         except authoring.ChangeError as err:
             return {"ok": False, "mode": "live_studio", "reason": "invalid_change", "index": err.index, "op": err.op,
                     "message": str(err)}
         proposal = Proposal(changes=pinned, title=title, source=source, base_revision=base_revision,
-                            base=before, after=after, summary=authoring.summarize(before, after, self.project.root) or ["(no visible change)"],
+                            base=before, after=after,
+                            summary=[*authoring.summarize(before, after, self.project.root), *(f"Warning: {w}" for w in warned)]
+                            or ["(no visible change)"],
                             base_revision_id=base_revision_id)
         self.proposals.append(proposal)
         self.studio.on_ai_proposal(proposal)

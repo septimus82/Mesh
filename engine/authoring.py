@@ -34,6 +34,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
+from engine import project_data
 from engine import project_ops as ops
 from engine.studio_project import Project
 
@@ -56,7 +57,11 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "link_rooms": Project.link_rooms,
     "set_start_room": Project.set_start_room,
     "share_player": Project.share_player,
+    "add_item": Project.add_item,
+    "set_item": Project.set_item,
+    "remove_item": Project.remove_item,
 }
+ITEM_OPS = ("add_item", "set_item", "remove_item")  # the items file's operations (``engine.project_ops_data``)
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self"}
 # The room edits: the ONLY ``project_ops`` functions an authoring change can name (A-03). Each is
@@ -132,23 +137,49 @@ def describe() -> list[Doc]:
 
 
 # --------------------------------------------------------------------------------------- apply
-def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None) -> Doc:
+def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None,
+          warnings: list[str] | None = None) -> Doc:
     """Run ``changes`` on ``project`` as one transaction (one undo step).
 
     Returns ``{"ok": True, "applied": n, "created": {index: id}}``; raises ChangeError (and
     changes nothing) if any change is refused. ``pins``: given a list, each change is added to it as
-    it was resolved here (``_pinned``).
+    it was resolved here (``_pinned``). ``warnings``: likewise for what looks wrong after the batch (also the result's
+    ``warnings``: only what the batch made wrong).
     """
     if not isinstance(changes, list) or not all(isinstance(c, dict) for c in changes):
         raise ChangeError(0, "?", "changes must be a list of objects like {\"op\": ..., ...}.")
     created: dict[int, str | int] = {}
     lights: dict[str, set[int]] = {}  # room -> indexes of the lights this batch added (they sit at the end)
+    watched = _watched(project, changes)
+    was = _warnings(project, watched)
     with project.transaction(), ops.in_project(project.root):  # (#391: its files, whatever the current folder)
         for index, change in enumerate(changes):
             made = _apply_one(project, index, change, created, pins, lights)
             if made is not None:
                 created[index] = made
-    return {"ok": True, "applied": len(changes), "created": created}
+    result: Doc = {"ok": True, "applied": len(changes), "created": created}
+    new = [w for w in _warnings(project, watched) if w not in was]
+    if new:  # (an item that isn't there, one that can't be carried in the number asked: said, never refused)
+        result["warnings"] = new
+        if warnings is not None:
+            warnings.extend(new)
+    return result
+
+
+def _warnings(project: Project, rooms: list[str] | None) -> list[str]:
+    try:
+        return project.item_warnings(rooms)
+    except (OSError, ValueError):  # (a room that can't be read is for the batch's own refusal to say, not a warning's)
+        return []
+
+
+def _watched(project: Project, changes: list[Doc]) -> list[str] | None:
+    """The rooms whose use of items an answer says something about: every room when the batch changes an item, else the
+    rooms it names (None: all of them)."""
+    if any(str(c.get("op") or c.get("type") or "") in ITEM_OPS for c in changes):
+        return None
+    known = {key for key, _label, _path in project.rooms()}
+    return sorted({str(c.get("room") or project.current) for c in changes} & known)
 
 
 def _apply_one(project: Project, index: int, change: Doc, created: dict[int, str | int],
@@ -333,6 +364,28 @@ def models(project: Project) -> list[Doc]:
         return [{"error": str(err)}]
 
 
+def items(project: Project) -> list[Doc]:
+    """The project's items as AI tools read them (``read_project``'s ``items``): id, name, what it is for and the amount
+    that goes with it, where it is worn, how many can be carried, description and picture. The file's own entries are in
+    ``data``. (Items packs bring are not listed: the game doesn't read them.) An items file that can't be read lists none:
+    ``items_error`` says why."""
+    spec = project_data.DATA_FILES[project_data.ITEMS]
+    try:
+        mine = project_data.entries(project.data_document(project_data.ITEMS), spec)
+    except ops.OpError:
+        mine = []
+    return [ops.item_view(e) for e in mine]
+
+
+def items_error(project: Project) -> str | None:
+    """Why the project has no items to list when its items file can't be read (None: it can, or there is none)."""
+    try:
+        project.data_document(project_data.ITEMS)
+    except ops.OpError as err:
+        return str(err)
+    return None
+
+
 def prefabs(project: Project) -> list[Doc]:
     try:
         data = json.loads((project.root / "assets" / "prefabs.json").read_text(encoding="utf-8"))
@@ -353,14 +406,14 @@ def _resolve_prefab(project: Project, value: Any, index: int, name: str) -> Doc:
 
 
 def dry_run(project: Project, changes: list[Doc], *, base: Doc | None = None,
-            pins: list[Doc] | None = None) -> tuple[Doc, Doc]:
-    """``(before, after)`` documents for ``changes`` tried on a copy (``base``: start from these; ``pins``: as
-    ``apply``)."""
+            pins: list[Doc] | None = None, warnings: list[str] | None = None) -> tuple[Doc, Doc]:
+    """``(before, after)`` documents for ``changes`` tried on a copy (``base``: start from these; ``pins``,
+    ``warnings``: as ``apply``)."""
     trial = project.clone()
     if base is not None:
         trial.load_documents(base)
     before = copy.deepcopy(trial.all_documents())
-    apply(trial, changes, pins=pins)
+    apply(trial, changes, pins=pins, warnings=warnings)
     return before, copy.deepcopy(trial.all_documents())
 
 
@@ -385,8 +438,10 @@ def _diff(a: Any, b: Any, path: tuple[Any, ...], out: dict[tuple[Any, ...], tupl
             _diff(a.get(key, _MISSING), b.get(key, _MISSING), path + (key,), out)
         return
     if isinstance(a, list) and isinstance(b, list):
-        if _keyed(a) and _keyed(b):
-            ka, kb = {x["id"]: x for x in a}, {x["id"]: x for x in b}
+        data_list = path[:1] == ("data",) and len(path) == 3  # (a data file's entries: by id, also none yet; one with no id
+        if data_list or (_keyed(a) and _keyed(b)):  # is not Mesh's to change, so two edits of other entries never clash)
+            ka = {x["id"]: x for x in a if not data_list or (isinstance(x, dict) and isinstance(x.get("id"), str))}
+            kb = {x["id"]: x for x in b if not data_list or (isinstance(x, dict) and isinstance(x.get("id"), str))}
             for key in list(ka) + [k for k in kb if k not in ka]:
                 _diff(ka.get(key, _MISSING), kb.get(key, _MISSING), path + (f"#{key}",), out)
             return
@@ -451,6 +506,8 @@ def _value_at(doc: Any, path: tuple[Any, ...]) -> Any:
 
 
 def _conflict_words(path: tuple[Any, ...]) -> str:
+    if len(path) >= 4 and path[0] == "data" and path[1] == project_data.ITEMS and str(path[3]).startswith("#"):
+        return f"item {str(path[3]).lstrip('#')} {'/'.join(str(p) for p in path[4:]) or '(the whole item)'}"
     if len(path) >= 4 and path[0] == "rooms" and path[2] == "entities":
         return f"{path[1]}: object {str(path[3]).lstrip('#')} {_friendly(path[4:]) if len(path) > 4 else '(the whole object)'}"
     return _path_text(path)
@@ -518,7 +575,25 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
     if isinstance(player_b, dict) and isinstance(player_a, dict):  # (as an object's changes read, a room's above)
         lines += [f"The player (every room): {_friendly(path)}: {_short(was)} -> {_short(now)}"
                   for path, (was, now) in changes_between(player_b, player_a).items()]
-    return lines
+    return lines + _item_lines(before.get("data") or {}, after.get("data") or {})
+
+
+_ITEM_WORDS = {"max_stack": "carry", "icon": "picture", "stackable": "stacks"}
+
+
+def _item_lines(before: Doc, after: Doc) -> list[str]:
+    """The items file's changes in words: "New item: Wolf Pelt", what changed in one, "Removed item: ..."."""
+    spec = project_data.DATA_FILES[project_data.ITEMS]
+    old = {e["id"]: e for e in project_data.entries(before.get(project_data.ITEMS), spec)}
+    new = {e["id"]: e for e in project_data.entries(after.get(project_data.ITEMS), spec)}
+    lines = [f"New item: {e.get('name') or i}" for i, e in new.items() if i not in old]
+    for i, e in new.items():
+        if i in old and old[i] != e:
+            what = [f"{_ITEM_WORDS.get(k, k)} {_short(old[i].get(k))} -> {_short(e.get(k))}"
+                    for k in [*e, *(k for k in old[i] if k not in e)] if old[i].get(k) != e.get(k)
+                    and not (k == "stackable" and old[i].get("max_stack") != e.get("max_stack"))]  # (carry says it)
+            lines.append(f"Changed item: {e.get('name') or i} ({'; '.join(what)})")
+    return lines + [f"Removed item: {e.get('name') or i}" for i, e in old.items() if i not in new]
 
 
 def _structure_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:

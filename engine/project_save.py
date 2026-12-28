@@ -56,7 +56,7 @@ class SaveError(ops.OpError):
 @dataclass
 class _Target:
     rel: str
-    kind: str  # map | room | world | prefabs
+    kind: str  # map | room | world | prefabs | data
     data: bytes = b""
     existed: bool = False
     stamp: tuple[int, int] | None = None  # (mtime_ns, size) of the file copied to ``original``
@@ -196,8 +196,8 @@ def _discard(path: Path | None, leftovers: list[str], root: Path) -> None:
 
 def save_documents(root: Path, documents: list[tuple[str, str, Any]], seen: dict[str, float],
                    fresh: Collection[str] = ()) -> Doc:
-    """Write ``documents`` (``(project-relative path, kind, JSON data)``) as one save; ``seen`` (path -> the mtime Studio
-    last read or wrote) is updated for what ends up written. ``fresh``: paths the project has never read or written (a
+    """Write ``documents`` (``(project-relative path, kind, JSON data or the file's own bytes)``) as one save; ``seen``
+    (path -> the mtime Studio last read or wrote) is updated for what ends up written. ``fresh``: paths the project has never read or written (a
     new room's): anything there now (a file, folder or link another tool made since) is never replaced, and the save
     is refused (``path_taken``, F15). Returns the report; raises SaveError (nothing written, or everything put back,
     or ``recovery_required``)."""
@@ -208,6 +208,9 @@ def save_documents(root: Path, documents: list[tuple[str, str, Any]], seen: dict
         return SaveError(report(stage, reason, message, targets, root, backups=backups, leftovers=leftovers))
 
     for target, (_rel, _kind, doc) in zip(targets, documents):
+        if isinstance(doc, bytes):  # (a document that is already text, as its file keeps it: ``project_data``)
+            target.data = doc
+            continue
         try:
             text = dumps_stable(doc)
         except (TypeError, ValueError) as err:

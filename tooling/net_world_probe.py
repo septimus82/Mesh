@@ -29,12 +29,14 @@ pyglet.options["audio"] = ("silent",)
 from mesh_net.world import expedition_files  # noqa: E402
 from mesh_net.world_client import SIZE, WorldArena, read_character  # noqa: E402
 from tooling.net_scene_probe import capture, rendered  # noqa: E402
+from tooling.net_windows import loop_gaps  # noqa: E402
 
 PX = 32.0  # engine.hd2d.settings.PIXELS_PER_METRE
 # Only the keys this probe sends reach the client or the game window: they carry OWN, a modifier bit no keyboard sets
 # (pyglet may queue an event and deliver it later, so only a mark on the event itself tells them apart). Any other key
 # event (a hidden window can still be activated, and then it has the keyboard) is stopped and counted (``foreign_keys``).
 OWN, FOREIGN = 1 << 24, [0]
+GAPS: list[Any] = []  # [when, seconds] this window's loop stood still (tooling.net_windows.loop_gaps)
 
 
 def only_dispatched(handler: Any) -> Any:
@@ -115,7 +117,7 @@ def handle(arena, cmd: list[str]) -> dict[str, Any]:
               "shown": arena.shown, "entity": arena.entity, "state": arena.state, "party": arena.party,
               "status": arena.status, "identity": arena.identity, "loads": arena.loads, "trace": list(arena.trace),
               "sheet": arena.sheet, "refused": arena.refused, "refusal": arena.refusal, "seq": arena.seq,
-              "foreign_keys": FOREIGN[0],
+              "foreign_keys": FOREIGN[0], "gaps": GAPS,
               # (the swing and hit marks on screen: mesh_net.scene_client.SceneView.marks)
               "marks": [[m.mesh_name, round(m.center_x, 1), round(m.center_y, 1)] for m, *_ in arena.view.marks]
               if arena.view is not None else [],
@@ -129,7 +131,7 @@ def handle(arena, cmd: list[str]) -> dict[str, Any]:
 
 
 async def drive(arena, port: int) -> None:
-    render = asyncio.create_task(arena.run(port))
+    render, watch = asyncio.create_task(arena.run(port)), asyncio.create_task(loop_gaps(GAPS))
     try:
         while True:
             line = await asyncio.to_thread(sys.stdin.readline)
@@ -143,6 +145,7 @@ async def drive(arena, port: int) -> None:
             print("NET_PROOF " + json.dumps(handle(arena, cmd)), flush=True)
     finally:
         arena.stop()
+        watch.cancel()
         await render
 
 

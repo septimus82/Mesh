@@ -37,6 +37,7 @@ def test_project_ops_re_exports_every_name_the_environment_module_defines_as_the
 # standard library. A new edge here is a design change, not a fix. Every engine.project_ops_* module needs its row.
 _ALLOWED_ENGINE_IMPORTS = {
     "engine.project_ops_base": {"engine.project_context", "engine.scene_loader", "engine.schema_validation"},
+    "engine.project_ops_data": {"engine.project_ops_base", "engine.inventory"},  # (parse_item_specs: the game's own reading)
     "engine.project_ops_environment": {"engine.project_ops_base", "engine.water", "engine.fire", "engine.sound_emitters",
                                        "engine.scene_particles", "engine.wind", "engine.lighting.flicker",
                                        "engine.surface_fx"},  # (_check_behaviour_config's SurfaceFX check)

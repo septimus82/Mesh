@@ -6,10 +6,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections import defaultdict, deque
 from typing import Any
 
 worker_logs: defaultdict[Any, deque[str]] = defaultdict(lambda: deque(maxlen=30))
+
+
+async def loop_gaps(gaps: list[Any], over: float = 1.0) -> None:
+    """Until cancelled: add ``[when, seconds]`` (monotonic) each time this process's loop stood still longer than ``over``
+    seconds, so a session that ended says which side fell silent."""
+    last = time.monotonic()
+    while True:
+        await asyncio.sleep(0.1)
+        now = time.monotonic()
+        if now - last > over and len(gaps) < 40:
+            gaps.append([round(last, 3), round(now - last, 3)])
+        last = now
 
 
 async def command(proc: Any, cmd: str) -> Any:
