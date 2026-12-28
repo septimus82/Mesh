@@ -263,7 +263,7 @@ def _dialogue_choices(behaviour: Any, flag: Any) -> tuple[Doc, set[str]]:
             flags |= set(detail["values"])
             if len(choices) < CHOICES_MAX:
                 met = bool(behaviour._choice_is_available(choice))
-                items, counters = behaviour._choice_shortfalls(choice)
+                items, counters = behaviour._choice_shortfalls(choice, behaviour.window.game_state)
                 choices.append({"node": node_id, "choice": choice.get("text"), "id": choice.get("id"),
                                 "conditions_met": met, "selectable_now": met and node_id == showing, "used_up": used,
                                 **({k: v for k, v in detail.items() if k != "values"} if require or forbid else {}),

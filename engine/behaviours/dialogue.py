@@ -760,15 +760,15 @@ class Dialogue(Behaviour):
         for flag in choice.get("forbid_flags") or []:
             if flags.get(flag, False):
                 return False
-        items, counters = self._choice_shortfalls(choice)
+        items, counters = self._choice_shortfalls(choice, state)
         return not items and not counters  # (greyed like a flag-gated choice while the player lacks items or a fee)
 
-    def _choice_shortfalls(self, choice: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    def _choice_shortfalls(self, choice: dict[str, Any], state: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """What ``choice`` needs and the player is short of: ``(items, counters)``, each a row of what is called for
-        (``needed``) and what the player holds (``held``)."""
+        (``needed``) and what the player holds (``held``). ``state``: the game's state (None: nothing held)."""
         items: list[dict[str, Any]] = []
         counters: list[dict[str, Any]] = []
-        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        values = getattr(state, "values", None)
         if values is not None:
             held = _held(values).get_count
             items = [{"item": item, "needed": count, "held": held(item)} for item, count in choice_items_missing(choice, held)]
