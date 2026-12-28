@@ -122,18 +122,23 @@ def test_studios_conversation_tester_leaves_out_a_hidden_choice_while_unmet() ->
     assert cls._preview_listed(tester, [HIDDEN], {"flags": set(), "items": {}, "counters": {}}) == []  # (Next/End then)
 
 
-def test_the_tester_hides_a_used_up_choice_once_answer_as_the_game_does() -> None:
+def test_the_tester_hides_a_used_up_choice_once_answer_as_the_game_does_remembering_it_by_line_and_id() -> None:
     from engine import studio_inspector as si
 
     cls = next(c for c in vars(si).values() if isinstance(c, type) and hasattr(c, "_preview_listed"))
-    tester = SimpleNamespace(_preview_items_missing=lambda choice, state: [], _preview_counters_missing=cls._preview_counters_missing,
-                             _preview_items=cls._preview_items, _preview_once_key=cls._preview_once_key)
+    state: dict[str, Any] = {"flags": set(), "items": {}, "counters": {}, "node": "root"}
+    tester = SimpleNamespace(_preview_items_missing=lambda choice, st: [], _preview_counters_missing=cls._preview_counters_missing,
+                             _preview_items=cls._preview_items, _preview_once_key=cls._preview_once_key, preview=state,
+                             _preview_go=lambda node: None)
     once = {"id": "o", "text": "Once", "once": True, "when_unmet": "hide"}
     grey_once = {"id": "g", "text": "Grey once", "once": True}
-    state: dict[str, Any] = {"flags": set(), "items": {}, "counters": {}, "used": {"o", "g"}}
-    assert [c["id"] for c, _m, _b in cls._preview_listed(tester, [once, grey_once], state)] == ["g"]
-    state["used"] = set()
-    assert [c["id"] for c, _m, _b in cls._preview_listed(tester, [once, grey_once], state)] == ["o", "g"]
+    listed = lambda: [c["id"] for c, _m, _b in cls._preview_listed(tester, [once, grey_once], state)]  # noqa: E731
+    assert listed() == ["o", "g"]
+    cls._preview_choose(tester, once)  # (the tester's own pick records it, nothing filled in by hand)
+    cls._preview_choose(tester, grey_once)
+    assert listed() == ["g"]
+    state["node"] = "another"  # (the same id on another line is a different answer, as in the game)
+    assert listed() == ["o", "g"]
 
 
 class _Rows:
@@ -239,3 +244,61 @@ def test_two_choices_with_one_id_answer_with_the_one_that_is_shown() -> None:
     window.set_flag = lambda name, value: window.game_state.flags.__setitem__(name, value)
     dialogue._handle_submitted_choice({"id": "pay"})
     assert "wrong" not in window.game_state.flags and not dialogue._active  # (answered, ended by the shown one)
+
+
+def test_a_misspelt_value_greys_it_with_one_log_line_naming_the_value(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING"):
+        _dialogue, window = _talk([{"id": "a", "text": "a", "when_unmet": "gone", "require_flags": ["x"], "end": True}])
+    assert _listed(window) == {"a": True}
+    lines = [r.getMessage() for r in caplog.records if "when_unmet" in r.getMessage()]
+    assert len(lines) == 1 and "'gone'" in lines[0], lines
+
+
+def test_a_behaviour_config_that_is_no_object_does_not_break_mesh_validate(tmp_path: Any) -> None:
+    import json
+
+    from engine.scene_loader import SceneLoader
+
+    scene = _scene({"text": "a", "when_unmet": "gone"})
+    scene["entities"][0]["behaviour_config"] = ["not", "an", "object"]
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(scene), encoding="utf-8")
+    assert not any("when_unmet" in e for e in SceneLoader().validate_scene_file(str(path)).errors)
+
+
+def test_mesh_validate_finds_a_misspelt_value_in_a_behaviours_inline_params_and_in_a_prefab(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from engine.prefabs import get_prefab_manager
+    from engine.scene_loader import SceneLoader
+
+    bad = {"start": "root", "nodes": {"root": {"text": "Hi", "choices": [{"text": "a", "when_unmet": "Hide"}]}}}
+    inline = _scene({"text": "a"})
+    inline["entities"][0].update(behaviour_config={}, behaviours=[{"type": "Dialogue", "params": {"dialogue": bad}}])
+    keys = _scene({"text": "a"})
+    keys["entities"][0].update(behaviour_config={}, behaviours=[{"type": "Dialogue", "dialogue": bad}])
+    for scene in (inline, keys):
+        path = tmp_path / "room.json"
+        path.write_text(json.dumps(scene), encoding="utf-8")
+        errors = SceneLoader().validate_scene_file(str(path)).errors
+        assert len([e for e in errors if "when_unmet" in e and "'Hide'" in e]) == 1, errors
+    manager = get_prefab_manager()
+    prefab = {"id": "talker", "entity": {"sprite": "assets/placeholder.png", "behaviours": ["Dialogue"],
+                                         "behaviour_config": {"Dialogue": {"dialogue": bad}}}}
+    original = manager.resolve_with_variant
+    monkeypatch.setattr(manager, "resolve_with_variant", lambda prefab_id, variant_id: prefab if prefab_id == "talker" else original(prefab_id, variant_id))
+    scene = _scene({"text": "a"})
+    scene["entities"][0] = {"id": "n", "name": "N", "x": 0, "y": 0, "prefab_id": "talker"}
+    path.write_text(json.dumps(scene), encoding="utf-8")
+    errors = SceneLoader().validate_scene_file(str(path)).errors
+    assert any("when_unmet" in e and "'Hide'" in e for e in errors), errors
+
+
+def test_a_shared_id_is_looked_up_among_the_answers_shown_even_if_flags_change_meanwhile() -> None:
+    hidden = {"id": "pay", "text": "Pay (poor)", "require_flags": ["rich"], "when_unmet": "hide", "set_flags": {"wrong": True}, "end": True}
+    shown = {"id": "pay", "text": "Pay", "forbid_flags": ["rich"], "end": True}
+    dialogue, window = _talk([hidden, shown])
+    window.set_flag = lambda name, value: window.game_state.flags.__setitem__(name, value)
+    window.game_state.flags["rich"] = True  # (while the box is up: the hidden one is allowed now, the shown one no longer)
+    dialogue._handle_submitted_choice({"id": "pay"})
+    assert "wrong" not in window.game_state.flags and dialogue._active, "(the shown answer is gone: nothing is answered)"

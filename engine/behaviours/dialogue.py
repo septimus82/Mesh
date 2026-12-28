@@ -235,6 +235,7 @@ class Dialogue(Behaviour):
         self._has_played = False
         self._graph_active = False
         self._current_node_id: str | None = None
+        self._offered: list[dict[str, Any]] = []  # (the answers on screen now, hidden ones left out: what a submitted id is looked up among)
         self._choice_history: set[str] = set()
         self._last_actor: str | None = None
         self._ignore_interact_press_once: bool = False
@@ -763,10 +764,12 @@ class Dialogue(Behaviour):
             "text": node.get("text", ""),
         }
         rendered_choices: list[dict[str, Any]] = []
+        self._offered = []
         for choice in node.get("choices") or []:
             available = self._choice_is_available(choice)
             if not available and choice.get("hide_when_unmet"):
                 continue  # (not drawn, not counted, not reachable by key, mouse or pad; decided as the line appears)
+            self._offered.append(choice)
             rendered_choices.append(
                 {
                     "id": choice.get("id"),
@@ -886,8 +889,8 @@ class Dialogue(Behaviour):
             return
         choice_id = submitted_choice.get("id")
         choice = None
-        for candidate in node.get("choices", []):
-            if candidate.get("id") == choice_id and self._choice_is_available(candidate):  # (same id twice: the one shown)
+        for candidate in self._offered:  # (same id twice: the one shown that is allowed, never a hidden one that has become allowed since)
+            if candidate.get("id") == choice_id and self._choice_is_available(candidate):
                 choice = candidate
                 break
         if choice is None or not self._choice_is_available(choice):
