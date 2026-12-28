@@ -4,7 +4,6 @@ beside the first room's second door (they used to be put at the first pair's spo
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 from typing import Any
@@ -84,3 +83,45 @@ def test_in_and_out_by_the_first_pair(journey: dict[str, tuple[str, float, float
 def test_in_and_out_by_the_second_pair(journey: dict[str, tuple[str, float, float]]) -> None:
     assert _beside(journey["in_second"], journey["cellar_path"][0], SECOND[1]), journey["in_second"]
     assert _beside(journey["back_second"], journey["first_path"][0], SECOND[0]), journey["back_second"]
+
+
+def test_a_door_added_to_the_starter_cottage_can_be_used_both_ways(tmp_path: Path) -> None:
+    """D2 in the hidden real game: Studio's "Add door to Cottage" (no place given for the far door) in the starter village. The
+    player comes in by it and stands on the cottage's floor beside the new door, can walk, and goes back out by the far door
+    to the village door. (The far door used to hang outside the house, in the void.)"""
+    import json
+
+    from engine import project_ops as ops
+    from engine.project_scaffold import create_project
+    from engine.studio_project import Project
+
+    root = tmp_path / "game"
+    create_project(root, "Village", template_id="hd2d_rpg")
+    config = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    config.update(width=320, height=200, vsync=False, master_volume=0.0, tour_completed=True)
+    (root / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    project = Project(root, config["world_file"])
+    village_door = (480.0, 320.0)
+    project.current = "start"
+    with ops.in_project(root):
+        project.link_rooms("start", village_door, "cottage")
+    project.save()
+    (tmp_path / "elsewhere").mkdir()
+    with real_game(project, tmp_path / "elsewhere") as game:
+        game.enter("start")
+        room, x, y = _walk_through(game, village_door)
+        assert room.endswith(game.path("cottage").replace("\\", "/")), room
+        far = [e for e in ops.entities(project.scene("cottage")) if e.get("tag") == "door"][-1]
+        assert abs(x - far["x"]) < NEAR and abs(y - far["y"]) < NEAR, (x, y, far["x"], far["y"])
+        world = game.window.hd2d_world
+        box = ops.player_box(ops.primary_player_payload(ops.entities(project.scene("cottage"))))
+        for what, (px, py) in (("the new door", (far["x"], far["y"])), ("where the player stands", (x, y))):
+            fx, fy = (px + box[2]) / 32.0, (py + box[3]) / 32.0
+            assert any(world.stand(fx, fy, z, 0.3, 0.19) is not None for z, _s in world.heights_at(fx, fy)), f"no floor under {what}"
+        hero = game.player()
+        before = (hero.center_x, hero.center_y)
+        game.frames(40)
+        hero = game.player()
+        assert abs(hero.center_x - before[0]) < 2 and abs(hero.center_y - before[1]) < 2, "standing, not sent away or falling"
+        room, x, y = _walk_through(game, (far["x"], far["y"]))
+        assert room.endswith(game.path("start").replace("\\", "/")) and abs(x - village_door[0]) < NEAR and abs(y - village_door[1]) < NEAR

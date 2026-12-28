@@ -416,7 +416,7 @@ without a line here.
 ## Rooms and the world
 
 - **Doors and room changes** - `SceneTransition`, `SceneExit`; room edits `set_door` (door, passage or map art;
-  touch or interact), `link_rooms`. Arrival spots keep elevation and facing. In an HD-2D room a door's arrival spot is one the player can stand on and walk away from (never inside a wall), on the door's own floor when it has a height. A touch door the player is already in when
+  touch or interact), `link_rooms`. Arrival spots keep elevation and facing. Every pair of doors has arrival-spot names of its own (`from_<room>`, then `from_<room>_2`, ...), so a second door between two rooms leads to its own spot. `link_rooms` without `at_b` puts the other room's door where the player can stand and walk to from where it starts (and says so when there is no such place). In an HD-2D room a door's arrival spot is one the player can stand on and walk away from (never inside a wall), on the door's own floor when it has a height. A touch door the player is already in when
   the room loads (arrival, Continue, respawn) or its touch comes on doesn't fire until they step out and back in.
   A room that can't be entered (missing, not JSON, failing validation, or failing while it is built) is never loaded
   empty: the game says which room and why (a toast, the log, diagnostics `scene.room_entry_refused` / `_failed`) and
