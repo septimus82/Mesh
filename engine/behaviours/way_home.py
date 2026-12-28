@@ -11,7 +11,6 @@ from __future__ import annotations
 import heapq
 import itertools
 import math
-import weakref
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -119,18 +118,14 @@ class Planner:
         return search.state
 
 
-_PLANNERS: dict[int, Planner] = {}
-
-
 def planner_of(window: BehaviourWindow) -> Planner:
-    """The room's planner (one per window, dropped with it)."""
-    planner = _PLANNERS.get(id(window))
-    if planner is None:
-        planner = _PLANNERS[id(window)] = Planner()
-        try:
-            weakref.finalize(window, _PLANNERS.pop, id(window), None)
-        except TypeError:  # (a stand-in window that can't be weakly referenced: kept)
-            pass
+    """The room's planner, kept on the room itself (the HD-2D World, or the scene controller of a 2D room) and so gone with
+    it: no module-level cache. A 2D room's controller outlives its rooms: the planner drops what it holds when asked for
+    another room's (``Planner.poll``/``submit`` see another ``_sig``)."""
+    holder = world_of(window) or window.scene_controller or window
+    planner = vars(holder).get("_way_home_planner")
+    if not isinstance(planner, Planner):
+        planner = vars(holder)["_way_home_planner"] = Planner()
     return planner
 
 
