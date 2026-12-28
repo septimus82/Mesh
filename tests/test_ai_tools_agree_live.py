@@ -79,3 +79,37 @@ def test_an_ai_play_action_is_refused_while_a_panel_owns_the_keys(made: Any, pan
     assert runtime_debug._panels(studio.window) == []
     assert driver.start({"action": "interact"})["ok"] is True  # (closed: as before)
     driver.cancel("test over")
+
+
+# --------------------------------------------------------------------------------------- how far the player reaches
+
+
+@pytest.mark.parametrize(("radius", "distance"), [(None, 60), (None, 100), (200.0, 150), (200.0, 250), (40.0, 60),
+                                                  (40.0, 30)])
+def test_the_debugger_the_prompt_and_the_key_agree_on_how_far_the_player_reaches(
+        made: Any, radius: float | None, distance: int) -> None:  # noqa: F811
+    """A game that sets ``PlayerController.INTERACT_RADIUS`` has its own reach; E used it, the talk prompt and the
+    interaction debugger used the engine's 72."""
+    from engine import interaction
+    from engine.ui_overlays.providers import interact_prompt_provider
+
+    studio = made(HERO, GUIDE)
+    window = studio.window
+    hero = next(s for s in window.scene_controller.all_sprites if getattr(s, "mesh_id", None) == "hero")
+    controller = next(b for b in interaction._behaviour_list(hero) if hasattr(b, "_interact_reach"))
+    if radius is not None:
+        controller.INTERACT_RADIUS = radius  # (as a game's script does)
+    hero.center_x, hero.center_y = 600 - distance, 400
+    hero.mesh_entity_data["facing"] = "right"
+    window.ui_controller.dialogue_box.close()
+    if getattr(window, "main_menu_overlay", None) is not None:
+        window.main_menu_overlay.visible = False  # (the test window starts at the menu; a play-test has none)
+    debugger = runtime_diagnose.diagnose(studio, "guide")
+    prompt = interact_prompt_provider(window)
+    controller._perform_interaction()  # (the real key press, as PlayerController makes it)
+    pressed = window.ui_controller.dialogue_box.is_active()
+    expected = distance <= (radius or 72.0)
+    assert (debugger["available"], prompt is not None, pressed) == (expected, expected, expected), (
+        radius, distance, debugger["blocking"], prompt, pressed)
+    if radius is not None:
+        assert next(c for c in debugger["observed"] if c["code"] == "distance")["detail"]["radius"] == radius

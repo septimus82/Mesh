@@ -447,7 +447,8 @@ def _diagnose_playing(out: Doc, studio: Any, window: Any, project: Any, entity_i
 def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
     behaviours = interaction._eligible_behaviours(sprite, actor)
     world = getattr(window, "hd2d_world", None)  # (an HD-2D room: its character size scales the reach, as E has it)
-    radius = interaction._effective_radius(sprite, behaviours, interaction.reach(world))
+    asked = interaction.player_reach(window, actor)  # (the player's own reach: a game's INTERACT_RADIUS, as E has it)
+    radius = interaction._effective_radius(sprite, behaviours, interaction.reach(world, asked))
     at, me = interaction._position(sprite), interaction._position(actor)
     if at is None or me is None:
         return [_cond("distance", None, "Its position or the player's can't be read.")]
@@ -479,11 +480,11 @@ def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
     getter = getattr(window, "get_flag", None)
     entities = list(interaction._iter_scene_entities(window))
     winner = interaction._cycled(window, interaction.rank_interaction_candidates(  # (interact_next's choice too:
-        entities, actor=actor, get_flag=getter if callable(getter) else None, world=world), forget=False)  # only looks)
+        entities, actor=actor, max_dist=asked, get_flag=getter if callable(getter) else None, world=world), forget=False)  # only looks)
     ranked: list[Doc] = []
     for entity in entities:
         candidate = interaction._candidate_from_entity(entity, actor=actor, actor_pos=me,
-                                                       max_dist=interaction.reach(world),
+                                                       max_dist=interaction.reach(world, asked),
                                                        get_flag=getter if callable(getter) else None, world=world)
         if candidate is not None:
             ranked.append({"entity_id": candidate.entity_id, "name": getattr(entity, "mesh_name", None),

@@ -481,10 +481,25 @@ def cycle_interaction(
 _CYCLE: "weakref.WeakKeyDictionary[Any, tuple[frozenset[int], int]]" = weakref.WeakKeyDictionary()
 
 
+def player_reach(window: Any, actor: Any | None = None) -> float | None:
+    """What the player's own ``PlayerController`` asks of ``reach`` (E and R do): its ``INTERACT_RADIUS`` when a game set
+    one, else None (the engine's reach, which follows the room's character size). Whoever else asks what the player can
+    use (the prompt, the interaction debugger) asks here, so nothing disagrees with the key."""
+    actor = _find_actor(window, actor)
+    for behaviour in _behaviour_list(actor) if actor is not None else ():
+        asked = getattr(behaviour, "_interact_reach", None)
+        if callable(asked):
+            value = asked()
+            return None if value is None else float(value)
+    return None
+
+
 def _window_ranked(window: Any, actor: Any | None, max_dist: float | None) -> list[InteractionCandidate]:
     actor = _find_actor(window, actor)
     if actor is None:
         return []
+    if max_dist is None:  # (the prompt asks with none: the player's own reach, as E asks it)
+        max_dist = player_reach(window, actor)
     getter = getattr(window, "get_flag", None)
     return rank_interaction_candidates(
         _iter_scene_entities(window),
