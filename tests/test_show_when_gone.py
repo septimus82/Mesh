@@ -126,6 +126,7 @@ def test_its_own_flags_and_its_show_when_must_both_allow(play: Play) -> None:
 
 
 def test_the_player_with_a_show_when_is_never_taken_out_of_the_room(play: Play) -> None:
+    """Guards the player's exemption (entity_passes_flag_gates), not the Show when reader: taking the exemption out fails it."""
     hero = {**player(), "behaviours": ["Health", "ConditionalActivator"],
             "behaviour_config": {"Health": {"max_hp": 10, "hp": 10}, **SHOWN_BY_ON}}
     play.write_room(hero)
