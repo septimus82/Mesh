@@ -266,6 +266,7 @@ def _dialogue_choices(behaviour: Any, flag: Any) -> tuple[Doc, set[str]]:
                 items, counters = behaviour._choice_shortfalls(choice, behaviour.window.game_state)
                 choices.append({"node": node_id, "choice": choice.get("text"), "id": choice.get("id"),
                                 "conditions_met": met, "selectable_now": met and node_id == showing, "used_up": used,
+                                **({"hidden_while_unmet": True} if choice.get("hide_when_unmet") else {}),
                                 **({k: v for k, v in detail.items() if k != "values"} if require or forbid else {}),
                                 **({"items_short": items} if items else {}),  # (item, needed, held)
                                 **({"counters_short": counters} if counters else {})})

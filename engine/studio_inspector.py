@@ -1186,6 +1186,9 @@ class InspectorMixin:
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         half = (width - 6) // 2
         row.add(self._toggle("Choice once", bool(choice.get("once")), lambda on: save(once=on), half))
+        row.add(self._toggle("Hide until allowed", choice.get("when_unmet") == "hide", lambda on: save(hide_when_unmet=on), half))
+        rows.add(row)
+        row = gui.UIBoxLayout(vertical=False, space_between=6)
         row.add(self._button("Delete choice", lambda: self._delete_choice(target, node_id, index), width=half, style=S_DANGER))
         rows.add(row)
 
@@ -1231,15 +1234,12 @@ class InspectorMixin:
             rows.add(self._label(speaker, bold=True, size=11))
             rows.add(self._label(str(node.get("text", "")), size=11, width=width))
             choices = [c if isinstance(c, dict) else {"text": str(c)} for c in node.get("choices") or []]
-            for choice in choices:
-                missing = [f for f in choice.get("require_flags") or [] if f not in state["flags"]]
-                blocked = [f for f in choice.get("forbid_flags") or [] if f in state["flags"]]
-                missing = missing + [item for item, _count in self._preview_items_missing(choice, state)]
-                missing = missing + [f"{name} {amount:g}" for name, amount in self._preview_counters_missing(choice, state)]
+            listed = self._preview_listed(choices, state)
+            for choice, missing, blocked in listed:
                 reason = f"  (needs {_names(missing)})" if missing else (f"  (not with {_names(blocked)})" if blocked else "")
                 rows.add(self._button(_short(choice.get("text", ""), 30) + reason, partial(self._preview_choose, choice), width=width,
                                       disabled=bool(missing or blocked)))
-            if not choices:
+            if not listed:
                 rows.add(self._button("Next" if node.get("next") else "End", lambda: self._preview_go(node.get("next")), width=120,
                                       style=S_ACTIVE))
         if state.get("counters"):
@@ -1248,6 +1248,24 @@ class InspectorMixin:
         row.add(self._button("Restart", lambda: self._start_preview(entity, state["flags"]), width=100))
         row.add(self._button("Back to editing", self._end_preview, width=150))
         rows.add(row)
+
+    def _preview_listed(self, choices: list[dict[str, Any]], state: dict[str, Any]) -> list[tuple[dict[str, Any], list[str], list[str]]]:
+        """The choices the tester lists, each with what the pretend player lacks and what blocks it: the game's rule, so a
+        choice with ``when_unmet: "hide"`` is left out while any of it applies (and a line with none left offers Next/End)."""
+        listed = []
+        for choice in choices:
+            missing = [f for f in choice.get("require_flags") or [] if f not in state["flags"]]
+            blocked = [f for f in choice.get("forbid_flags") or [] if f in state["flags"]]
+            missing = missing + [item for item, _count in self._preview_items_missing(choice, state)]
+            missing = missing + [f"{name} {amount:g}" for name, amount in self._preview_counters_missing(choice, state)]
+            used = bool(choice.get("once")) and self._preview_once_key(choice) in state.get("used", ())
+            if not ((missing or blocked or used) and choice.get("when_unmet") == "hide"):
+                listed.append((choice, missing, blocked))
+        return listed
+
+    @staticmethod
+    def _preview_once_key(choice: dict[str, Any]) -> str:
+        return str(choice.get("id") or choice.get("text") or "")
 
     @staticmethod
     def _preview_items(choice: dict[str, Any], key: str) -> list[tuple[str, int]]:
@@ -1273,6 +1291,8 @@ class InspectorMixin:
 
     def _preview_choose(self, choice: dict[str, Any]) -> None:
         state = self.preview or {}
+        if choice.get("once"):
+            state.setdefault("used", set()).add(self._preview_once_key(choice))  # (a "Choice once" answer taken: gone, if hidden)
         items = state.setdefault("items", {})
         for item_id, count in self._preview_items(choice, "take_item"):
             items[item_id] = max(0, items.get(item_id, 0) - count)
