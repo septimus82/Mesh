@@ -68,13 +68,31 @@ def counters_missing(needed: Mapping[str, float], value: Callable[[str], float])
     return [(name, amount) for name, amount in needed.items() if value(name) < amount]
 
 
+WHEN_UNMET_VALUES = ("grey", "hide")  # a choice's ``when_unmet``: how it shows while its conditions aren't met
+
+
+def choice_when_unmet_errors(dialogue: Any) -> list[str]:
+    """Every choice of a ``dialogue`` config whose ``when_unmet`` is neither ``"grey"`` nor ``"hide"`` (for the scene
+    validator, which refuses it: the game would otherwise grey the choice out, giving away what the author meant to hide)."""
+    errors: list[str] = []
+    for node_id, node in _dialogue_entries(dialogue):
+        for choice in (node.get("choices") if isinstance(node, dict) else None) or []:
+            if isinstance(choice, dict) and choice.get("when_unmet") is not None and choice.get("when_unmet") not in WHEN_UNMET_VALUES:
+                errors.append(f"dialogue line '{node_id}', choice '{choice.get('text')}': when_unmet must be \"hide\" "
+                              f"(or \"grey\", the default), not {choice.get('when_unmet')!r}")
+    return errors
+
+
+def _dialogue_entries(dialogue: Any) -> list[tuple[Any, Any]]:
+    nodes = dialogue.get("nodes") if isinstance(dialogue, dict) else None
+    return list(nodes.items()) if isinstance(nodes, dict) else [(n.get("id"), n) for n in nodes or [] if isinstance(n, dict)]
+
+
 def choice_item_errors(dialogue: Any) -> list[str]:
     """What is malformed in the ``give_item`` / ``take_item`` / ``require_items`` / ``require_counters`` of every
     choice of a ``dialogue`` config (``{"nodes": {...}}``, nodes as an object or a list), for the scene validator."""
-    nodes = dialogue.get("nodes") if isinstance(dialogue, dict) else None
-    entries = list(nodes.items()) if isinstance(nodes, dict) else [(n.get("id"), n) for n in nodes or [] if isinstance(n, dict)]
     errors: list[str] = []
-    for node_id, node in entries:
+    for node_id, node in _dialogue_entries(dialogue):
         for choice in (node.get("choices") if isinstance(node, dict) else None) or []:
             if not isinstance(choice, dict):
                 continue
@@ -426,6 +444,7 @@ class Dialogue(Behaviour):
                 "take_item": self._normalize_items(choice_data, "take_item"),
                 "require_counters": self._normalize_required_counters(choice_data),
                 "once": bool(choice_data.get("once", False)),
+                "hide_when_unmet": choice_data.get("when_unmet") == "hide",
                 "once_key": self._once_key(node_id, choice_data),
             }
             normalized.append(choice)
@@ -738,6 +757,8 @@ class Dialogue(Behaviour):
         rendered_choices: list[dict[str, Any]] = []
         for choice in node.get("choices") or []:
             available = self._choice_is_available(choice)
+            if not available and choice.get("hide_when_unmet"):
+                continue  # (not drawn, not counted, not reachable by key, mouse or pad; decided as the line appears)
             rendered_choices.append(
                 {
                     "id": choice.get("id"),

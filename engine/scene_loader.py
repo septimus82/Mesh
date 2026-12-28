@@ -13,7 +13,7 @@ from engine.swallowed_exceptions import _log_swallow
 
 from .behaviours import load_builtin_behaviours
 from .behaviours.base import param_kind
-from .behaviours.dialogue import choice_item_errors
+from .behaviours.dialogue import choice_item_errors, choice_when_unmet_errors
 from .behaviours.registry import get_behaviour_info, get_behaviour_param_defs
 from .behaviours.utils import build_behaviour_config_map
 from .diagnostics import error as diag_error
@@ -1148,6 +1148,8 @@ class SceneLoader:
         drops the entity or blocks a save)."""
         for problem in choice_item_errors(dialogue):
             report.add_warning(f"{where}: {problem}")
+        for problem in choice_when_unmet_errors(dialogue):
+            report.add_error(f"{where}: {problem}")
 
     def _validate_behaviour_config_section(
         self,
