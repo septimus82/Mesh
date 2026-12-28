@@ -129,7 +129,8 @@ class PatternAttacker(Behaviour):
         self.resting = Cooldown()
         self.home = centre_m(entity)
         self._way = WayHome()  # (the way home when its straight walk is blocked)
-        self._home_z, self._home_z_of = elevation_of(entity), self.home  # (the level its home is on, and the home it is for)
+        self._home_z = elevation_of(entity)  # (the level its home is on, and the home it is for)
+        self._home_z_of: tuple[float, float] | None = self.home
         self.target: Any | None = None
         self.run: AttackRun | None = None
         self._warned_short = False
@@ -324,7 +325,7 @@ class PatternAttacker(Behaviour):
         home, its home is here now."""
         me = centre_m(self.entity)
         if math.dist((me[0] - dx / PX, me[1] - dy / PX), self.home) < 0.1:
-            self.home = me
+            self.home, self._home_z_of = me, None  # (even straight down: x and y the same, the level is not)
             self._home_level()
 
     def _home_level(self) -> None:

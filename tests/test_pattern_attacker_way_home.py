@@ -421,8 +421,8 @@ def _lure(wolf: PatternAttacker, start: tuple[float, float, float]) -> None:
 def test_in_hd2d_a_home_the_room_put_down_on_a_floor_is_on_that_floor() -> None:
     """Made 5 m up over a platform at 2 m, the room puts it on the platform (engine.hd2d.runtime: ``put_down``)."""
     room, wolf = _hd2d_room(_world(), home=(24.0, 11.0, 5.0), start=(24.0, 11.0, 5.0))
-    _lure(wolf, (24.0 + 5 / PX, 11.0, 2.0))
-    wolf.put_down(5.0, 0.0)
+    _lure(wolf, (24.0, 11.0, 2.0))  # (put straight down: x and y as they were)
+    wolf.put_down(0.0, 0.0)
     original = wolf.home
     assert original == centre_m(wolf.entity)
     _lure(wolf, (16.0, 3.0, 0.0))  # (lured down, let go)
