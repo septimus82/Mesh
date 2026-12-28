@@ -845,7 +845,7 @@ def _weather_lines(label: str, before: Doc, after: Doc) -> list[str]:
 
 _BEHAVIOUR_WORDS = {
     ("ConditionalActivator", "require_flags"): "shows only when these flags are set",
-    ("ConditionalActivator", "forbid_flags"): "is hidden once these flags are set",
+    ("ConditionalActivator", "forbid_flags"): "is gone from the room once these flags are set",
     ("ConditionalActivator",): "shows only when (flags)",
     ("Dialogue", "require_flags"): "can be talked to when these flags are set",
     ("Dialogue", "forbid_flags"): "can't be talked to once these flags are set",

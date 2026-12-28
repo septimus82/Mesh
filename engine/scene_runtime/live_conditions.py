@@ -1,8 +1,9 @@
 """Conditions that work while playing (#951, #653; owner decisions of 2026-12-26).
 
-An object with ``require_flags`` / ``forbid_flags`` of its own, or of its template, is in the room only while the flags
-allow. The room's loader leaves it out by the same rule (``engine.scene_entity_gating``); here the rule is asked again when
-a flag it reads changes, once a frame after the room's update. Gone means gone: no picture, wall, behaviour, light or
+An object with ``require_flags`` / ``forbid_flags`` of its own, or of its template, or a "Show when" (its
+ConditionalActivator), is in the room only while the flags allow. The room's loader leaves it out by the same rule
+(``engine.scene_entity_gating``); here the rule is asked again when a flag it reads changes, once a frame after the
+room's update. Gone means gone: no picture, wall, behaviour, light or
 sound, as if the room had never had it. Nothing that reads the room's objects needs to know.
 
 - Going is not dying: no ``died``, no drops, no quest step, and room memory doesn't note it as removed.
@@ -15,7 +16,8 @@ sound, as if the room had never had it. Nothing that reads the room's objects ne
 - Everything is decided by the flags as they were when the frame's look began; what a change sets off is seen the next frame.
 - Once another room is asked for (a door, a load, New Game, a respawn), the flags may be another game's: nothing comes or
   goes in the old one any more.
-- The player is always there (entity_passes_flag_gates). "Show when" (ConditionalActivator) is another thing: it hides an object that stays.
+- The player is always there (entity_passes_flag_gates). "Show when" is a condition like the others (owner decision of
+  2026-12-28: a hidden object is gone, not just unseen); its ConditionalActivator stays for what a game makes itself.
 """
 
 from __future__ import annotations
@@ -30,11 +32,12 @@ from engine.lighting.occluders import build_entity_occluders_from_scene_payload
 from engine.logging_tools import get_logger
 from engine.physics_model import entity_aabb
 from engine.save_runtime import entity_state
-from engine.scene_entity_gating import _normalize_flag_list, entity_passes_flag_gates
+from engine.scene_entity_gating import entity_passes_flag_gates, gate_flags
 from engine.scene_runtime.transitions import change_coming
 
 logger = get_logger(__name__)
 ROOM_EVENT = "scene_loaded"
+HOLD_FRAMES = 10  # at most this many frames an object stays for events it listens to before it goes
 REASON = "condition"  # why a save holds the record of an object that isn't there (``saved_entities.unresolved``)
 
 
@@ -51,6 +54,7 @@ class _Gated:
     told: bool = False  # ... and its behaviours' ``on_event``
     wall: bool = False  # it is a wall when it is there
     placed: bool = False  # just put there: does the player stand in it?
+    held: int = 0  # frames it has stayed for an event it listens to (up to HOLD_FRAMES)
 
 
 class LiveConditions:
@@ -98,6 +102,8 @@ class LiveConditions:
             if g.over:
                 continue
             wanted = entity_passes_flag_gates(g.entity, get_flag=lambda name, _default: values[name])
+            if g.here and wanted:
+                g.held = 0
             if g.here and not wanted:
                 going.append(g)
             elif wanted and not g.here:
@@ -152,6 +158,11 @@ class LiveConditions:
         if any(getattr(b, "talking", False) is True for b in getattr(sprite, "mesh_behaviours_runtime", None) or ()):
             self._again = True
             return
+        if g.held < HOLD_FRAMES and self._asked(sprite):  # (an event of its own is on its way: it comes in its turn, then this
+            g.held += 1  # is asked again; an object that keeps sending itself events is let go after HOLD_FRAMES)
+            self._again = True
+            return
+        g.held = 0
         state = entity_state.serialize_entity(sprite)
         g.record = state.to_dict() if state is not None else None
         g.layer = next((name for name, layer in self.controller.layers.items() if sprite in layer), g.layer)
@@ -166,7 +177,21 @@ class LiveConditions:
         self._shadow(g)
         self._changed()
 
+    def _asked(self, sprite: Any) -> bool:
+        """The queue holds an event one of its behaviours says it listens to (not the room's own start)."""
+        queued = {e.type for e in self.controller.window._mesh_event_queue} - {ROOM_EVENT}
+        for behaviour in getattr(sprite, "mesh_behaviours_runtime", None) or ():
+            getter = getattr(behaviour, "subscribed_event_types", None)
+            heard = getter() if callable(getter) else None
+            if heard is None:  # (hears everything: only what it says it waits for counts, if it says)
+                waits = getattr(behaviour, "waits_for_events", None)
+                heard = waits() if callable(waits) else None
+            if heard and queued & heard:
+                return True
+        return False
+
     def _come(self, g: _Gated) -> None:
+        g.held = 0
         controller, bus = self.controller, self.controller.window.event_bus
         before = bus.listeners(ROOM_EVENT) if bus is not None else ()
         if g.sprite is None:
@@ -267,4 +292,5 @@ def _held_out(sprite: Any) -> bool:
 
 
 def _flags_of(entity: dict[str, Any]) -> list[str]:
-    return _normalize_flag_list(entity.get("require_flags")) + _normalize_flag_list(entity.get("forbid_flags"))
+    need, never = gate_flags(entity)
+    return need + never

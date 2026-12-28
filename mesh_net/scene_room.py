@@ -568,7 +568,7 @@ def hd2d_world(scene: dict[str, Any], root: Path) -> World | None:
 def flag_gates(scene: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
     """The ids of what depends on game flags, which a shared room does not have: structures (``show_when``, #802),
     entities (``require_flags``/``forbid_flags``: engine.scene_entity_gating, which leaves them out of the room) and
-    entities whose ConditionalActivator has flags (it hides them and takes them out of the solids)."""
+    entities whose ConditionalActivator has flags ("Show when": a window leaves them out the same way)."""
     settings = scene.get("settings")
     hd2d = settings.get("hd2d") if isinstance(settings, dict) else None
     structures = [str(s.get("id")) for s in (hd2d.get("structures") if isinstance(hd2d, dict) else None) or ()
@@ -881,20 +881,16 @@ class SceneRoom:
             gates = {str(s.get("id")): s.get("show_when") for s in scene["settings"]["hd2d"].get("structures") or ()
                      if isinstance(s, dict)} if structures else {}
             hide = frozenset(i for i in structures if not fresh(gates[i] or {}))
-            kept = [e for e in scene["entities"] if str(e.get("id")) not in entities or fresh(e)]
-            # (a window keeps a hidden ConditionalActivator's entity, invisible: here it stays, neither solid nor run)
-            inert = {str(e.get("id")) for e in kept if str(e.get("id")) in activated
-                     and not fresh(activator_gate(e) or {})}
+            # (a window leaves out what its flags keep out, a "Show when" too: the same rule here)
+            kept = [e for e in scene["entities"] if str(e.get("id")) not in {*entities, *activated} or fresh(e)]
             self.stripped += [f"structure '{i}' depends on game flags: {'hidden' if i in hide else 'shown'}, as with "
                               "no flag set" for i in structures]
             shown = {str(e.get("id")) for e in kept}
             self.stripped += [f"entity '{i}' depends on game flags: {'shown' if i in shown else 'left out'}, as with no "
                               "flag set" for i in entities]
             self.stripped += [f"entity '{i}' depends on game flags (ConditionalActivator): "
-                              f"{'hidden, so neither solid nor run' if i in inert else 'shown'}, as with no flag set"
-                              for i in activated]
-            scene["entities"] = [{"id": e["id"], "x": e.get("x", 0.0), "y": e.get("y", 0.0)}
-                                 if str(e.get("id")) in inert else e for e in kept]
+                              f"{'shown' if i in shown else 'left out'}, as with no flag set" for i in activated]
+            scene["entities"] = kept
         else:
             found += flag_reasons(scene)
         self.world = hd2d_world(scene, root)  # HD-2D: the one collision world; None for a 2D room

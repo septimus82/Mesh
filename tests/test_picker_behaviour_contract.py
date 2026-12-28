@@ -314,11 +314,10 @@ def _picture_flag_kept(g: RealGame) -> None:
 
 
 def _shown_by_flag(g: RealGame) -> None:
-    ghost = g.named("Ghost")
-    assert not ghost.visible
+    assert g.named("Ghost") is None  # (not in the room until its flag is set: 2026-12-28)
     g.window.set_flag("haunted", True)
     g.frames(2)
-    assert ghost.visible
+    assert g.named("Ghost").visible
 
 
 def _shown_by_flag_kept(g: RealGame) -> None:

@@ -164,8 +164,8 @@ def test_its_own_flags_hidden_by_show_when_and_a_door_used_up(made: Any) -> None
     studio = made(HERO, shown)
     studio.window.on_update(1 / 60)
     out = _diag(studio, "door")
-    assert out["blocking"]["code"] == "shown" and "Show when" in out["blocking"]["message"]
-    assert _observed(out, "shown")["detail"]["show_when"]["unmet"] == ["lights_on"] and out["flags"]["lights_on"] is False
+    assert out["blocking"]["code"] == "in_room" and "Show when" in out["blocking"]["message"]  # (not there until it shows)
+    assert _observed(out, "in_room")["detail"]["unmet"] == ["lights_on"] and out["flags"]["lights_on"] is False
     studio.window.set_flag("lights_on", True)
     studio.window.on_update(1 / 60)
     door = _sprite(studio, "door")
@@ -258,13 +258,12 @@ def test_a_touch_door_hidden_by_show_when_isnt_set_off_until_it_shows(made: Any,
     studio.window.on_update(1 / 60)
     _place(studio, 150, 100)  # (walked back in)
     studio.window.on_update(1 / 60)
-    door = next(b for b in _sprite(studio, "door").mesh_behaviours_runtime if type(b).__name__ == "SceneTransition")
-    assert requested == [] and door._requested is False  # (the game: hidden, walking into it does nothing)
+    assert requested == [] and runtime_diagnose._find_sprite(studio.window, "door") is None  # (the game: not there, walking in does nothing)
     out = _diag(studio, "door")
-    assert out["how"] == "touch" and out["available"] is False and out["blocking"]["code"] == "shown"
-    assert out["touch"]["on_contact"] is False and "Show when" in out["blocking"]["message"]
+    assert out["available"] is False and out["blocking"]["code"] == "in_room" and "Show when" in out["blocking"]["message"]
     studio.window.set_flag("has_key", True)
     _place(studio, 400, 100)  # (shown now; away from it)
+    studio.window.on_update(1 / 60)  # (it appears at the end of this frame)
     studio.window.on_update(1 / 60)  # (a frame out of the doorway it was arrived in: walking back in is a crossing)
     away = _diag(studio, "door")
     assert away["available"] is False and away["blocking"]["code"] == "overlapping" and away["touch"]["on_contact"]

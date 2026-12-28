@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 
 from ..pathfinding import NavGrid
+from ..scene_entity_gating import flag_names as flag_names  # (moved there: the room's loader reads it too)
 from .registry import get_behaviour_info
 
 if TYPE_CHECKING:
@@ -173,16 +174,6 @@ def parse_flag_list(text: str) -> list[str]:
 def merge_entity_data(entity: Any, config: dict[str, Any] | None) -> dict[str, Any]:
     """A behaviour's settings: the entity's own fields, then what its behaviour config says."""
     return {**(getattr(entity, "mesh_entity_data", {}) or {}), **(config or {})}
-
-
-def flag_names(value: Any) -> list[str]:
-    """The flags a behaviour's setting names: a list's items, or text split on "," and ";"; blanks dropped. (An object's
-    own ``require_flags`` is read by scene_entity_gating, which takes text as one flag.)"""
-    if isinstance(value, str):
-        value = value.replace(";", ",").split(",")
-    if not isinstance(value, (list, tuple)):
-        return []
-    return [name for entry in value if (name := str(entry or "").strip())]
 
 
 def payload_matches(wanted: dict[str, Any], payload: dict[str, Any]) -> bool:
