@@ -5,7 +5,7 @@ set_campfire: a step Studio refuses fails this test) and played in a 2D room and
 The lever (ToggleSwitch) has the first "Set a flag" on `switch_toggled` (`state` "True" sets the flag); an object holds one
 of each behaviour, so ANOTHER object in the room has the second ("False" clears it). The lamp has Show when on that flag
 (a `LightSource` in 2D; a `Campfire` with `flame` and `smoke` off in HD-2D, where a LightSource gives no light); the gate
-that opens has Show when's "hide while" list. Pull, leave, return, save, load: all agree every time; in 2D the lamp's light
+that opens has Show when's "Gone once set" list. Pull, leave, return, save, load: all agree every time; in 2D the lamp's light
 is the room's (the lighting has its light), not only its picture.
 
 Real hidden windows, the production SaveManager. GL-gated: set MESH_GL_SMOKE=1.

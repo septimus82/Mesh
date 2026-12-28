@@ -590,6 +590,9 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
 - An entity with `require_flags` and/or `forbid_flags` is in the room only while the flags allow, also while playing: when
   a flag changes it is gone, or there, in the next frame. Gone means gone: no picture, wall, shadow, behaviour, light or
   sound, and nothing finds it.
+- An object that gives something with its last answer (gold, a flag, an action list) and goes with that same answer uses
+  Show when, not `require_flags` / `forbid_flags` of its own: with its own flags, "Set a flag" and action lists don't run
+  any more once those flags are gone.
 - A prefab's condition counts for every entity placed from it, written beside its `entity` or inside it (inside counts
   first). An entity's own list replaces the prefab's, each of the two by itself; an empty list lifts it.
 - Going is not dying: no `died`, no drops, no quest step. In the same visit it comes back as it went, its health and place
