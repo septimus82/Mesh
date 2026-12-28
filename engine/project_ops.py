@@ -457,7 +457,9 @@ def points_text(value: Any) -> str:
 
 
 def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, value: Any) -> Doc:
-    """Set one setting of one of the object's behaviours (checked against the behaviour's fields)."""
+    """Set one setting of one of the object's behaviours (checked against the behaviour's fields). The value
+    REPLACES the setting as a whole, an object too (to change one key of an object setting and keep the rest, use
+    set_behaviour_params, which merges objects)."""
     fields = _fields(behaviour)
     if param not in fields:
         raise OpError(f"{behaviour} has no setting called '{param}'.")
@@ -468,6 +470,32 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
     with _check_behaviour_config(entity, behaviour, param):  # an environment behaviour's settings, as the game reads them
         entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})[param] = coerce_field(fields[param], value)
     return _checked(scene, out)
+
+
+def _merge_objects(current: Doc, patch: Doc) -> Doc:
+    merged = dict(current)
+    for key, value in patch.items():
+        merged[key] = _merge_objects(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) \
+            else copy.deepcopy(value)
+    return merged
+
+
+def set_behaviour_params(scene: Doc, entity_id: str, behaviour: str, params: Doc) -> Doc:
+    """Give an object a behaviour if it lacks it, then change the settings in ``params``: one change, alone or in a
+    batch, in Studio or in the files. An object value is MERGED into the setting's current object, at every depth (so a
+    patch like {"dialogue": {"speaker": "Captain"}} keeps the rest of the conversation); a list or a plain value
+    replaces the setting. To replace a whole object setting, use set_behaviour_param."""
+    if not isinstance(params, dict):
+        raise OpError("params must be an object of settings, like {\"max_hp\": 9}.")
+    out = scene
+    if behaviour not in entity_behaviours(find_entity(scene, entity_id)):
+        out = add_behaviour(out, entity_id, behaviour)
+    for param, value in params.items():
+        current = ((find_entity(out, entity_id).get("behaviour_config") or {}).get(behaviour) or {}).get(param)
+        if isinstance(value, dict) and isinstance(current, dict):
+            value = _merge_objects(current, value)
+        out = set_behaviour_param(out, entity_id, behaviour, str(param), value)
+    return out
 
 
 # --- dialogue -------------------------------------------------------------------------------

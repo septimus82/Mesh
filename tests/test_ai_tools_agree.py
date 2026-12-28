@@ -165,3 +165,171 @@ def test_the_one_rule_is_ops_find_by_ref() -> None:
         ops.entity_ref(room, "Twin")
     with pytest.raises(ops.OpError, match="2 objects have the id 'dup'"):
         ops.entity_ref({"entities": [{"id": "dup", "name": "A"}, {"id": "dup", "name": "B"}]}, "dup")
+
+
+# --------------------------------------------------------------------------------------- one change, every way
+
+DIALOGUE = {"speaker": "Guide", "start": "root", "nodes": {
+    "root": {"text": "I am the guide.", "choices": [{"id": "ask", "text": "Who are you?", "next": "who"}]},
+    "who": {"text": "A guide."}}}
+
+
+def _talker(root_dir: Path, name: str, **extra: Any) -> Path:
+    person = _person("guide", "Guide", "I am the guide.")
+    person["behaviour_config"]["Dialogue"]["dialogue"] = json.loads(json.dumps(DIALOGUE))
+    person.update(extra)
+    return _project(root_dir, name, person)
+
+
+def _set_params(params: dict[str, Any], behaviour: str = "Dialogue") -> dict[str, Any]:
+    return {"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "guide", "behaviour_name": behaviour,
+            "params": params}
+
+
+def _the_room_after(root: Path, how: str, operations: list[dict[str, Any]]) -> dict[str, Any]:
+    """The room after ``operations`` (``set_behaviour_params`` and the like) run the way ``how`` says."""
+    from engine import authoring, authoring_session
+    from engine.ai_ops import AIOps
+
+    if how == "apply_ops, alone":  # (Studio closed: the authoring path)
+        result = tools.apply_ops(operations, str(root))
+    elif how == "apply_ops, mixed batch":  # (an operation Studio can't take: the file path, operation by operation)
+        result = tools.apply_ops([*operations, MIXED], str(root))
+    elif how == "AIOps":
+        result = AIOps(base_dir=root).apply_job({"operations": operations})
+    elif how == "proposal, accepted":  # (Studio open: the translated changes are staged, then run on its project)
+        changes = tools._studio_changes(operations, str(root))
+        assert changes is not None
+        project = authoring_session.open_project(root)
+        result = authoring.apply(project, changes)
+        project.save()
+    else:
+        raise AssertionError(how)
+    json.dumps(result, default=str)
+    return json.loads((root / ROOM).read_text(encoding="utf-8"))
+
+
+HOWS = ["apply_ops, alone", "apply_ops, mixed batch", "AIOps", "proposal, accepted"]
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_a_partial_change_keeps_the_rest_of_the_conversation(tmp_path: Path, how: str) -> None:
+    """The audit's case: {"dialogue": {"speaker": "Captain"}} changed the speaker and erased every line."""
+    root = _talker(tmp_path, "partial")
+    room = _the_room_after(root, how, [_set_params({"dialogue": {"speaker": "Captain"}})])
+    dialogue = next(e for e in room["entities"] if e["id"] == "guide")["behaviour_config"]["Dialogue"]["dialogue"]
+    assert dialogue == {**DIALOGUE, "speaker": "Captain"}
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_objects_merge_at_every_depth_and_lists_are_replaced_whole(tmp_path: Path, how: str) -> None:
+    root = _talker(tmp_path, "deep")
+    patch = {"dialogue": {"nodes": {"root": {"text": "Welcome.", "choices": [{"id": "bye", "text": "Bye", "next": "who"}]},
+                                    "end": {"text": "Goodbye."}}}}
+    room = _the_room_after(root, how, [_set_params(patch)])
+    nodes = next(e for e in room["entities"] if e["id"] == "guide")["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]
+    assert nodes["who"] == {"text": "A guide."}  # (a node the patch didn't name stays)
+    assert nodes["end"] == {"text": "Goodbye."}  # (a new one is added)
+    assert nodes["root"] == {"text": "Welcome.", "choices": [{"id": "bye", "text": "Bye", "next": "who"}]}  # (a list: whole)
+
+
+def test_the_ways_to_make_one_change_leave_the_same_room(tmp_path: Path) -> None:
+    """Whatever carries it, one change gives one room: the same bytes on disk, however it came."""
+    patches = [{"dialogue": {"speaker": "Captain"}}, {"dialogue": {"nodes": {"who": {"text": "Someone."}}}},
+               {"once": True, "dialogue": {"start": "who"}}, {"dialogue": {"nodes": {"extra": {"text": "More."}}}}]
+    rooms = []
+    for index, how in enumerate(HOWS):
+        root = _talker(tmp_path, f"same_{index}")
+        for patch in patches:
+            _the_room_after(root, how, [_set_params(patch)])
+        rooms.append((root / ROOM).read_bytes())
+    assert len(set(rooms)) == 1
+
+
+def test_set_behaviour_param_replaces_a_whole_setting_and_says_so() -> None:
+    from engine import authoring
+
+    summary = next(row["summary"] for row in authoring.describe() if row["op"] == "set_behaviour_param")
+    assert "REPLACES" in summary and "set_behaviour_params" in summary
+    merged = next(row["summary"] for row in authoring.describe() if row["op"] == "set_behaviour_params")
+    assert "MERGED" in merged
+    mine = _person("guide", "Guide", "Hi.")
+    room = {"entities": [mine]}
+    replaced = ops.set_behaviour_param(room, "guide", "Dialogue", "dialogue", {"speaker": "Captain"})
+    assert replaced["entities"][0]["behaviour_config"]["Dialogue"]["dialogue"] == {"speaker": "Captain"}
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_several_settings_of_a_new_behaviour_in_one_batch(tmp_path: Path, how: str) -> None:
+    """Two operations on an object that lacks Health: the second sees the first's behaviour (it was "already has Health")."""
+    root = _talker(tmp_path, "health")
+    room = _the_room_after(root, how, [_set_params({"max_hp": 9}, "Health"), _set_params({"invulnerable": True}, "Health")])
+    config = next(e for e in room["entities"] if e["id"] == "guide")["behaviour_config"]["Health"]
+    assert config["max_hp"] == 9.0 and config["invulnerable"] is True
+    assert next(e for e in room["entities"] if e["id"] == "guide")["behaviours"].count("Health") == 1
+
+
+def test_a_batch_that_has_a_bad_setting_still_changes_nothing(tmp_path: Path) -> None:
+    root = _talker(tmp_path, "atomic")
+    before = _digest(root)
+    result = tools.apply_ops([_set_params({"max_hp": 9}, "Health"), _set_params({"no_such_setting": 1}, "Health")], str(root))
+    assert not result["ok"] and "no_such_setting" in _text(result)
+    assert _digest(root) == before  # (all or nothing)
+
+
+def _random_operations(rng: Any, count: int) -> list[dict[str, Any]]:
+    """Random batches of the operations both paths run: conversation patches (partial, deep, new nodes, lists), settings
+    of behaviours (good and bad), deletions by id and by name, lights."""
+    patches = [{"speaker": "X"}, {"nodes": {"b": {"text": "new"}}}, {"nodes": {"root": {"choices": []}}}, {"start": "b"},
+               {"nodes": {"z": {"text": "z"}}}, {"nodes": {"root": {"choices": [{"id": "d", "text": "d", "next": "b"}]}}}]
+    out: list[dict[str, Any]] = []
+    for _ in range(count):
+        kind = rng.choice(["dialogue", "dialogue", "health", "delete", "light", "update_light"])
+        ref = rng.choice(["p0", "p1", "p2", "Ann", "Bob", "nobody"])
+        base = {"scene_path": ROOM}
+        if kind == "dialogue":
+            params = rng.choice([{"dialogue": rng.choice(patches)}, {"once": True, "dialogue": rng.choice(patches)}])
+            out.append({"type": "set_behaviour_params", **base, "entity_id": ref, "behaviour_name": "Dialogue", "params": params})
+        elif kind == "health":
+            params = rng.choice([{"max_hp": 9}, {"hp": 3}, {"invulnerable": True}, {"max_hp": "abc"}, {"bogus": 1}])
+            out.append({"type": "set_behaviour_params", **base, "entity_id": ref, "behaviour_name": "Health", "params": params})
+        elif kind == "delete":
+            out.append({"type": "delete_entity", **base, "entity_id": ref})
+        elif kind == "light":
+            out.append({"type": "add_light", **base, "light": rng.choice([{"x": 10, "y": 10}, {"x": 5, "y": 6, "radius": 50}])})
+        else:
+            out.append({"type": "update_light", **base, "index": rng.randint(0, 1), "patch": rng.choice([{"radius": 99}, {"color": "#abc"}])})
+    return out
+
+
+def test_both_paths_agree_over_many_random_batches(tmp_path: Path) -> None:
+    """The same batch, Studio-able alone (the authoring path: all or nothing) or with an operation Studio can't take
+    (each operation on the files): when the first applies, so does the second, to the same room; when the first
+    refuses and writes nothing, the second refused something too (it may have kept the operations before it)."""
+    import random
+
+    twins = [_person(f"p{i}", ["Ann", "Bob", "Ann"][i], "hi") for i in range(3)]
+    for person in twins:
+        person["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["choices"] = [{"id": "c", "text": "c", "next": "b"}]
+        person["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["b"] = {"text": "bye"}
+    rng = random.Random(20261228)
+    outcomes = {"agree": 0, "refused": 0}
+    for case in range(40):
+        operations = _random_operations(rng, rng.randint(1, 4))
+        alone, mixed = _project(tmp_path, f"a{case}", *twins), _project(tmp_path, f"b{case}", *twins)
+        before = _digest(alone)
+        first = tools.apply_ops(operations, str(alone))
+        second = tools.apply_ops([*operations, MIXED], str(mixed))
+        files_refused = [r for r in second["results"][:-1] if not r["ok"]]
+        if first["ok"]:
+            assert not files_refused, (operations, second["results"])
+            rooms = [json.loads((r / ROOM).read_text(encoding="utf-8")) for r in (alone, mixed)]
+            for room in rooms:
+                room["entities"] = room.get("entities") or []
+            assert rooms[0] == rooms[1], operations
+            outcomes["agree"] += 1
+        else:
+            assert files_refused or "shift or remove" in _text(first), (operations, first, second["results"])
+            assert _digest(alone) == before  # (all or nothing)
+            outcomes["refused"] += 1
+    assert outcomes["agree"] >= 5 and outcomes["refused"] >= 5, outcomes  # (the draw exercises both)

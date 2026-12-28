@@ -51,7 +51,7 @@ OP_CATALOG: dict[str, dict[str, Any]] = {
     "create_scene": {"required": ["name"], "optional": ["template"], "summary": "Create a scene from a template."},
     "add_entity_from_prefab": {"required": ["scene_path", "prefab_name"], "optional": ["x", "y", "prefab_path"], "summary": "Place a prefab in a scene."},
     "delete_entity": {"required": ["scene_path", "entity_id"], "optional": [], "summary": "Remove an entity from a scene."},
-    "set_behaviour_params": {"required": ["scene_path", "entity_id", "behaviour_name"], "optional": ["params"], "summary": "Set a behaviour's params."},
+    "set_behaviour_params": {"required": ["scene_path", "entity_id", "behaviour_name"], "optional": ["params"], "summary": "Set a behaviour's params (adds the behaviour if missing; an object value is merged into the current one at every depth, a list or plain value replaces it)."},
     "edit_dialogue": {"required": ["scene_path", "entity_id"], "optional": ["patch"], "summary": "Patch an entity's dialogue."},
     "edit_quest": {"required": ["quest_id"], "optional": ["patch", "quests_path"], "summary": "Patch a quest definition."},
     "add_quest_definition": {"required": ["quest_id"], "optional": ["quest", "quests_path"], "summary": "Add a quest definition."},
@@ -1192,7 +1192,6 @@ def _studio_changes(operations: list[dict[str, Any]], root: str) -> list[dict[st
     if not operations or not all(isinstance(op, dict) and op.get("type") in _ADAPTED_OPS for op in operations):
         return None
     from engine import authoring, authoring_session
-    from engine import project_ops as ops_
 
     try:
         project = authoring_session.open_project(root)
@@ -1211,19 +1210,10 @@ def _studio_changes(operations: list[dict[str, Any]], root: str) -> list[dict[st
         elif kind == "delete_entity":
             changes.append({"op": "remove_entity", "room": room, "entity_id": op.get("entity_id")})
         elif kind == "set_behaviour_params":
-            entity_ref, behaviour = op.get("entity_id"), op.get("behaviour_name")
-            scene = project.scene(room)
-            try:
-                entity = ops_.find_by_ref(ops_.entities(scene), entity_ref)
-            except ops_.OpError as exc:  # (none: the change itself says so; several: refused, as everywhere)
-                entity = None
-                if "There is no object" not in str(exc):
-                    raise _RefusedOps(str(exc)) from None
-            if entity is not None and behaviour not in ops_.entity_behaviours(entity):
-                changes.append({"op": "add_behaviour", "room": room, "entity_id": entity_ref, "behaviour": behaviour})
-            for param, value in (op.get("params") or {}).items():
-                changes.append({"op": "set_behaviour_param", "room": room, "entity_id": entity_ref,
-                                "behaviour": behaviour, "param": param, "value": value})
+            # (one change, decided when it runs against the room as it is then: it adds the behaviour if missing, and
+            # merges objects, as the file path does: `project_ops.set_behaviour_params`)
+            changes.append({"op": "set_behaviour_params", "room": room, "entity_id": op.get("entity_id"),
+                            "behaviour": op.get("behaviour_name"), "params": op.get("params") or {}})
         elif kind == "add_light":
             light = dict(op.get("light") or {})
             changes.append({"op": "add_light", "room": room, "x": light.pop("x", 0.0), "y": light.pop("y", 0.0),

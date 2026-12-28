@@ -331,23 +331,15 @@ class AIOps:
         behaviour_name: str,
         params: dict[str, Any],
     ) -> AIOpsResult:
-        """Give the object the behaviour if it lacks it, then set each param. A dict value is merged into the
-        current one (so a partial dialogue patch keeps the rest)."""
+        """Give the object the behaviour if it lacks it, then set each param. An object value is merged into the
+        current one (so a partial dialogue patch keeps the rest): ``project_ops.set_behaviour_params``, the one
+        change Mesh Studio's proposals and ``apply_changes`` run too."""
         from . import project_ops as ops
 
-        def change(scene: dict[str, Any]) -> dict[str, Any]:
-            target = ops.entity_ref(scene, entity_id)
-            if behaviour_name not in ops.entity_behaviours(ops.find_entity(scene, target)):
-                scene = ops.add_behaviour(scene, target, behaviour_name)
-            for param, value in (params or {}).items():
-                config = (ops.find_entity(scene, target).get("behaviour_config") or {}).get(behaviour_name) or {}
-                current = config.get(param)
-                if isinstance(value, dict) and isinstance(current, dict):
-                    value = _deep_merge(deepcopy(current), value)
-                scene = ops.set_behaviour_param(scene, target, behaviour_name, param, value)
-            return scene
-
-        return self._edit_scene(scene_path, change, f"Updated {behaviour_name} on '{entity_id}'")
+        return self._edit_scene(
+            scene_path, lambda scene: ops.set_behaviour_params(scene, ops.entity_ref(scene, entity_id), behaviour_name,
+                                                               params or {}),
+            f"Updated {behaviour_name} on '{entity_id}'")
 
     def edit_dialogue(self, scene_path: str, entity_id: str, patch: dict[str, Any]) -> AIOpsResult:
         return self.set_behaviour_params(scene_path, entity_id, "Dialogue", {"dialogue": patch})
