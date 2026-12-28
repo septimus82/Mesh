@@ -97,6 +97,11 @@ def authored_spot(scene_data: Any, spawn_id: str) -> dict[str, Any] | None:
     """The room's file's own object of that id, zone id or name, when it is not in the room now (it waits for its flag
     ("Show when", ``require_flags``): the arrival is where it is placed, not the room's start)."""
     entities = scene_data.get("entities") if isinstance(scene_data, dict) else None
+    wanted = str(spawn_id or "").strip().lower()
+    for entity in entities if isinstance(entities, list) else ():  # (the marker rule's own: its spawn_id, in any case; Studio's)
+        if (isinstance(entity, dict) and wanted and str(entity.get("spawn_id") or "").strip().lower() == wanted
+                and isinstance(entity.get("x"), (int, float)) and isinstance(entity.get("y"), (int, float))):
+            return entity
     for key in ("id", "zone_id", "mesh_name", "name"):
         for entity in entities if isinstance(entities, list) else ():
             if (isinstance(entity, dict) and entity.get(key) == spawn_id

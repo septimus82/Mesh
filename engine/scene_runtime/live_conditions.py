@@ -37,6 +37,7 @@ from engine.scene_runtime.transitions import change_coming
 
 logger = get_logger(__name__)
 ROOM_EVENT = "scene_loaded"
+HOLD_FRAMES = 10  # at most this many frames an object stays for events it listens to before it goes
 REASON = "condition"  # why a save holds the record of an object that isn't there (``saved_entities.unresolved``)
 
 
@@ -53,6 +54,7 @@ class _Gated:
     told: bool = False  # ... and its behaviours' ``on_event``
     wall: bool = False  # it is a wall when it is there
     placed: bool = False  # just put there: does the player stand in it?
+    held: int = 0  # frames it has stayed for an event it listens to (up to HOLD_FRAMES)
 
 
 class LiveConditions:
@@ -100,6 +102,8 @@ class LiveConditions:
             if g.over:
                 continue
             wanted = entity_passes_flag_gates(g.entity, get_flag=lambda name, _default: values[name])
+            if g.here and wanted:
+                g.held = 0
             if g.here and not wanted:
                 going.append(g)
             elif wanted and not g.here:
@@ -154,10 +158,11 @@ class LiveConditions:
         if any(getattr(b, "talking", False) is True for b in getattr(sprite, "mesh_behaviours_runtime", None) or ()):
             self._again = True
             return
-        # What was sent this frame and is still waiting (an answer's last event, a quest step) reaches it before it goes: the
-        # others get it next frame, it won't. Once, for it alone; not the room's own start; what that sends is for the others.
-        queued = [e for e in self.controller.window._mesh_event_queue if e.type != ROOM_EVENT]
-        self.controller._deliver_events_to_behaviours(queued, [sprite])
+        if g.held < HOLD_FRAMES and self._asked(sprite):  # (an event of its own is on its way: it comes in its turn, then this
+            g.held += 1  # is asked again; an object that keeps sending itself events is let go after HOLD_FRAMES)
+            self._again = True
+            return
+        g.held = 0
         state = entity_state.serialize_entity(sprite)
         g.record = state.to_dict() if state is not None else None
         g.layer = next((name for name, layer in self.controller.layers.items() if sprite in layer), g.layer)
@@ -172,7 +177,18 @@ class LiveConditions:
         self._shadow(g)
         self._changed()
 
+    def _asked(self, sprite: Any) -> bool:
+        """The queue holds an event one of its behaviours says it listens to (not the room's own start)."""
+        queued = {e.type for e in self.controller.window._mesh_event_queue} - {ROOM_EVENT}
+        for behaviour in getattr(sprite, "mesh_behaviours_runtime", None) or ():
+            getter = getattr(behaviour, "subscribed_event_types", None)
+            heard = getter() if callable(getter) else None
+            if heard and queued & heard:
+                return True
+        return False
+
     def _come(self, g: _Gated) -> None:
+        g.held = 0
         controller, bus = self.controller, self.controller.window.event_bus
         before = bus.listeners(ROOM_EVENT) if bus is not None else ()
         if g.sprite is None:

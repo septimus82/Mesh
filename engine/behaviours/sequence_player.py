@@ -191,6 +191,17 @@ class SequencePlayer(Behaviour):
         """Its scene is playing."""
         return self._active
 
+    def subscribed_event_types(self) -> frozenset[str] | None:
+        """What starts it, and what a ``wait_for_event`` step waits for (one that names none waits for any: None)."""
+        names = {self.start_event} if self.start_event else set()
+        for step in self.steps:
+            if step.get("type") == "wait_for_event":
+                wanted = str(step.get("event") or step.get("event_type") or "").strip()
+                if not wanted:
+                    return None
+                names.add(wanted)
+        return frozenset(names)
+
     def on_event(self, event: MeshEvent) -> None:  # noqa: D401
         if self.start_event and event.type == self.start_event:
             if self._event_matches(event.payload or {}) and self._can_start_again():

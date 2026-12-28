@@ -109,3 +109,21 @@ def test_a_follower_of_one_that_isnt_there_yet_keeps_looking_and_says_so_once(ca
     there.append(SimpleNamespace(center_x=100.0, center_y=0.0))
     follower.update(0.1)
     assert me.center_x > 0.0  # (it follows the one that came)
+
+
+def test_a_sequence_says_which_events_start_it_and_which_it_waits_for() -> None:
+    from engine.behaviours.sequence_player import SequencePlayer
+
+    def types(**config: Any) -> Any:
+        return SequencePlayer(types_entity(), types_window(), **config).subscribed_event_types()
+
+    def types_entity() -> Any:
+        return SimpleNamespace(mesh_name="s", mesh_entity_data={})
+
+    def types_window() -> Any:
+        return SimpleNamespace()
+
+    assert types(start_event="go", steps=[{"type": "wait", "duration": 1}]) == frozenset({"go"})
+    assert types(start_event="go", steps=[{"type": "wait_for_event", "event": "ok"}]) == frozenset({"go", "ok"})
+    assert types(start_event="go", steps=[{"type": "wait_for_event"}]) is None  # (waits for any: hears everything)
+    assert types(steps=[]) == frozenset()
