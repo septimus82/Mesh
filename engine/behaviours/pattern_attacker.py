@@ -130,6 +130,7 @@ class PatternAttacker(Behaviour):
         self.target: Any | None = None
         self.run: AttackRun | None = None
         self._warned_short = False
+        self._after_clip = False  # (a travel clip after the blow was really asked for: the recovery's waits for it)
         self._lunge: _Lunge | None = None  # (a pattern with ``travel``: from its commit to its impact)
         self.provoked = False
         self.facing = "down"
@@ -149,13 +150,16 @@ class PatternAttacker(Behaviour):
     def _animator(self) -> Any | None:
         return behaviour_named(self.entity, "SpriteAnimatorBehaviour")  # (the Animator's class)
 
-    def _play(self, stem: str | None, ticks_long: int) -> None:
+    def _play(self, stem: str | None, ticks_long: int) -> bool:
+        """Ask the Animator for ``stem``'s clip (False: nothing asked, no such clip)."""
         animator = self._animator()
         if animator is None or not stem:
-            return
+            return False
         clip = f"{stem}_{self.facing}"
         if clip in getattr(animator, "animations", {}):
             animator.request_state_override(clip, clip, max(1, ticks_long) / TICK_HZ)
+            return True
+        return False
 
     def _face(self, facing: str) -> None:
         self.facing = facing
@@ -411,7 +415,7 @@ class PatternAttacker(Behaviour):
             if p.travel is not None and p.travel.when == "before":
                 self._lunge = _Lunge(run)
             self._emit("enemy_attack_commit", pattern=p.name)
-        if self._lunge is not None and p.travel is not None and p.travel.clip:
+        if self._lunge is not None and p.travel is not None and p.travel.clip and (p.travel.when == "before" or self._after_clip):
             first, n = self._lunge_span(run)
             if p.travel.when == "before" and run.tick + 1 == first:
                 self._play(p.travel.clip, n)  # (the travel's picture from the first frame it moves: the windup's until then)
@@ -434,9 +438,10 @@ class PatternAttacker(Behaviour):
                        facing=self.facing)
             if p.travel is not None and p.travel.when == "after":
                 self._lunge = _Lunge(run)  # (the blow has landed: the body goes on, from now until the attack ends)
-                self._play(p.travel.clip, self._lunge_span(run)[1])
-        if "recovery" in events and not self._travel_clip_running(run):
-            self._play(p.clip("recovery"), p.recovery)
+                self._after_clip = self._play(p.travel.clip, self._lunge_span(run)[1])
+        if "recovery" in events:
+            if not self._travel_clip_running(run):
+                self._play(p.clip("recovery"), p.recovery)
             self._emit("enemy_attack_recovery", pattern=p.name)
         if "done" in events:
             if self._lunge is not None:
@@ -465,7 +470,7 @@ class PatternAttacker(Behaviour):
     def _travel_clip_running(self, run: AttackRun) -> bool:
         """Whether a travel clip after the blow still has the body (the recovery's clip waits for it to end)."""
         travel = run.pattern.travel
-        if self._lunge is None or travel is None or not travel.clip or travel.when != "after":
+        if self._lunge is None or travel is None or not self._after_clip or travel.when != "after":
             return False
         first, n = self._lunge_span(run)
         return run.tick + 1 < first + n
@@ -498,13 +503,14 @@ class PatternAttacker(Behaviour):
             return
         facing, here = lunge.run.facing, centre_m(self.entity)
         short = travel.short
-        if short < 0 and self.entity in (getattr(self.window.scene_controller, "solid_sprites", None) or ()):
-            short = 0.0  # (a solid body pushed into the player would trap them in a wall)
-            if not self._warned_short:
+        solids = getattr(self.window.scene_controller, "solid_sprites", None) or ()
+        if self.entity in solids and short < 0.001:
+            short = 0.001  # (a solid body never overlaps the player, or touches edge to edge: the room's mover would push them into a wall)
+            if travel.short < 0 and not self._warned_short:
                 self._warned_short = True
                 _LOG.warning("PatternAttacker '%s': travel short below 0 counts as 0 for a solid attacker",
                           getattr(self.entity, "mesh_name", ""))
-        room, by_body = self._room_ahead(here, facing, short)
+        room, solid_body = self._room_ahead(here, facing, short, solids)
         room = min(room, want)
         if room < want - 1e-9:
             lunge.stopped = True  # (its leash, or a body in the way)
@@ -515,12 +521,12 @@ class PatternAttacker(Behaviour):
             lunge.done += max(0.0, moved)
             if moved < room - BLOCKED_BY:
                 lunge.stopped = True  # (a wall, solid, ledge or water in the way)
-                if by_body is not None and room >= by_body - 1e-6:
-                    return  # (it is the target's own body that holds it, solid or not: no wall to tell of)
+                if solid_body:
+                    return  # (a solid target body in its path: that is what holds it, no wall to tell of)
                 self._emit("enemy_attack_blocked", pattern=lunge.run.pattern.name, travelled=lunge.done,
                            distance=travel.distance)
 
-    def _room_ahead(self, here: tuple[float, float], facing: tuple[float, float], short: float) -> tuple[float, float | None]:
+    def _room_ahead(self, here: tuple[float, float], facing: tuple[float, float], short: float, solids: Any = ()) -> tuple[float, bool]:
         """How far (m) along ``facing`` from ``here`` the body may go: not out of its leash, and not into any
         ``target_tag`` body on its level (the two boxes' edges and ``short`` m kept clear along the facing; a body that
         is beside its path is passed)."""
@@ -528,6 +534,7 @@ class PatternAttacker(Behaviour):
         c = (here[0] - self.home[0]) ** 2 + (here[1] - self.home[1]) ** 2 - self.leash_range ** 2
         room = 0.0 if c > 0 else -b + math.sqrt(max(0.0, b * b - c))
         bodies: float | None = None  # (how far the nearest target body lets it go)
+        solid_body = False  # (a target body in its path is a solid one)
         mine = entity_aabb(self.entity)
         wide = abs(facing[0]) > abs(facing[1])  # (4-way: left or right; else up or down)
         for s in getattr(self.window.scene_controller, "all_sprites", None) or ():
@@ -540,7 +547,8 @@ class PatternAttacker(Behaviour):
             beside = abs(-(there[0] - here[0]) * facing[1] + (there[1] - here[1]) * facing[0])
             if ahead > 0 and beside < across:
                 bodies = min(bodies if bodies is not None else math.inf, max(0.0, ahead - along - short))
-        return max(0.0, room if bodies is None else min(room, bodies)), bodies
+                solid_body = solid_body or s in solids
+        return max(0.0, room if bodies is None else min(room, bodies)), solid_body
 
     def _impact(self, run: AttackRun) -> list[str]:
         controller = self.window.scene_controller

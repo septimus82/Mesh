@@ -11,6 +11,7 @@ import pytest
 
 from engine.behaviours.pattern_attacker import PatternAttacker
 from engine.combat_phases import AttackPattern
+from engine.physics_model import entity_aabb
 from tests.test_pattern_attacker_pack import Room
 
 pytestmark = pytest.mark.fast
@@ -424,13 +425,65 @@ def test_a_solid_attacker_never_overlaps_the_player_whatever_short_says_and_a_lo
     assert len([r for r in caplog.records if "solid attacker" in r.getMessage()]) == 1
 
 
-def test_a_players_own_body_holding_it_never_tells_of_a_wall_even_if_solid() -> None:
-    room, wolf = _wolf({**POUNCE, "travel": {"distance": 6.0}})
-    hero_edge = (room.hero.center_x + room.hero.width) / PX
+def _blocked(room: Room) -> list[Any]:
+    return [e for e in room.bus.events if e.type == "enemy_attack_blocked"]
 
-    def solid_hero(entity: Any, dx: float, dy: float) -> None:  # (what World.move does against a solid hero: stops a hair early)
-        entity.center_x = max(entity.center_x + dx, (room.hero.center_x + room.hero.width) + 3.0) if dx < 0 else entity.center_x + dx
 
-    room.window.scene_controller.move_entity_with_collision = solid_hero
+def _clamped(room: Room, x_min: float) -> None:
+    """What the room's mover does against something solid ahead: the body can't go below ``x_min`` (px)."""
+    def move(entity: Any, dx: float, dy: float) -> None:
+        entity.center_x = max(entity.center_x + dx, x_min) if dx < 0 else entity.center_x + dx
+        entity.center_y += dy
+
+    room.window.scene_controller.move_entity_with_collision = move
+
+
+def _along(room: Room, wolf: PatternAttacker) -> float:
+    return (entity_aabb(wolf.entity).w + entity_aabb(room.hero).w) / PX / 2
+
+
+def test_a_solid_players_body_never_sends_blocked() -> None:
+    for fps in (20, 60, 144):
+        for short in (0.0, -0.3):
+            room, wolf = _wolf({**POUNCE, "travel": {"distance": 6.0, "short": short}}, leash_range=1600.0, aggro_range=1600.0)
+            room.window.scene_controller.solid_sprites.append(room.hero)  # (really solid: what the mover answers to)
+            _clamped(room, room.hero.center_x + (_along(room, wolf) + 0.002) * PX)  # (stops a hair after the solid hero's edge)
+            _run(room, 0.8, 1 / fps)
+            assert not _blocked(room), (fps, short)
+
+
+def test_a_post_in_front_of_the_player_always_sends_blocked_once_at_any_distance_or_frame_rate() -> None:
+    for fps in (20, 60, 144):
+        for gap in (1.0, 0.2):
+            room, wolf = _wolf({**POUNCE, "travel": {"distance": 6.0}}, leash_range=1600.0, aggro_range=1600.0)
+            _clamped(room, room.hero.center_x + (_along(room, wolf) + gap) * PX)  # (the post, the player just behind it)
+            _run(room, 0.8, 1 / fps)
+            assert len(_blocked(room)) == 1, (fps, gap)
+
+
+def test_a_solid_attacker_ends_one_millimetre_from_the_players_edge_with_short_0() -> None:
+    room, east = _wolf({**POUNCE, "travel": {"distance": 6.0, "short": 0.0}}, leash_range=1600.0, aggro_range=1600.0)
+    room.window.scene_controller.solid_sprites.append(east.entity)
     _run(room, 0.8)
-    assert wolf.entity.center_x / PX > hero_edge and not [e for e in room.bus.events if e.type == "enemy_attack_blocked"]
+    assert _edge_gap(room, east, "left") == pytest.approx(0.001, abs=0.0005)
+
+
+def test_the_recovery_event_is_sent_at_its_moment_even_when_a_travel_clip_holds_the_recovery_clip_back() -> None:
+    pattern = {**CHARGE, "active_s": 0.15, "clips": {"recovery": "recover"}, "travel": {**CHARGE["travel"], "clip": "charge"}}
+    room, wolf, animator = _with_animator(pattern, x=128.0)
+    _run(room, 2.6)
+    kinds = [e.type for e in room.bus.events if e.type in ("enemy_attack_impact", "enemy_attack_recovery", "enemy_attack_done")]
+    assert kinds == ["enemy_attack_impact", "enemy_attack_recovery", "enemy_attack_done"], kinds
+    plain = {k: v for k, v in pattern.items() if k != "clips"}
+    plain["travel"] = {**CHARGE["travel"]}
+    room2, _w = _wolf(plain, x=128.0)
+    _run(room2, 2.6)
+    ticks = lambda r: [(e.type, e.payload.get("tick")) for e in r.bus.events if e.type == "enemy_attack_recovery"]  # noqa: E731
+    assert ticks(room) == ticks(room2)
+
+
+def test_a_travel_clip_after_the_blow_that_names_no_clip_does_not_hold_the_recovery_clip_back() -> None:
+    pattern = {**CHARGE, "active_s": 0.15, "clips": {"recovery": "recover"}, "travel": {**CHARGE["travel"], "clip": "nosuchclip"}}
+    room, wolf, animator = _with_animator(pattern, x=128.0)
+    _run(room, 1.9)
+    assert animator.ticks == [("recover_left", 16)], animator.ticks  # (the blow at tick 13 + 3 active ticks)
