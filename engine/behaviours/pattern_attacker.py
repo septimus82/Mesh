@@ -327,6 +327,7 @@ class PatternAttacker(Behaviour):
     def put_down(self, dx: float, dy: float) -> None:
         """An HD-2D room put it on a floor, (dx, dy) px from where it couldn't stand (engine.hd2d.runtime): if that was its
         home, its home is here now."""
+        self._way.clear()  # (what it knew of the walk was from the air)
         me = centre_m(self.entity)
         if math.dist((me[0] - dx / PX, me[1] - dy / PX), self.home) < 0.1:
             self.home, self._home_z_of = me, None  # (even straight down: x and y the same, the level is not)
@@ -433,10 +434,11 @@ class PatternAttacker(Behaviour):
         for (it stands while that is looked for, and the search is spread over frames); no way, it stands STAND_S and its
         home is where it stands. Returns its velocity (``speed`` units)."""
         way = self._way
+        waiting = getattr(self.entity, "mesh_hd2d_wait", None) is not None  # (set down where it can't stand: the room puts it on a floor)
         if way.home != self.home:  # (a new home, set from outside too: the real game's own workaround sets ``attack.home``)
             way.start(self.home)
         if way.standing is not None:
-            way.standing += dt
+            way.standing += 0.0 if waiting else dt  # (no clock runs while it hangs: its spot in the air is no home)
             if way.standing >= STAND_S:
                 self.home = me
                 self._home_z, self._home_z_of = elevation_of(self.entity), me
@@ -465,7 +467,7 @@ class PatternAttacker(Behaviour):
         now = centre_m(self.entity)
         if way.route and math.hypot(goal[0] - now[0], goal[1] - now[1]) <= REACHED:
             way.route, way.tries = way.route[1:], 0  # (on: the failures were not in a row)
-        if step > 0 and math.hypot(now[0] - me[0], now[1] - me[1]) < 0.25 * step:
+        if step > 0 and math.hypot(now[0] - me[0], now[1] - me[1]) < 0.25 * step and not waiting:  # (hanging: not "blocked")
             way.held += dt
             if way.held >= BLOCKED_S:
                 way.held = 0.0
