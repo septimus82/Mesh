@@ -297,7 +297,7 @@ class ScatterLayer:
                     if asset.shadow:  # (its triangles, positions only, for the block's one caster draw)
                         for j in part.indices:
                             shadow.extend(placed[j * 3:j * 3 + 3])
-                reach = max(abs(mx0), abs(mx1), abs(my0), abs(my1)) * k  # (its box, turned any way)
+                reach = math.hypot(max(abs(mx0), abs(mx1)), max(abs(my0), abs(my1))) * k  # (its box, turned any way)
                 for n, (a, b) in enumerate(((fx - reach, fx + reach), (fy - reach, fy + reach),
                                             (z + mz0 * k, z + mz1 * k))):
                     lo[n], hi[n] = min(lo[n], a), max(hi[n], b)

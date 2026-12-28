@@ -318,19 +318,27 @@ def _gpu_refused() -> tuple[type[BaseException], ...]:
     return (optional_arcade.arcade.gl.ShaderException, GLException)
 
 
+_sides: tuple[Any, tuple[tuple[float, ...], ...]] = (None, ())  # (the last picture's matrix, what _box_in_view asks of it)
+
+
 def _box_in_view(lo: tuple[float, ...], hi: tuple[float, ...], vp: list[list[float]]) -> bool:
     """Whether a box (m) may be in the picture: its corners' clip-space box overlaps the screen (one behind the
-    camera: maybe, drawn)."""
-    xs, ys = [], []
-    for x in (lo[0], hi[0]):
-        for y in (lo[1], hi[1]):
-            for z in (lo[2], hi[2]):
-                w = vp[3][0] * x + vp[3][1] * y + vp[3][2] * z + vp[3][3]
-                if w <= 1e-6:
-                    return True
-                xs.append((vp[0][0] * x + vp[0][1] * y + vp[0][2] * z + vp[0][3]) / w)
-                ys.append((vp[1][0] * x + vp[1][1] * y + vp[1][2] * z + vp[1][3]) / w)
-    return min(xs) <= 1 and max(xs) >= -1 and min(ys) <= 1 and max(ys) >= -1
+    camera: maybe, drawn). A frame asks it of hundreds of boxes with one matrix, so what that gives is kept."""
+    global _sides
+    if _sides[0] is not vp:
+        x, y, w = vp[0], vp[1], vp[3]
+        # each a sum over the box's axes and a constant; its greatest over the box (or its least, for the first) is at
+        # the corner its signs name: behind the camera, then past the screen's left, right, bottom and top
+        _sides = (vp, (tuple(w), *(tuple(w[k] + s * row[k] for k in range(4)) for row in (x, y) for s in (1.0, -1.0))))
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    behind, *edges = _sides[1]
+    a, b, c, d = behind
+    if a * (x0 if a > 0 else x1) + b * (y0 if b > 0 else y1) + c * (z0 if c > 0 else z1) + d <= 1e-6:
+        return True
+    for a, b, c, d in edges:
+        if a * (x1 if a > 0 else x0) + b * (y1 if b > 0 else y0) + c * (z1 if c > 0 else z0) + d < 0:
+            return False
+    return True
 
 
 def _column_major(m: list[list[float]]) -> tuple[float, ...]:
