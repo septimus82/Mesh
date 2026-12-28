@@ -325,7 +325,22 @@ class Studio(InspectorMixin, SoundMixin):
         player = self.project.player_prefab()
         if player is not None:  # rooms refer to the shared player: the runtime resolves it, unsaved changes included
             get_prefab_manager().put(player)
+        self._install_items()
         self.window.world_controller = WorldController(copy.deepcopy(self.project.world))
+
+    def _install_items(self) -> None:
+        """The game inside Studio (its rooms, the play-test) uses the items as edited, saved or not: only this project's
+        (the item database is cleared whenever the project changes)."""
+        from .inventory import ItemDatabase, install_item_database  # noqa: PLC0415
+        from .project_data import ITEMS  # noqa: PLC0415
+
+        items = self.project.data.get(ITEMS)
+        if items is None:
+            return  # (never read: the file is what the game reads)
+        try:
+            install_item_database(ItemDatabase.from_document(items))
+        except (TypeError, ValueError, AttributeError):  # (an id the game takes for another's, a field that is no list...: the
+            install_item_database(None)  # game reads the file as it is, and says so; Studio goes on)
 
     def _reload(self, recenter: bool = False) -> bool:
         """Rebuild the map from the current room's document. One that can't be shown (D3: refused when it is read, or

@@ -69,6 +69,21 @@ from engine.project_ops_base import thin_player as thin_player
 from engine.project_ops_base import unique_entity_id as unique_entity_id
 from engine.project_ops_base import world_rooms as world_rooms
 
+# The data documents' ops (the items: engine.project_ops_data) live there; re-exported here as the same objects,
+# permanently.
+from engine.project_ops_data import CARRY as CARRY
+from engine.project_ops_data import ITEM_SETTINGS as ITEM_SETTINGS
+from engine.project_ops_data import USES as USES
+from engine.project_ops_data import add_item_to as add_item_to
+from engine.project_ops_data import carry_of as carry_of
+from engine.project_ops_data import find_item as find_item
+from engine.project_ops_data import item_uses as item_uses
+from engine.project_ops_data import item_view as item_view
+from engine.project_ops_data import item_warnings as item_warnings
+from engine.project_ops_data import remove_item_from as remove_item_from
+from engine.project_ops_data import set_item_in as set_item_in
+from engine.project_ops_data import use_of as use_of
+
 # The room's 2D environment ops (T3c S2) live in engine.project_ops_environment; re-exported here as the same
 # objects, permanently.
 from engine.project_ops_environment import _PLAIN_WEATHER as _PLAIN_WEATHER

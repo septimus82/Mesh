@@ -32,6 +32,8 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -149,16 +151,19 @@ class _Phase:
 
     def __exit__(self, kind: Any, exc: BaseException | None, tb: Any) -> bool:
         if isinstance(exc, Exception):
-            self.facts[self.name]["error"] = f"{type(exc).__name__}: {exc}"
+            lines = [f"{Path(f.filename).name}:{f.lineno}" for f in traceback.extract_tb(tb)]
+            self.facts[self.name]["error"] = (f"{type(exc).__name__}: {exc} (at {round(time.monotonic(), 3)}, "
+                                              f"{' > '.join(lines)})")
             return True
         return False
 
 
 async def _scenario(world: Any, project: Path, raised: Path, shoot: Path | None) -> dict[str, Any]:
     from engine.physics_model import Aabb, entity_shape, shapes_overlap
+    from mesh_net import protocol as wire
     from mesh_net.server import WorldServer
     from tooling.net_walk import walk
-    from tooling.net_windows import command, stop_workers
+    from tooling.net_windows import command, loop_gaps, stop_workers
 
     facts: dict[str, Any] = {}
     server = WorldServer(world)
@@ -192,7 +197,9 @@ async def _scenario(world: Any, project: Path, raised: Path, shoot: Path | None)
             return reply
 
     def player(pid: int) -> Any:
-        m = world.members[pid]
+        m = world.members.get(pid)
+        if m is None or m.eid is None:  # (a disconnect clears eid and keeps the room: World.disconnect)
+            raise AssertionError(f"player {pid} is disconnected from the server")
         return world.instances[m.instance].room.players[m.eid]
 
     def server_level(pid: int) -> list[Any]:
@@ -203,10 +210,8 @@ async def _scenario(world: Any, project: Path, raised: Path, shoot: Path | None)
 
     async def go(proc: Any, pid: int, key: str, target: float, within: float = 8.0) -> None:
         async def where() -> tuple[int, float, float]:
-            m = world.members[pid]
-            room = world.instances[m.instance].room
-            body = room.players[m.eid].body
-            return room.tick, body.center_x, body.center_y
+            body = player(pid).body
+            return world.instances[world.members[pid].instance].room.tick, body.center_x, body.center_y
         await walk(lambda cmd: command(proc, cmd), key, target, within, where, record=walks)
 
     async def rest(*pids: int) -> None:
@@ -289,6 +294,26 @@ async def _scenario(world: Any, project: Path, raised: Path, shoot: Path | None)
             received.append((pid, str(msg["action"])))
         take_input(pid, msg)
 
+    ended: list[Any] = []  # (when, why) each session's reading ended on the server: it closes most of them in silence
+    read = wire.read
+
+    async def noted(*args: Any) -> Any:
+        try:
+            return await read(*args)
+        except (OSError, EOFError, TimeoutError, wire.Invalid) as exc:
+            ended.append([round(time.monotonic(), 3), f"{type(exc).__name__}: {exc}"])
+            raise
+
+    loop, errors = asyncio.get_running_loop(), []  # (an error in the server's own code ends a session too: Server._finished)
+
+    def on_error(running: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+        errors.append([round(time.monotonic(), 3), str(context.get("message")), repr(context.get("exception"))])
+        running.default_exception_handler(context)
+
+    loop.set_exception_handler(on_error)
+    gaps: list[Any] = []  # (when, seconds) this process's loop, the server's, stood still
+    watch = asyncio.create_task(loop_gaps(gaps))
+    wire.read = noted  # type: ignore[assignment]  # (this run only: put back below)
     world.input = spy  # (this run's server only: what each window sent, to check A's window asked for each action)
     room_def = world.defs[CROSSING]
     bandit = next(iter(room_def.proto.enemies))
@@ -483,11 +508,19 @@ async def _scenario(world: Any, project: Path, raised: Path, shoot: Path | None)
             ra = await settle(a, lambda r: r["state"] is not None and [x[0] for x in r["state"]["players"]] == [aid])
             part["a_sees"] = [x[0] for x in ra["state"]["players"]] if ra.get("state") else None
             await snap("08_b_through_door")
-        facts["foreign_keys"] = {n: (await command(w, "state"))["foreign_keys"] for n, w in (("a", a), ("b", b))}
+        last = {n: await command(w, "state") for n, w in (("a", a), ("b", b))}
+        facts["foreign_keys"] = {n: r["foreign_keys"] for n, r in last.items()}
+        facts["diagnosis"] = {  # (every time on the one monotonic clock; _part prints it when a part failed)
+            "windows": {n: {k: r.get(k) for k in ("player", "phase", "room", "entity", "status", "trace", "gaps")}
+                        for n, r in last.items()},
+            "server": {"sessions_ended": ended, "errors": errors, "gaps": gaps,
+                       "history": [list(h) for h in world.history]}}
         facts["frames"] = frames
         facts["history"] = [list(h) for h in world.history]
         facts["transfers"] = [[h[3], h[4]] for h in world.history if h[2] == "transfer"]  # (player id, what happened)
     finally:
+        wire.read = read
+        watch.cancel()
         try:
             facts["workers"] = await stop_workers(procs)
         finally:

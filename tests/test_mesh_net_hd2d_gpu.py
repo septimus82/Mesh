@@ -22,7 +22,9 @@ test writes nothing into the repository). Hidden windows only, audio at master 0
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -64,7 +66,9 @@ def _part(facts: dict[str, Any], name: str) -> dict[str, Any]:
     assert join["keys"] == ["crossing", "crossing"] and len(set(join["identity"])) == 1, join
     assert join["hd2d"] == [True, True], "both windows play the room in 3D"
     part: dict[str, Any] = facts[name]
-    assert "error" not in part, part["error"]
+    if "error" in part:  # (who dropped, when and why, on one clock; no address or secret goes in the text)
+        shown = f"part {name!r}: {part['error']}\n{json.dumps(facts.get('diagnosis'), indent=1, default=str)}"
+        pytest.fail(re.sub(r"[A-Za-z0-9_\-]{32,}", "<secret>", re.sub(r"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?", "<address>", shown)))
     return part
 
 

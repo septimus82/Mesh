@@ -336,7 +336,7 @@ without a line here.
   `Health` (Studio: "Has health"): a new project's player has it (30 of 30, and a health bar), a project made before
   that or a player you took it off may not. Without it a message says the item has no
   effect (in `mesh play` and Studio's Play also why) and nothing is used up; every other effect, or a `heal` that isn't
-  such a number, does nothing (the old editor's item form refuses a bad `heal`; `mesh validate` doesn't read items); no
+  such a number, does nothing (the old editor's item form refuses a bad `heal`; `mesh validate <scene>` warns about items a scene names that its project doesn't have, or asks for more than can be carried, and doesn't read an item's `heal`); no
   cooldown; no healing in online rooms (no health, no bag).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
@@ -484,6 +484,32 @@ without a line here.
   in the world's start room, at its start spawn, whichever menu starts it (the web and `mesh play` too; the runtime-only
   run and the export check agree on the room);
   `config.json`'s `start_scene` is used only when the world names no real room.
+- **Items for AI/CLI/Studio** - project edits `add_item`, `set_item` and `remove_item` change `assets/data/items.json`
+  through `authoring.apply` (`mesh author apply`, MCP `apply_changes`, proposals in a running Studio), validated, one
+  transaction, one undo step (rooms and items together), reviewed as "New item: Wolf Pelt". `add_item(name, use, amount,
+  slot, carry, description, picture)`: `use` is `nothing` (just an item: carries up to 99, so "bring five pelts" can be
+  finished), `heal` (eat/drink, `amount` = health given back, default 5, above 0), `weapon` (`amount` = attack, default
+  5) or `worn` (`amount` = defence, default 2, `slot` default `armor`); weapons and worn items carry 1 unless `carry`
+  says. The id is made from the name once (unique) and never changes: `set_item(item_id, ...)` (an id or a unique name)
+  renames the name people see only. `set_item` writes exactly what it is given and nothing else: a value the item already
+  has changes nothing (no undo step), every other field, effect and tag stays, and only a real change of `use` takes
+  away what the old use put there (its own effect, and the slot unless one is given) and puts the new use's
+  default amount. An item whose fields aren't what the game reads (`"tags": null`) is kept as it is and not edited.
+  An empty name, a name another item has, a name with a line break or half a character, a description that isn't text,
+  a picture that isn't a picture file in the project, a number above 1,000,000, `heal` of 0 or less and `carry` below 1
+  are refused. `remove_item` is refused, with the places, while anything names the item: a room's answer (gives, takes,
+  asks for), a shop (stock and what it buys), a drop table, a chest in any form, a pickup or treasure chest, in a room,
+  in a template (also a pack's) or in the shared player; the table of those settings is `ITEM_SETTINGS`. An item named in a room that this project
+  doesn't have, or asked for in a number that can't be carried, is a warning (`warnings` in the answer, "Warning:" in a
+  proposal, WARN lines in `mesh validate <scene>`), never a refusal. Saving writes only the entries that changed onto the
+  file as it is then, in its own layout (the order of entries and of fields, spacing, line endings); an unchanged project
+  is not a byte different; an unreadable or damaged items file refuses the edit in plain words and is never replaced; a
+  file changed outside since it was read is kept as `items.json.outside-change.bak` and its other changes stay.
+  Studio's play-test and rooms use unsaved items; stopping writes nothing. An item added to the file by something else
+  while Studio is open is never written over: the add is refused, naming it, and a save that merged it knows it
+  afterwards. `read_project` lists `items` (`data` holds the file's own entries; `items_error` says why there are none
+  when the file can't be read). Limits: no forms yet; the game itself reads only the project's file, so items packs bring
+  are neither listed nor in the way of a name; a separate game process reads the items when it starts.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file. The old editor's light keys (`color_rgba`, `cookie_id`, `cookie_scale`, `cookie_rotation_deg`, `cookie_offset_px`) are in the room format too. 2D rooms only: an HD-2D room draws neither planes nor cookies.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
