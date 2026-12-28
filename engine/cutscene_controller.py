@@ -148,9 +148,11 @@ class CutsceneController:
             self.stop()
             return
         step = self.active.steps[self.step_index]
-        plays = self._plays
+        plays, playing = self._plays, self.active
         done = self._update_step(step, dt)
-        if done and plays == self._plays:  # (a step that started or stopped a cutscene has set the next step itself)
+        # (a step that started another cutscene, or stopped this one, has set the next step itself; one that started this
+        # same cutscene again goes on as it always did)
+        if done and (plays == self._plays or self.active is playing):
             self.step_index += 1
             self.step_elapsed = 0.0
             self._step_state = {}

@@ -60,3 +60,16 @@ def test_the_one_it_starts_goes_on_when_the_starter_was_on_its_last_step() -> No
     controller.update(1.5)
     controller.update(0.1)
     assert window.game_state_controller.flags == {"second_1": True, "second_3": True} and not controller.is_running
+
+
+def test_a_cutscene_whose_first_step_sends_its_own_start_event_plays_to_its_end() -> None:
+    window = _Window()
+    controller = CutsceneController(cast(Any, window))
+    controller.register_cutscenes([{"id": "intro", "steps": [{"type": "emit_event", "event": "intro"},
+                                                              {"type": "set_flag", "name": "done"}]}])
+    starts: list[int] = []
+    window.event_bus.subscribe("intro", lambda _event: (starts.append(1), controller.play_cutscene("intro")))
+    controller.play_cutscene("intro")
+    for _ in range(5):
+        controller.update(0.1)
+    assert len(starts) == 1 and window.game_state_controller.flags == {"done": True} and not controller.is_running
