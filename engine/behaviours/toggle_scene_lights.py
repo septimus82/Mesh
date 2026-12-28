@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     "ToggleSceneLights",
     description=("Toggle or force on/off one or more scene lights in response to an event. The room's lights start as the room "
                  "has them on each visit: for a lamp that stays on, let the lever set a flag and give a lamp object "
-                 "that flag in `require_flags` (see the developer guide)."),
+                 "that flag as its Show when (see the developer guide)."),
     config_fields=[
         {
             "name": "listen_event",

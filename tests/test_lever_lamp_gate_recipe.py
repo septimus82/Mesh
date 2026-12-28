@@ -1,8 +1,12 @@
 """The recipe the guide gives for what a lever drives (docs/developer_guide.md, ToggleSceneLights; docs/capabilities.md,
-Puzzles), played exactly as written, in a 2D room and in an HD-2D room: a lever (ToggleSwitch) with TWO "Set a flag" steps
-(`state` "True" sets the flag, "False" clears it), a lamp that has `require_flags` on that flag (a `LightSource` in 2D; a
-`Campfire` with `flame` and `smoke` off in HD-2D, where a LightSource gives no light), and a gate that opens with
-`forbid_flags`. Pull, leave, return, save, load: all three agree every time.
+Puzzles), built the way Studio builds it (engine.project_ops: place_blank, add_behaviour, set_behaviour_param, set_show_when,
+set_campfire: a step Studio refuses fails this test) and played in a 2D room and in an HD-2D room.
+
+The lever (ToggleSwitch) has the first "Set a flag" on `switch_toggled` (`state` "True" sets the flag); an object holds one
+of each behaviour, so ANOTHER object in the room has the second ("False" clears it). The lamp has Show when on that flag
+(a `LightSource` in 2D; a `Campfire` with `flame` and `smoke` off in HD-2D, where a LightSource gives no light); the gate
+that opens has Show when's "hide while" list. Pull, leave, return, save, load: all agree every time; in 2D the lamp's light
+is the room's (the lighting has its light), not only its picture.
 
 Real hidden windows, the production SaveManager. GL-gated: set MESH_GL_SMOKE=1.
 """
@@ -18,8 +22,9 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade
+from engine import project_ops as ops
 from engine.prefabs import get_prefab_manager
-from tests._b01_arena import PIC, Arena, close_window, hero, make_window
+from tests._b01_arena import Arena, close_window, hero, make_window
 
 pytestmark = [pytest.mark.integration,
               pytest.mark.skipif(os.environ.get("MESH_GL_SMOKE") != "1" or not optional_arcade.has_arcade(),
@@ -30,28 +35,38 @@ REPO = Path(__file__).resolve().parents[1]
 FLAG = "lever_on"
 
 
-def piece(eid: str, x: float, *behaviours: str, config: dict[str, Any] | None = None, **fields: Any) -> dict[str, Any]:
-    return {"id": eid, "name": eid, "x": x, "y": 50, "sprite": PIC, "layer": "entities", "behaviours": list(behaviours),
-            "behaviour_config": config or {}, **fields}
+def made(scene: dict[str, Any], name: str, x: float, *behaviours: str) -> tuple[dict[str, Any], str]:
+    """A new object with ``behaviours``, as Studio adds them one by one (each refused if the object has it)."""
+    scene, eid = ops.place_blank(scene, "room", name, x, 120)
+    for behaviour in behaviours:
+        scene = ops.add_behaviour(scene, eid, behaviour)
+    return scene, eid
 
 
-def setter(eid: str, state: str, **settings: Any) -> dict[str, Any]:
-    """One "Set a flag" step on the lever's event: it matches the lever's `state` (capital letters)."""
-    return piece(eid, 400, "SetGameStateOnEvent", config={"SetGameStateOnEvent": {
-        "event_type": "switch_toggled", "payload_field": "state", "payload_value": state, **settings}})
+def set_flag_step(scene: dict[str, Any], eid: str, state: str, **flags: Any) -> dict[str, Any]:
+    """The "Set a flag" step on the lever's event (`state` "True"/"False": capital letters)."""
+    scene = ops.add_behaviour(scene, eid, "SetGameStateOnEvent")
+    for param, value in (("event_type", "switch_toggled"), ("payload_field", "state"), ("payload_value", state), *flags.items()):
+        scene = ops.set_behaviour_param(scene, eid, "SetGameStateOnEvent", param, value)
+    return scene
 
 
-def lamp(hd2d: bool) -> dict[str, Any]:
-    if hd2d:
-        return piece("lamp", 200, "Campfire", require_flags=[FLAG],
-                     config={"Campfire": {"flame": False, "smoke": False}})
-    return piece("lamp", 200, "LightSource", require_flags=[FLAG], config={"LightSource": {"radius": 120}})
-
-
-def room(hd2d: bool) -> list[dict[str, Any]]:
-    return [piece("lever", 100, "ToggleSwitch", config={"ToggleSwitch": {"allowed_tag": ""}}),
-            setter("sets", "True", set_flags={FLAG: True}), setter("clears", "False", clear_flags=[FLAG]),
-            lamp(hd2d), piece("gate", 300, forbid_flags=[FLAG])]
+def recipe_room(scene: dict[str, Any], hd2d: bool) -> dict[str, Any]:
+    scene, lever = made(scene, "lever", 100, "ToggleSwitch")
+    scene = ops.set_behaviour_param(scene, lever, "ToggleSwitch", "allowed_tag", "")
+    scene = set_flag_step(scene, lever, "True", set_flags={FLAG: True})  # (the first "Set a flag": on the lever)
+    with pytest.raises(ops.OpError):  # (an object holds one of each: Studio refuses a second one on the lever)
+        ops.add_behaviour(scene, lever, "SetGameStateOnEvent")
+    scene, off = made(scene, "off switch", 400)
+    scene = set_flag_step(scene, off, "False", clear_flags=[FLAG])  # (the second: on any other object)
+    scene, lamp = made(scene, "lamp", 200, *(() if hd2d else ("LightSource",)))
+    if hd2d:  # (where LightSource gives no light)
+        scene = ops.set_campfire(scene, lamp, flame=False, smoke=False)
+    else:
+        scene = ops.set_behaviour_param(scene, lamp, "LightSource", "radius", 120)
+    scene = ops.set_show_when(scene, lamp, [FLAG], [])
+    scene, gate = made(scene, "gate", 300)
+    return ops.set_show_when(scene, gate, [], [FLAG])  # (opens when the lever is on)
 
 
 class Recipe:
@@ -59,17 +74,17 @@ class Recipe:
         self.arena, self.frame, self.hd2d = arena, frame, hd2d
 
     def present(self, eid: str) -> bool:
-        return any(getattr(s, "mesh_id", None) == eid for s in self.arena.sprites())
+        return any(getattr(s, "mesh_name", None) == eid for s in self.arena.sprites())
 
     def lit(self) -> bool:
-        if not self.hd2d:
-            return self.present("lamp")
+        if not self.hd2d:  # (the room's lighting has the lamp's light, not only the lamp's picture)
+            return self.present("lamp") and bool(self.arena.window.lighting._dynamic_handles)
         from engine.fire import fires_of
 
         return bool(fires_of(self.arena.window))
 
     def pull(self) -> None:
-        lever = next(b for s in self.arena.sprites() if getattr(s, "mesh_id", None) == "lever"
+        lever = next(b for s in self.arena.sprites() if getattr(s, "mesh_name", None) == "lever"
                      for b in s.mesh_behaviours_runtime if type(b).__name__ == "ToggleSwitch")
         lever.on_interact(self.arena.window, self.arena.by_id("hero"))
         self.frame(3)
@@ -89,7 +104,7 @@ class Recipe:
     def agrees(self, on: bool) -> None:
         assert self.lit() is on
         assert self.present("gate") is (not on)
-        lever = next(b for s in self.arena.sprites() if getattr(s, "mesh_id", None) == "lever"
+        lever = next(b for s in self.arena.sprites() if getattr(s, "mesh_name", None) == "lever"
                      for b in s.mesh_behaviours_runtime if type(b).__name__ == "ToggleSwitch")
         assert lever.state is on
 
@@ -101,7 +116,9 @@ def recipe(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.M
         window = make_window()
         window.paused = False
         arena = Arena(window, tmp_path)
-        arena.write_room(hero(), *room(False))
+        scene = recipe_room({"name": "Arena", "schema_version": 1, "version": 1, "layers": [], "entities": [hero()]}, False)
+        arena.room.write_text(json.dumps(scene), encoding="utf-8")
+
         def frame(n: int) -> None:
             for _ in range(n):
                 window.on_update(0.05)
@@ -118,7 +135,8 @@ def recipe(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.M
     project = hd2d_demo.build(tmp_path / "project")
     start = project / hd2d_demo.SCENES / "start.json"
     scene = json.loads(start.read_text(encoding="utf-8"))
-    scene["entities"] = [dict(hero(), x=384.0, y=120.0), *(dict(e, y=120) for e in room(True))]
+    scene["entities"] = [dict(hero(), x=384.0, y=120.0)]
+    scene = recipe_room(scene, True)
     start.write_text(json.dumps(scene), encoding="utf-8")
     game = hd2d_demo.HiddenGame(project)
     try:
