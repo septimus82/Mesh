@@ -456,7 +456,10 @@ def _prefab_project(tmp_path: Path, name: str) -> Path:
     root = _project(tmp_path, name, {"id": "elder_1", "name": "Elder", "prefab_id": "elder", "x": 300, "y": 200})
     path = root / "assets" / "prefabs.json"
     catalogue = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
-    path.write_bytes(json.dumps(catalogue + [{"id": p["id"], "display_name": "Elder", "tags": [], "entity": {k: v for k, v in p.items() if k != "id"}} for p in PREFABS]).encode("utf-8"))
+    path.write_bytes(json.dumps(catalogue + [
+        {"id": p["id"], "display_name": "Elder", "tags": [], "entity": {k: v for k, v in p.items() if k != "id"}}
+        for p in PREFABS
+    ]).encode("utf-8"))
     return root
 
 
@@ -531,3 +534,44 @@ def test_validate_scene_on_a_room_that_is_a_list_says_so(tmp_path: Path) -> None
     (root / ROOM).write_bytes(b"[]")
     out = tools.validate_scene(ROOM, str(root))
     assert not out["ok"] and "object" in _text(out)
+
+
+# --- the items file's operations (#1094): the same answer alone, in a batch, as an accepted proposal ---------------
+
+ITEMS = "assets/data/items.json"
+
+
+def _items_after(root: Path, how: str, changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    from engine import authoring, authoring_session
+
+    extra = [{"op": "move_entity", "entity_id": "guide", "x": 11, "y": 12}]  # (another change in the same batch)
+    if how == "alone":
+        result = tools.apply_changes(changes, str(root))
+    elif how == "in a batch":
+        result = tools.apply_changes([*extra, *changes], str(root))
+    else:  # the changes a proposal holds, run on Studio's project when the person accepts
+        project = authoring_session.open_project(root)
+        result = authoring.apply(project, changes)
+        project.save()
+    assert result["ok"] is True, result
+    return json.loads((root / ITEMS).read_text(encoding="utf-8"))["items"]
+
+
+@pytest.mark.parametrize("how", ["alone", "in a batch", "proposal, accepted"])
+def test_item_operations_give_the_same_items_whichever_way_they_run(tmp_path: Path, how: str) -> None:
+    root = _project(tmp_path, f"items_{how[:2]}", GUIDE)
+    first = _items_after(root, how, [{"op": "add_item", "name": "Apple", "use": "heal", "amount": 5, "description": "Red."}])
+    apple = next(i for i in first if i["name"] == "Apple")
+    after = _items_after(root, "alone", [{"op": "set_item", "item_id": apple["id"], "description": "Green."}])
+    changed = next(i for i in after if i["id"] == apple["id"])
+    assert changed == {**apple, "description": "Green."}  # a partial set_item changes only what was given
+    assert [i for i in after if i["id"] != apple["id"]] == [i for i in first if i["id"] != apple["id"]]
+
+
+def test_item_operations_in_every_way_write_the_same_file(tmp_path: Path) -> None:
+    written = []
+    for how in ("alone", "in a batch", "proposal, accepted"):
+        root = _project(tmp_path, f"same_{how[:2]}", GUIDE)
+        _items_after(root, how, [{"op": "add_item", "name": "Apple", "use": "heal", "amount": 5}])
+        written.append((root / ITEMS).read_bytes())
+    assert written[0] == written[1] == written[2]
