@@ -94,6 +94,8 @@ def test_export_ships_the_planes_and_cookies_pictures() -> None:
                  lights=[dict(OLD_LIGHT, cookie_id="assets/cookie.png"), OLD_LIGHT])
     found = {r.asset_id for r in _extract_refs_from_scene(room, "scenes/r.json")}
     assert {"assets/sky.png", "assets/cookie.png"} <= found and "" not in found
+    old_editor = _room(lights=[dict(OLD_LIGHT, cookie_id=name) for name in ("torch", "window", "water")])
+    assert not {r.asset_id for r in _extract_refs_from_scene(old_editor, "scenes/r.json")}  # (the engine's own cookies)
 
 
 def test_the_online_server_loads_such_a_room(tmp_path: Path) -> None:
@@ -141,3 +143,14 @@ def test_a_cookie_is_placed_by_the_screen_corner_and_the_zoom() -> None:
     window = SimpleNamespace(width=320, height=200, camera=SimpleNamespace(zoom=2.0))
     manager = SimpleNamespace(window=window)
     assert _screen_origin(manager, (500.0, 300.0)) == ((420.0, 250.0), 2.0)  # (the camera's middle less half the view)
+
+
+def test_an_export_check_names_a_missing_picture_and_not_the_old_editors_cookie(tmp_path: Path) -> None:
+    from engine.tooling.asset_manifest import audit_dependencies
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "scenes").mkdir()
+    room = _room(background_planes=[{"asset_path": "assets/gone.png"}], lights=[dict(OLD_LIGHT, cookie_id="torch")])
+    (tmp_path / "scenes" / "r.json").write_text(json.dumps(room), encoding="utf-8")
+    report = audit_dependencies(tmp_path)
+    assert [m.asset_id for m in report.missing] == ["assets/gone.png"]

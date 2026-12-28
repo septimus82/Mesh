@@ -365,7 +365,7 @@ def _extract_refs_from_scene(
     lights = scene_data.get("lights")
     for i, light in enumerate(lights if isinstance(lights, list) else []):
         cookie = light.get("cookie_id") if isinstance(light, dict) else None
-        if isinstance(cookie, str) and cookie:
+        if isinstance(cookie, str) and Path(cookie).suffix:  # (the old editor's "torch", "window", "water" are the engine's own, not files)
             refs.append(AssetReference(
                 asset_id=cookie,
                 source_file=source_file,
