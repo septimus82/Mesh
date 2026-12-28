@@ -73,7 +73,7 @@ WHEN_UNMET_VALUES = ("grey", "hide")  # a choice's ``when_unmet``: how it shows 
 
 def choice_when_unmet_errors(dialogue: Any) -> list[str]:
     """Every choice of a ``dialogue`` config whose ``when_unmet`` is neither ``"grey"`` nor ``"hide"`` (for the scene
-    validator, which refuses it: the game would otherwise grey the choice out, giving away what the author meant to hide)."""
+    validator in ``mesh validate`` only: the game itself greys such a choice and the person stays in the room)."""
     errors: list[str] = []
     for node_id, node in _dialogue_entries(dialogue):
         for choice in (node.get("choices") if isinstance(node, dict) else None) or []:
@@ -444,11 +444,19 @@ class Dialogue(Behaviour):
                 "take_item": self._normalize_items(choice_data, "take_item"),
                 "require_counters": self._normalize_required_counters(choice_data),
                 "once": bool(choice_data.get("once", False)),
-                "hide_when_unmet": choice_data.get("when_unmet") == "hide",
+                "hide_when_unmet": self._hides_when_unmet(choice_data),
                 "once_key": self._once_key(node_id, choice_data),
             }
             normalized.append(choice)
         return normalized
+
+    def _hides_when_unmet(self, choice_data: Mapping[str, Any]) -> bool:
+        """``when_unmet``: "hide", or "grey" (default). Anything else greys it and is logged (``mesh validate`` fails it)."""
+        value = choice_data.get("when_unmet")
+        if value is not None and value not in WHEN_UNMET_VALUES:
+            _LOG.warning("Dialogue '%s': choice %r: when_unmet %r is not \"hide\" or \"grey\" (greyed)", self.entity_name,
+                         choice_data.get("text"), value)
+        return value == "hide"
 
     @staticmethod
     def _once_key(node_id: str, choice_data: Mapping[str, Any]) -> str:
@@ -879,7 +887,7 @@ class Dialogue(Behaviour):
         choice_id = submitted_choice.get("id")
         choice = None
         for candidate in node.get("choices", []):
-            if candidate.get("id") == choice_id:
+            if candidate.get("id") == choice_id and self._choice_is_available(candidate):  # (same id twice: the one shown)
                 choice = candidate
                 break
         if choice is None or not self._choice_is_available(choice):

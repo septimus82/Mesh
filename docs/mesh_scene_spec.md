@@ -649,7 +649,7 @@ Each entry in `entities` describes a sprite. The loader clones `DEFAULT_ENTITY` 
   - `once` (bool) to hide the choice after it fires once
   - `set_flags`, `clear_flags`, `inc_counters` to mutate `GameWindow.game_state`
   - `event` (string or `{ type, payload }`) plus optional `event_payload` to emit Mesh events when the choice resolves
-- Disabled choices remain visible (greyed out) until their `require_flags` are satisfied so players know which quests unlock new lines.
+- Disabled choices remain visible (greyed out) until their `require_flags` are satisfied so players know which quests unlock new lines. A choice with `"when_unmet": "hide"` is left out of the box instead (any other value fails `mesh validate`; the game greys it). Give choices that share words and are "once" their own `id`: without one they share a memory. An "Only once" conversation whose opening line has only hidden choices ends as had and isn't offered again.
 - The behaviour emits helper events:
   - `dialogue_line` (existing) for every rendered line
   - `dialogue_choice` when a choice resolves (payload includes `entity`, `owner`, `node`, `choice_id`, `choice_text`, `next`, `actor`)

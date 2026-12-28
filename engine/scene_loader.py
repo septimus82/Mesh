@@ -358,6 +358,15 @@ class SceneLoader:
 
         scene = self.apply_scene_defaults(raw_scene)
         report = self.validate_scene(scene, strict=strict)
+        for entity in scene.get("entities") or []:  # (a misspelt when_unmet fails validate only: on load it greys, the person stays)
+            if not isinstance(entity, dict):
+                continue
+            where = f"Entity '{entity.get('name') or entity.get('id')}'"
+            configured = (entity.get("behaviour_config") or {}).get("Dialogue")
+            for dialogue in (entity.get("dialogue"), {"nodes": entity.get("dialogue_nodes")},
+                             configured.get("dialogue") if isinstance(configured, dict) else None):
+                for problem in choice_when_unmet_errors(dialogue):
+                    report.add_error(f"{where}: {problem}")
         for problem in environment_problems(scene):  # (checked here, not on load: there each is set aside instead)
             report.add_error(problem)
         for warning in setting_warnings(scene, self):
@@ -1148,8 +1157,6 @@ class SceneLoader:
         drops the entity or blocks a save)."""
         for problem in choice_item_errors(dialogue):
             report.add_warning(f"{where}: {problem}")
-        for problem in choice_when_unmet_errors(dialogue):
-            report.add_error(f"{where}: {problem}")
 
     def _validate_behaviour_config_section(
         self,
