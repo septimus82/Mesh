@@ -807,9 +807,10 @@ def _find_scene_entity(scene: dict[str, Any], entity_ref: str) -> dict[str, Any]
     if not isinstance(entities, list):
         return None
     try:  # (the one rule: id first, then a name that is one object's alone; an ambiguous reference finds none)
-        return find_by_ref([e for e in entities if isinstance(e, dict)], entity_ref,
-                           id_of=lambda e: e.get("id") or e.get("entity_id"),
-                           name_of=lambda e: e.get("name") or e.get("mesh_name"))
+        found: dict[str, Any] = find_by_ref([e for e in entities if isinstance(e, dict)], entity_ref,
+                                            id_of=lambda e: e.get("id") or e.get("entity_id"),
+                                            name_of=lambda e: e.get("name") or e.get("mesh_name"))
+        return found
     except OpError:
         return None
 

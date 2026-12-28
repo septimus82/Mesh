@@ -51,7 +51,11 @@ OP_CATALOG: dict[str, dict[str, Any]] = {
     "create_scene": {"required": ["name"], "optional": ["template"], "summary": "Create a scene from a template."},
     "add_entity_from_prefab": {"required": ["scene_path", "prefab_name"], "optional": ["x", "y", "prefab_path"], "summary": "Place a prefab in a scene."},
     "delete_entity": {"required": ["scene_path", "entity_id"], "optional": [], "summary": "Remove an entity from a scene."},
-    "set_behaviour_params": {"required": ["scene_path", "entity_id", "behaviour_name"], "optional": ["params"], "summary": "Set a behaviour's params (adds the behaviour if missing; an object value is merged into the current one at every depth, a list or plain value replaces it)."},
+    "set_behaviour_params": {
+        "required": ["scene_path", "entity_id", "behaviour_name"], "optional": ["params"],
+        "summary": "Set a behaviour's params (adds the behaviour if missing; an object value is merged into the current "
+                   "one at every depth, a list or plain value replaces it).",
+    },
     "edit_dialogue": {"required": ["scene_path", "entity_id"], "optional": ["patch"], "summary": "Patch an entity's dialogue."},
     "edit_quest": {"required": ["quest_id"], "optional": ["patch", "quests_path"], "summary": "Patch a quest definition."},
     "add_quest_definition": {"required": ["quest_id"], "optional": ["quest", "quests_path"], "summary": "Add a quest definition."},
@@ -175,7 +179,8 @@ def inspect_entity(scene_path: str, entity_id: str, root: str = ".") -> dict[str
     """Return one entity in full detail so the AI can see what it built.
 
     ``entity_id`` is the entity's ``id``, or its ``name`` when only one object has it (the id first: the same
-    rule ``delete_entity`` and ``set_behaviour_params`` use; two objects with that name are refused). Returns a compact summary plus ``behaviour_config`` and the
+    rule ``delete_entity`` and ``set_behaviour_params`` use; two objects with that name are refused). Returns a
+    compact summary plus ``behaviour_config`` and the
     full raw ``entity`` dict — closing the build -> inspect -> refine loop.
     """
     loaded = read_scene(scene_path, root)
