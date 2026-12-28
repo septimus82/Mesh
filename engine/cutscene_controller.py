@@ -255,7 +255,10 @@ class CutsceneController:
         dest_y = float(data.get("y", 0.0))
         duration = max(0.001, float(data.get("duration", 0.0)))
         state = self._step_state
-        if not state:
+        # (a pan whose hold was let go while it ran, by a room change, goes on without holding: it doesn't hold the new room)
+        first = not state
+        hold = first or getattr(cam, "hold", None) is not None
+        if first:
             cx, cy = cam.get_camera_center()
             state["start_x"] = cx
             state["start_y"] = cy
@@ -267,7 +270,7 @@ class CutsceneController:
         t = min(1.0, self.step_elapsed / duration)
         nx = start_x + (dest_x - start_x) * t
         ny = start_y + (dest_y - start_y) * t
-        self._set_camera_position(nx, ny)
+        self._set_camera_position(nx, ny, hold=hold)
         if self.hd2d is not None and "path_3d" in state:
             a, b = state["path_3d"]
             self.hd2d.look = (*(p + (q - p) * t for p, q in zip(a, b)), None)
@@ -351,12 +354,12 @@ class CutsceneController:
         if self._held is not None:
             self._held.hold, self._held = None, None
 
-    def _set_camera_position(self, x: float, y: float) -> None:
+    def _set_camera_position(self, x: float, y: float, *, hold: bool = True) -> None:
         cam = self.window.camera_controller
         if cam is None or cam.camera is None:
             return
         camera = cam.camera
-        if self.hd2d is None:
+        if self.hd2d is None and hold:
             cam.hold, self._held = (x, y), cam  # (a 2D room's follow doesn't pull it back, until the cutscene ends)
         mover = getattr(camera, "move_to", None)
         if callable(mover):

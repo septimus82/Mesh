@@ -336,3 +336,58 @@ def test_a_held_camera_in_a_room_smaller_than_the_view_stays_centred(arena: Aren
     _play(arena, {"type": "camera_focus", "entity": "Elder"}, {"type": "wait", "duration": 1.0})
     _frame(arena, 10)
     assert arena.window.get_camera_center() == pytest.approx((80.0, 60.0))
+
+
+@pytest.mark.parametrize("way", ["door", "retry", "save"])
+def test_a_pan_still_running_at_a_room_change_does_not_hold_the_new_room(arena: Arena, way: str) -> None:
+    from engine.game_runtime import defeat
+
+    room = _cutscene_room(arena)
+    other = _room(arena.root / "d.json", _hero(100))
+    if way == "retry":  # (the room one is in again: forward slashes, so it equals the current one)
+        arena.controller.load_scene(room.as_posix())
+        _frame(arena, 240)
+    if way == "save":
+        arena.save()
+    cutscenes = _play(arena, {"type": "camera_pan", "x": 800, "y": 200, "duration": 1.0},
+                      {"type": "wait", "duration": 5.0})
+    _frame(arena, 20)
+    assert cutscenes.is_running and _cam_x(arena) < 3000
+    if way == "door":
+        arena.window.queue_scene_change(str(other), spawn_id=None)
+    elif way == "retry":
+        defeat.retry(arena.window)
+    else:
+        assert arena.manager.load_game("slot1")
+    _frame(arena)
+    assert cutscenes.is_running or way == "retry"
+    for _ in range(150):  # (the pan runs out, as on trunk, then the wait goes on: the camera is the player's again)
+        assert arena.window.camera_controller.hold is None, "the pan holds the new room"
+        _frame(arena)
+    assert cutscenes.is_running
+    assert _gap(arena) < VIEW_W / 2 - 16, "the player is out of the picture"
+
+
+def test_a_door_with_no_fade_in_settles_the_camera_before_the_picture(arena: Arena) -> None:
+    _a, b = _rooms(arena)
+    config = arena.window.engine_config
+    config.scene_fade_enabled, config.scene_fade_out_s, config.scene_fade_in_s = True, 0.05, 0.0
+    _settled_in_a(arena)
+    arena.window.queue_scene_change(str(b), spawn_id=None)
+    for _ in range(60):
+        _frame(arena)
+        if arena.controller.current_scene_path.endswith("b.json"):
+            break
+    assert arena.controller.current_scene_path.endswith("b.json")
+    _in_place(arena)
+
+
+def test_a_frozen_follower_is_not_run_by_the_settle(arena: Arena) -> None:
+    _a, _b = _rooms(arena)
+    _settled_in_a(arena)
+    arena.by_id("hero").frozen = True
+    arena.by_id("hero").center_x -= 2000  # (a follow that ran would move the camera towards them)
+    arena.window.camera_controller.arrival_at = arena.window.get_camera_center()
+    before = arena.window.get_camera_center()
+    arena.controller.settle_camera(DT)
+    assert arena.window.get_camera_center() == before
