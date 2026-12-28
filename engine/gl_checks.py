@@ -119,9 +119,8 @@ def _asking(name: str, function: Callable[..., Any]) -> Callable[..., Any]:
 def earlier_calls() -> None:
     """Take away the errors of calls nobody asked about, each kind logged once."""
     global _short_of_memory
-    import pyglet.gl as gl  # noqa: PLC0415
-
-    if not gl.current_context:
+    gl = sys.modules.get("pyglet.gl")
+    if gl is None or not gl.current_context:  # (no OpenGL, or no window yet)
         return
     for _ in range(8):  # (OpenGL may hold a few)
         error = gl.glGetError()
@@ -138,17 +137,15 @@ def _once(key: str, text: str) -> None:
         logger.error("[Mesh][OpenGL] %s", text)
 
 
-def frame(window: Any) -> None:
+def frame(hud: Any) -> None:
     """Each frame, when it is drawn; now and then: was anything refused that nobody asked about? Out of memory: the player
-    is told, once."""
+    is told, once, on ``hud`` (the game's player_hud)."""
     global _frames
     _frames += 1
-    if _frames % ASK_EVERY == 0 and getattr(window, "ctx", None) is not None:
+    if _frames % ASK_EVERY == 0:
         earlier_calls()
-    if _short_of_memory and "player" not in _told:
-        hud = getattr(window, "player_hud", None)
-        if hud is not None:
-            from engine.i18n import tr  # noqa: PLC0415
+    if _short_of_memory and hud is not None and "player" not in _told:
+        from engine.i18n import tr  # noqa: PLC0415
 
-            _told.add("player")
-            hud.enqueue_toast(tr("UI_GRAPHICS_MEMORY_FULL"), seconds=12.0)
+        _told.add("player")
+        hud.enqueue_toast(tr("UI_GRAPHICS_MEMORY_FULL"), seconds=12.0)

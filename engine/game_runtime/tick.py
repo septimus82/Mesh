@@ -4,7 +4,7 @@ import os
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
-from engine import environment, gl_checks, scene_particles, sound_emitters, surface_fx
+from engine import environment, scene_particles, sound_emitters, surface_fx
 from engine.action_runtime.registry import maybe_auto_open_quest_log
 from engine.game_runtime import defeat
 from engine.logging_tools import get_logger
@@ -107,8 +107,6 @@ def on_draw(window: "GameWindow") -> None:
     # Draw shadowcast debug overlay
     if os.environ.get("MESH_SHADOWCAST_DEBUG") == "1":
         window._draw_shadowcast_debug()
-
-    gl_checks.frame(window)
 
 
 def shake_hd2d_camera(window: Any, hd2d: Any, delta_time: float) -> None:

@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Iterator
 
 import pytest
 
@@ -89,8 +89,19 @@ def test_the_switch_keeps_every_check_even_where_pyglet_has_none() -> None:
     assert look == {"asked": [False] * 5, "every": True, "linked": look["linked"], "later": True}
 
 
+@pytest.fixture
+def logged() -> Iterator[list[str]]:
+    """What engine.gl_checks logs (its own logger: another test may have stopped it passing its lines on)."""
+    lines: list[str] = []
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(record.getMessage())  # type: ignore[method-assign]
+    gl_checks.logger.addHandler(handler)
+    yield lines
+    gl_checks.logger.removeHandler(handler)
+
+
 @pytest.mark.integration
-def test_another_pyglet_is_left_as_it_is_and_said(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_another_pyglet_is_left_as_it_is_and_said(monkeypatch: pytest.MonkeyPatch, logged: list[str]) -> None:
     pytest.importorskip("arcade")
     import pyglet.gl as gl
     from pyglet.gl import lib
@@ -98,10 +109,9 @@ def test_another_pyglet_is_left_as_it_is_and_said(monkeypatch: pytest.MonkeyPatc
     monkeypatch.delenv(gl_checks.SWITCH, raising=False)
     before = {name: getattr(gl, name) for name in dir(gl)}
     monkeypatch.delattr(lib, "_debug_gl")
-    with caplog.at_level(logging.WARNING):
-        assert gl_checks.install() is False
+    assert gl_checks.install() is False
     assert {name: getattr(gl, name) for name in dir(gl)} == before
-    assert [r.message for r in caplog.records if "every call is checked" in r.message], "one line says so"
+    assert len(logged) == 1 and "every call is checked" in logged[0], "one line says so"
 
 
 # ----------------------------------------------------------------------------------------------- errors nobody asked about
@@ -120,14 +130,13 @@ def flags(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 
 @pytest.mark.integration
-def test_an_earlier_calls_error_is_logged_once_and_never_blamed_on_a_good_call(flags: list[int], caplog: pytest.LogCaptureFixture) -> None:
+def test_an_earlier_calls_error_is_logged_once_and_never_blamed_on_a_good_call(flags: list[int], logged: list[str]) -> None:
     from pyglet.gl import GLException
 
     made = gl_checks._asking("glTexImage2D", lambda *args: ("made", args))
     for _ in range(3):
         flags[:] = [0x0500, 0x0502]  # (two left over)
         assert made(1, 2) == ("made", (1, 2))
-    logged = [r.getMessage() for r in caplog.records if "earlier OpenGL call" in r.getMessage()]
     assert len(logged) == 2 and all(gl_checks.SWITCH in line for line in logged)
 
     refused = gl_checks._asking("glTexImage2D", lambda *_args: flags.append(0x0505))
@@ -140,11 +149,11 @@ def test_an_earlier_calls_error_is_logged_once_and_never_blamed_on_a_good_call(f
 @pytest.mark.integration
 def test_out_of_memory_while_drawing_is_told_to_the_player_once(flags: list[int]) -> None:
     said: list[str] = []
-    window = SimpleNamespace(ctx=object(), player_hud=SimpleNamespace(enqueue_toast=lambda text, seconds: said.append(text)))
+    hud = SimpleNamespace(enqueue_toast=lambda text, seconds: said.append(text))
     for _ in range(3):
         flags[:] = [0x0505]
         for _frame in range(gl_checks.ASK_EVERY):
-            gl_checks.frame(window)
+            gl_checks.frame(hud)
     assert said == ["The graphics card is out of memory. Save your game, then start it again."]
 
 
@@ -162,8 +171,8 @@ def test_without_a_window_nothing_is_asked(flags: list[int], monkeypatch: pytest
 
 @pytest.mark.integration
 def test_a_wrong_call_is_not_told_to_the_player(flags: list[int]) -> None:
-    window = SimpleNamespace(ctx=object(), player_hud=SimpleNamespace(enqueue_toast=lambda *_a, **_k: pytest.fail("told")))
+    hud = SimpleNamespace(enqueue_toast=lambda *_a, **_k: pytest.fail("told"))
     flags[:] = [0x0500]
     for _frame in range(2 * gl_checks.ASK_EVERY):
-        gl_checks.frame(window)
+        gl_checks.frame(hud)
     assert not flags
