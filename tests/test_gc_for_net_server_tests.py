@@ -12,24 +12,29 @@ from tests.net_gc import is_net_test_module, server_safe_gc
 pytestmark = pytest.mark.fast
 
 
+def _seen_by_collections(thing: object) -> bool:
+    """Whether a full collection would look at ``thing`` (frozen objects are left out of ``gc.get_objects``)."""
+    return any(o is thing for o in gc.get_objects())
+
+
 def test_it_freezes_what_exists_and_always_unfreezes_also_when_the_test_fails() -> None:
-    before = gc.get_freeze_count()
+    sentinel = [object()]  # (made before: what a session already holds)
+    assert _seen_by_collections(sentinel)
     with server_safe_gc():
-        assert gc.get_freeze_count() > before + 1000
-    assert gc.get_freeze_count() == before
+        assert not _seen_by_collections(sentinel)
+    assert _seen_by_collections(sentinel)
     with pytest.raises(RuntimeError), server_safe_gc():
         raise RuntimeError("a failing test")
-    assert gc.get_freeze_count() == before
+    assert _seen_by_collections(sentinel)
 
 
 def test_nested_uses_share_the_outer_freeze() -> None:
-    before = gc.get_freeze_count()
+    sentinel = [object()]
     with server_safe_gc():
-        frozen = gc.get_freeze_count()
         with server_safe_gc():
-            pass
-        assert gc.get_freeze_count() == frozen, "the inner one did not unfreeze the outer one's objects"
-    assert gc.get_freeze_count() == before
+            assert not _seen_by_collections(sentinel)
+        assert not _seen_by_collections(sentinel), "the inner one did not unfreeze the outer one's objects"
+    assert _seen_by_collections(sentinel)
 
 
 def test_the_modules_that_host_a_server_are_the_ones_it_applies_to() -> None:
