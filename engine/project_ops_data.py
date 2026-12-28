@@ -415,6 +415,15 @@ def _settings(entity: Doc) -> Iterator[tuple[str, Doc]]:
             yield name, entity
 
 
+def setting_in_file(entity: Doc, behaviour: str, setting: str) -> Any:
+    """What the file gives ``behaviour``'s ``setting`` in a place Studio doesn't write (beside the behaviour in the
+    object's ``behaviours`` list, or a field of the object itself): the game reads it there too. None: nowhere else."""
+    config = entity.get("behaviour_config")
+    own = config.get(behaviour) if isinstance(config, dict) else None
+    return next((settings[setting] for name, settings in _settings(entity)
+                 if name == behaviour and settings is not own and settings.get(setting) not in (None, "", [], {})), None)
+
+
 def item_uses(rooms: dict[str, Doc], labels: dict[str, str], templates: Iterable[tuple[str, Doc]] = (),
               player: Doc | None = None) -> list[Doc]:
     """Every place that names an item, as ``{"item", "place", "who", "kind", "count"}``: the answers that give, take or ask
@@ -453,7 +462,7 @@ def item_warnings(items: Collection[Doc], uses: list[Doc]) -> list[str]:
         entry = known.get(use["item"])
         if entry is None:
             out.append(f"{use['place']} names the item '{use['item']}', but this project has no such item.")
-        elif use["kind"] == "asks" and use["count"] > carry_of(entry):
-            out.append(f"{use['who']} asks for {entry.get('name') or entry.get('id')} x{use['count']}, but only "
-                       f"{carry_of(entry)} can be carried.")
+        elif use["kind"] in ("asks", "gives") and use["count"] > carry_of(entry):  # (a gift that doesn't fit is refused whole)
+            out.append(f"{use['who']} {'asks for' if use['kind'] == 'asks' else 'gives'} "
+                       f"{entry.get('name') or entry.get('id')} x{use['count']}, but only {carry_of(entry)} can be carried.")
     return list(dict.fromkeys(out))

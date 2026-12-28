@@ -29,6 +29,7 @@ from engine.studio_ui import C_ERROR, C_FIELD, C_MUTED, C_OK, C_TEXT, C_WARN, S_
 
 if TYPE_CHECKING:
     from engine.studio_ai import Proposal, StudioAIHost
+    from engine.studio_items import ItemForms
     from engine.studio_project import Project
 
 TABS = (("look", "Look"), ("animation", "Animation"), ("collision", "Collision"),
@@ -149,7 +150,7 @@ def _on_screen(widget: Any) -> bool:
 
 
 # Panels whose pictures (``_thumbs``) are drawn: the inspector, the picture picker and the 3D model panels.
-_PICTURE_PANELS = ("inspect", "pick_image", "structures", "import_model", "reimport_model")
+_PICTURE_PANELS = ("inspect", "pick_image", "pick_item", "structures", "import_model", "reimport_model")
 
 
 def _short(text: str, limit: int) -> str:
@@ -163,6 +164,7 @@ class InspectorMixin:
     if TYPE_CHECKING:  # what the mixin uses of its host, ``engine.studio.Studio``
         project: Project
         ai: StudioAIHost
+        item_forms: ItemForms
         expanded: str | None
         mouse: tuple[float, float]
         _images: dict[str, Any]
@@ -1174,15 +1176,15 @@ class InspectorMixin:
                                                            key="choice_text"), width)
         self._labeled(rows, "    Goes to line", self._field(str(number.get(str(choice.get("next")), "")), lambda v: self._line_ref(
             v, order, lambda nxt: save(next_line=nxt)), width=width - 122, key="choice_next"), width)
+        self.item_forms.answer_rows(rows, target, node_id, index, choice, width)
         self._flag_field(rows, "    Requires flags", choice.get("require_flags"), lambda v: save(require_flags=v), width, "choice_req")
         self._flag_field(rows, "    Not if flags", choice.get("forbid_flags"), lambda v: save(forbid_flags=v), width, "choice_forbid")
         self._flag_field(rows, "    Sets flags", list((choice.get("set_flags") or {}).keys()), lambda v: save(set_flags=v), width,
                          "choice_sets")
         self._flag_field(rows, "    Clears flags", choice.get("clear_flags"), lambda v: save(clear_flags=v), width, "choice_clears")
-        counters = ", ".join(f"{k}" if float(v) == 1 else f"{k}{'+' if float(v) > 0 else ''}{float(v):g}"
-                             for k, v in (choice.get("inc_counters") or {}).items())
-        self._labeled(rows, "    Counts up", self._field(counters, lambda v: save(add_counters=v), width=width - 122,
-                                                                 key="choice_counters"), width)
+        self._labeled(rows, "    Counts up", self._field(
+            self.item_forms.counters_text(choice), partial(self.item_forms.set_counters, choice, save), width=width - 122,
+            key="choice_counters"), width)
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         half = (width - 6) // 2
         row.add(self._toggle("Choice once", bool(choice.get("once")), lambda on: save(once=on), half))
@@ -1202,6 +1204,8 @@ class InspectorMixin:
         self._flush_fields()
         talk = ops.conversation(entity)
         state = {"id": entity["id"], "flags": set(flags or ()), "counters": {}, "node": None}
+        if flags is not None and self.preview is not None:  # (from the start again: the pretend player keeps their things)
+            state.update({key: self.preview.get(key) or {} for key in ("counters", "items")})
         state["node"] = self._preview_opening(talk, state["flags"])
         self.preview, self.panel, self.panel_scroll = state, "preview", 0
         self._rebuild()
@@ -1223,9 +1227,10 @@ class InspectorMixin:
             return
         talk = ops.conversation(entity)
         rows.add(self._label("Testing the conversation", bold=True, size=12))
-        rows.add(self._label("Nothing here changes your game; flags below are pretend.", color=C_MUTED, size=9, width=width))
+        rows.add(self._label("Nothing here changes your game; what the player has here is pretend.", color=C_MUTED, size=9, width=width))
         self._labeled(rows, "Pretend flags", self._field(_names(sorted(state["flags"])), lambda v: self._start_preview(
             entity, set(ops.flag_names(v))), width=width - 122, key="preview_flags"), width)
+        self.item_forms.pretend_rows(rows, talk, state, width)
         node = talk["nodes"].get(state.get("node") or "")
         if node is None:
             rows.add(self._label("(The conversation has ended.)", color=C_OK, width=width))
@@ -1236,9 +1241,14 @@ class InspectorMixin:
             choices = [c if isinstance(c, dict) else {"text": str(c)} for c in node.get("choices") or []]
             listed = self._preview_listed(choices, state)
             for choice, missing, blocked in listed:
-                reason = f"  (needs {_names(missing)})" if missing else (f"  (not with {_names(blocked)})" if blocked else "")
-                rows.add(self._button(_short(choice.get("text", ""), 30) + reason, partial(self._preview_choose, choice), width=width,
+                called = {item: self.item_forms.name(item) + (f" x{count}" if count > 1 else "")
+                          for item, count in self._preview_items_missing(choice, state)}
+                missing = [called.get(name, name) for name in missing]
+                rows.add(self._button(_short(choice.get("text", ""), 42), partial(self._preview_choose, choice), width=width,
                                       disabled=bool(missing or blocked)))
+                if missing or blocked:  # (under it: a longer reason would run out of the button)
+                    rows.add(self._label(f"Needs {_names(missing)}." if missing else f"Not with {_names(blocked)}.",
+                                         color=C_MUTED, size=9, width=width))
             if not listed:
                 rows.add(self._button("Next" if node.get("next") else "End", lambda: self._preview_go(node.get("next")), width=120,
                                       style=S_ACTIVE))
@@ -1257,7 +1267,7 @@ class InspectorMixin:
             missing = [f for f in choice.get("require_flags") or [] if f not in state["flags"]]
             blocked = [f for f in choice.get("forbid_flags") or [] if f in state["flags"]]
             missing = missing + [item for item, _count in self._preview_items_missing(choice, state)]
-            missing = missing + [f"{name} {amount:g}" for name, amount in self._preview_counters_missing(choice, state)]
+            missing = missing + [f"{amount:g} {name}" for name, amount in self._preview_counters_missing(choice, state)]
             used = bool(choice.get("once")) and self._preview_once_key(choice, state.get("node")) in state.get("used", ())
             if not ((missing or blocked or used) and choice.get("when_unmet") == "hide"):
                 listed.append((choice, missing, blocked))

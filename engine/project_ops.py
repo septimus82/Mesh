@@ -82,6 +82,7 @@ from engine.project_ops_data import item_view as item_view
 from engine.project_ops_data import item_warnings as item_warnings
 from engine.project_ops_data import remove_item_from as remove_item_from
 from engine.project_ops_data import set_item_in as set_item_in
+from engine.project_ops_data import setting_in_file as setting_in_file
 from engine.project_ops_data import use_of as use_of
 
 # The room's 2D environment ops (T3c S2) live in engine.project_ops_environment; re-exported here as the same
@@ -1271,6 +1272,8 @@ def counter_steps(value: Any) -> dict[str, float]:
     else:
         items = []
         for part in (value.split(",") if isinstance(value, str) else value or []):
+            if not str(part).strip():
+                continue  # (an emptied box, a comma at the end: no change there)
             match = re.match(r"^\s*([A-Za-z0-9_.:-]+?)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?\s*$", str(part))
             if not match:
                 raise OpError(f"'{str(part).strip()}' isn't a counter change: write a name, or name+2.")
@@ -1785,7 +1788,8 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
     """Edit a choice: its words, where it leads, what it needs and what it changes.
 
     ``require_counters`` is ``{"gold": 50}``; ``give_item`` / ``take_item`` / ``require_items`` are an item id,
-    ``{"id": "rope", "count": 2}`` or a list of these. Empty (or None) removes any of them."""
+    ``{"id": "rope", "count": 2}`` or a list of these (what else such an object holds is kept, and so is an entry of a
+    list that the answer already has and the game can't read). Empty (or None) removes any of them."""
     out = copy.deepcopy(scene)
     _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
     choices = _node(nodes, node_id).get("choices") or []
@@ -1843,15 +1847,26 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
             choice.pop("require_counters", None)
     for key, value in (("give_item", give_item), ("take_item", take_item), ("require_items", require_items)):
         if value is not _UNSET:
-            try:
-                specs = parse_item_specs(value or None)
-            except ValueError as exc:
-                raise OpError(f"{key}: {exc}") from exc
-            if specs:
-                choice[key] = [item if count == 1 else {"id": item, "count": count} for item, count in specs]
+            entries = [_item_entry(key, entry, choice.get(key)) for entry in
+                       (value if isinstance(value, list) else [value] if value else [])]
+            if entries:
+                choice[key] = entries
             else:
                 choice.pop(key, None)
     return _checked(scene, out)
+
+
+def _item_entry(key: str, entry: Any, had: Any) -> Any:
+    """One item an answer names, as the room keeps it."""
+    try:
+        [(item, count)] = parse_item_specs([entry])
+    except ValueError as exc:
+        if isinstance(had, list) and entry in had:
+            return copy.deepcopy(entry)
+        raise OpError(f"{key}: {exc}") from exc
+    if isinstance(entry, dict) and set(entry) - {"id", "count"}:
+        return {**copy.deepcopy(entry), "id": item, "count": count}
+    return item if count == 1 else {"id": item, "count": count}
 
 
 def remove_choice(scene: Doc, entity_id: str, node_id: str, index: int) -> Doc:

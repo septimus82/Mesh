@@ -36,6 +36,7 @@ from engine.scene_runtime.reload_check import RoomEntryError
 from engine.studio_ai import Proposal, StudioAIHost
 from engine.studio_hd2d import Hd2dView
 from engine.studio_inspector import InspectorMixin, LazyRow, Rows, can_be_enemy, game_tag, row_height
+from engine.studio_items import ItemForms
 from engine.studio_lighting import LightingEditor
 from engine.studio_project import Project
 from engine.studio_routes import RouteEditor
@@ -165,6 +166,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.picker_category: str | None = None  # the category open in the behaviour picker
         self.more_settings: set[str] = set()  # behaviours whose "More settings" are open
         self.routes = RouteEditor(self)  # the patrol-route editor (engine.studio_routes)
+        self.item_forms = ItemForms(self)  # picking items, the rows that name them (engine.studio_items)
         self.pending_door_at: tuple[float, ...] | None = None  # (x, y px, and the floor's height if above the ground)
         self.new_room_form: dict[str, Any] = {}  # the New room panel's choices (Milestone 22A: 2D or HD-2D, its size)
         self.place_prefab: dict[str, Any] | None = None
@@ -183,6 +185,8 @@ class Studio(InspectorMixin, SoundMixin):
         # (where it was: room, panel, selection), text. ``_refusals`` counts the error messages said (``_say``).
         self._held: dict[str, tuple[tuple[Any, ...], str]] = {}
         self._refusals = 0
+        self._held_why: dict[str, str] = {}  # why each was refused, for the boxes that say it beside them (``why_refused``)
+        self._says_beside: set[str] = set()  # ... which are these, of the panel as built
         self.left_scroll = 0  # the left panel's first row shown (it scrolls apart from the right one)
         # The workspace (Milestone 23A): the left panel's category, which panels are shown, and in a window too
         # narrow for both and a usable view, the side last used (the other one is hidden meanwhile).
@@ -1435,6 +1439,13 @@ class Studio(InspectorMixin, SoundMixin):
     def _field_context(self) -> tuple[Any, ...]:
         return self.project.current, self.panel, self.selected, self.hd2d.structure
 
+    def why_refused(self, key: str) -> str | None:
+        """Why what is typed in the box ``key`` was refused, for the panel to say beside it (None: it wasn't). A box
+        asked about here has the panel built again when it refuses something, so that it shows."""
+        self._says_beside.add(key)
+        held = self._held.get(key)
+        return self._held_why.get(key) if held is not None and held[0] == self._field_context() else None
+
     def _flush_fields(self) -> bool:
         """Commit every field whose text changed; True if every one was taken. One refused (its commit said why,
         ``_say(ok=False)``) keeps its text and stays to commit: never marked done, nor lost when the panel rebuilds."""
@@ -1453,7 +1464,11 @@ class Studio(InspectorMixin, SoundMixin):
                 continue
             reason = reason or self.message
             if key:
-                self._held[key] = (self._field_context(), value)
+                self._held[key], self._held_why[key] = (self._field_context(), value), self.message
+                if key in self._says_beside:
+                    rebuild = True
+                    if field.active:  # (Enter: it stays the box being typed in)
+                        self._focus_after_build = key
             if any(f is field for f, _, _ in self._fields):  # still on screen: still to commit
                 self._fields = [(f, original if f is field else o, c) for f, o, c in self._fields]
             else:  # its commit rebuilt the panel: shown again with its text (``_held``)
@@ -1514,7 +1529,7 @@ class Studio(InspectorMixin, SoundMixin):
         if self.mode != "edit":
             return
         self.ui.clear()
-        self._fields, self._focusable = [], {}
+        self._fields, self._focusable, self._says_beside = [], {}, set()
         self._windows, self._rows_as_of = {}, None
         self._built_for = (self.window.width, self.window.height)
         self._thumbs, self._anim_space = [], None
@@ -1878,6 +1893,8 @@ class Studio(InspectorMixin, SoundMixin):
             self._import_panel(rows, width)
         elif self.panel == "pick_image":
             self._picture_picker(rows, width)
+        elif self.panel == "pick_item":
+            self.item_forms.picker(rows, width)
         elif self.panel == "pick_sound":
             self._sound_picker(rows, width)
         elif self.panel == "sound":
@@ -2043,6 +2060,8 @@ class Studio(InspectorMixin, SoundMixin):
         target = entity["id"]
         name, kind = spec["name"], spec.get("type")
         label = behaviour_guide.setting_label(behaviour, name)
+        if self.item_forms.setting_row(box, entity, behaviour, name, label, width):
+            return
         note = str(spec.get("description") or "")
         # A setting the behaviour works out when unset (Health's "Starts with": full) shows empty, not a default.
         value = config.get(name, None if name in ops.DERIVED_WHEN_UNSET.get(behaviour, ()) else spec.get("default"))
@@ -2833,14 +2852,19 @@ class Studio(InspectorMixin, SoundMixin):
                     again.activate()
             elif symbol in (k.ENTER, k.NUM_ENTER, k.TAB):
                 self._flush_fields()
+                if symbol != k.TAB and self._focusable.get("item_search") is field:
+                    self.item_forms.take_first()
             elif symbol == k.ESCAPE:
                 key = next((name for name, f in self._focusable.items() if f is field), None)
+                said_beside = key in self._held and key in self._says_beside
                 if key in self._held:  # a refused value: Esc puts back what the box had
                     self._held.pop(key)
                     field.text = next(o for f, o, _ in self._fields if f is field)
                     self._say("Put back as it was.")
                 for other, _, _ in self._fields:
                     other.deactivate()
+                if said_beside:
+                    self._rebuild()  # (why it was refused goes with it)
             return True
         if symbol in (k.F4, k.ESCAPE, k.TAB) and not self._settle_fields():
             return True  # (Esc in the box itself puts a refused value back; Tab would hide the panels)
@@ -2875,6 +2899,8 @@ class Studio(InspectorMixin, SoundMixin):
             self._close_choice("cancel")
         elif symbol == k.ESCAPE and self.panel == "route":
             self.routes.finish_route()
+        elif symbol == k.ESCAPE and self.panel == "pick_item":
+            self.item_forms.leave()
         elif symbol == k.ESCAPE:
             self.menu, self.place_prefab, self.stroke, self.sheet_drag = None, None, None, None
             if self.panel == "preview":
