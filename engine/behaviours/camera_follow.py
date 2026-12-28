@@ -141,6 +141,13 @@ class CameraFollowBehaviour(Behaviour):
             entity_values = getattr(entity, "mesh_entity_data", {}) or {}
             self.zoom_target = self._parse_optional_float(entity_values.get("zoom"))
 
+    def settle_arrival(self, dt: float) -> None:
+        """A room that just loaded returns before its behaviours run (engine.scene_update_controller): follow once now if
+        the camera hasn't yet, so the first picture has it on the player."""
+        camera = self.window.camera_controller
+        if camera.arrival_at is not None and camera.arrival_at == camera.get_camera_center():  # (not one the game moved)
+            self.update(dt)
+
     def update(self, dt: float) -> None:
         camera = self.window.camera
         if camera is None:
