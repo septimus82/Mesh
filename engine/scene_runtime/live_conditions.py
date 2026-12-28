@@ -32,7 +32,7 @@ from engine.lighting.occluders import build_entity_occluders_from_scene_payload
 from engine.logging_tools import get_logger
 from engine.physics_model import entity_aabb
 from engine.save_runtime import entity_state
-from engine.scene_entity_gating import entity_passes_flag_gates, gate_flags
+from engine.scene_entity_gating import entity_passes_flag_gates, gate_flags, is_player_entity_payload
 from engine.scene_runtime.transitions import change_coming
 
 logger = get_logger(__name__)
@@ -117,7 +117,7 @@ class LiveConditions:
 
     def keeps(self, entity: Any) -> bool:
         """Whether ``entity`` (as the room's file has it) is an object whose flags this keeps."""
-        return id(entity) in self._gated
+        return id(entity) in self._gated and not is_player_entity_payload(entity)  # (it is never taken away)
 
     def away(self, sprite: Any) -> bool:
         """Whether ``sprite`` is one its condition keeps out now (not defeated: it may come back)."""

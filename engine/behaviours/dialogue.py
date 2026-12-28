@@ -17,7 +17,7 @@ from ..inventory import Inventory, get_or_create_inventory, load_item_database, 
 from ..log_utils import get_logger
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
-from .utils import merge_entity_data
+from .utils import flag_names, merge_entity_data
 
 _LOG = get_logger(__name__)
 
@@ -1021,7 +1021,13 @@ class Dialogue(Behaviour):
             return False
         shop, cutscenes = getattr(self._ui(), "shop_panel", None), getattr(self.window, "cutscene_controller", None)
         return getattr(shop, "visible", False) is True or (
-            not self.require_flags and getattr(cutscenes, "is_running", False) is True)
+            not self.require_flags and not self._object_requires() and getattr(cutscenes, "is_running", False) is True)
+
+    def _object_requires(self) -> list[str]:
+        """The object's own ``require_flags`` (its behaviours don't take them as theirs, but a talk that waits for flags
+        does open in a cutscene: a ``set_flag`` step is how a cutscene lets an object speak)."""
+        data = getattr(self.entity, "mesh_entity_data", None)
+        return flag_names(data.get("require_flags")) if isinstance(data, dict) else []
 
     def _ui(self) -> Any:
         return getattr(self.window, "ui_controller", None)

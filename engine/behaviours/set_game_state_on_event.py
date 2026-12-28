@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 from ..events import MeshEvent
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
-from .utils import flag_names, merge_entity_data
+from .utils import acted, flag_names, merge_entity_data, object_allows
 
 
 @register_behaviour(
@@ -165,9 +165,10 @@ class SetGameStateOnEvent(Behaviour):
                     return
             elif candidate is None:
                 return
-        if not self._requirements_met():
+        if not object_allows(self) or not self._requirements_met():
             return
         self._apply_mutations(event)
+        acted(self)
         if self.once:
             self._consumed = True
 

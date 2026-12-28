@@ -29,7 +29,7 @@ from ..player_identity import sprites_changed
 from ..state_runtime import flags as state_flags
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
-from .utils import flag_names, payload_matches
+from .utils import acted, flag_names, object_allows, payload_matches
 
 if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
@@ -190,7 +190,7 @@ class ActionListRunnerBehaviour(Behaviour):
             return False
         if self._cooldown_remaining > 0:
             return False
-        if not self._requirements_met():
+        if not object_allows(self) or not self._requirements_met():
             return False
         return True
 
@@ -505,6 +505,7 @@ class ActionListRunnerBehaviour(Behaviour):
         self._pending_actions = []
         self._pending_index = 0
         self._triggered_event = None
+        acted(self)  # (a list that took its object's flags away does not run again until they are back)
 
     # SaveableBehaviour protocol
     def saveable_state(self) -> Dict[str, Any]:

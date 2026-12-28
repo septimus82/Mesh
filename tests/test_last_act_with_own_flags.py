@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,6 +19,7 @@ from engine.events import MeshEvent
 from engine.prefabs import get_prefab_manager
 from engine.scene_runtime.live_conditions import HOLD_FRAMES
 from tests._b01_arena import close_window, make_window
+from tests._b01_arena import hero as player
 from tests.test_live_conditions import Play, thing
 from tests.test_show_when_gone import ANSWER, giver, poke, run_until
 
@@ -106,3 +108,59 @@ def test_the_wait_for_events_starts_afresh_when_the_flag_is_back(play: Play) -> 
     frames = run_until(play, lambda: "chest" not in play.ids(), frames=HOLD_FRAMES + 8)
     assert "chest" not in play.ids()
     assert frames >= HOLD_FRAMES  # (a whole allowance again, not what was left of the first)
+
+
+# --- review r1: what the object's own flags did besides keeping it in the room -----------------------------------------
+
+def kills(own: bool) -> dict[str, Any]:
+    """A reward that stops itself: 5 gold for a kill, and it sets the flag that keeps the object (``first_kill``)."""
+    config: dict[str, Any] = {"SetGameStateOnEvent": {"event_type": "kill", "inc_counters": {"gold": 5},
+                                                      "set_flags": {"first_kill": True}}}
+    if own:
+        return thing("bounty", "SetGameStateOnEvent", forbid_flags=["first_kill"], config=config)
+    config["ConditionalActivator"] = {"forbid_flags": ["first_kill"]}
+    return thing("bounty", "SetGameStateOnEvent", "ConditionalActivator", config=config)
+
+
+@BOTH
+def test_a_reward_that_takes_its_objects_flags_away_pays_once(play: Play, own: bool) -> None:
+    play.start(kills(own))
+    play.window.emit_event(MeshEvent("kill", {}))
+    play.window.emit_event(MeshEvent("kill", {}))  # (two in one frame)
+    play.frame(3)
+    assert gold(play) == 5
+
+
+def test_a_list_that_takes_its_objects_flags_away_runs_once(play: Play) -> None:
+    play.start(thing("chest", "ActionListRunner", forbid_flags=["taken"], config={"ActionListRunner": {
+        "listen_events": ["poke"], "actions": [{"type": "set_flag", "flag": "taken"},
+                                               {"type": "emit_event", "event_type": "paid"}]}}))
+    paid = play.heard("paid")
+    poke(play)
+    play.frame()
+    poke(play)  # (its object waits for this event: it reaches the list, whose flags are gone)
+    play.frame(4)
+    assert len(paid) == 1
+
+
+def test_an_object_a_cutscene_lets_speak_by_a_flag_talks_during_the_cutscene(play: Play) -> None:
+    play.start(thing("keeper", "Dialogue", require_flags=["spoken"], config={
+        "Dialogue": {"dialogue_lines": ["Who's there?"], "auto_start": True}}))
+    cutscenes = play.window.cutscene_controller
+    cutscenes.register_cutscenes([{"id": "knock", "steps": [{"type": "set_flag", "flag": "spoken"},
+                                                           {"type": "wait", "duration": 3.0}]}])
+    assert cutscenes.play_cutscene("knock")
+    run_until(play, lambda: play.window.ui_controller.dialogue_box.is_active(), frames=20)
+    assert cutscenes.active is not None and play.window.ui_controller.dialogue_box.is_active()  # (it spoke while the cutscene ran)
+
+
+def test_the_player_is_not_one_the_conditions_keep(play: Play) -> None:
+    from engine.behaviours.utils import object_allows  # noqa: PLC0415
+
+    entity = {**player(), "require_flags": ["never_set"]}
+    play.write_room(entity)
+    play.enter()
+    play.frame()
+    assert not play.controller.live_conditions.keeps(entity)
+    assert getattr(play.by_id("hero"), "mesh_live_gated", None) is False
+    assert object_allows(next(iter(play.by_id("hero").mesh_behaviours_runtime)))

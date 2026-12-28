@@ -180,12 +180,36 @@ def without_gate_flags(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def merge_entity_data(entity: Any, config: dict[str, Any] | None) -> dict[str, Any]:
-    """A behaviour's settings: the entity's own fields, then what its behaviour config says. The flags of an object the
-    room's conditions keep (engine.scene_runtime.live_conditions: it is in the room only while they hold) are no setting of
-    its behaviours: one that asks them again would refuse the very event that took the object's flags away. An object a
-    game made itself, and a behaviour's own flags, work as they did."""
-    own = getattr(entity, "mesh_entity_data", {}) or {}
-    return {**(without_gate_flags(own) if getattr(entity, "mesh_live_gated", False) is True else own), **(config or {})}
+    """A behaviour's settings: the entity's own fields, then what its behaviour config says."""
+    return {**(getattr(entity, "mesh_entity_data", {}) or {}), **(config or {})}
+
+
+def _object_passes(entity: Any, window: BehaviourWindow) -> bool:
+    """Whether the object's own flags (its ``require_flags`` / ``forbid_flags``, or its Show when) hold now."""
+    from ..scene_entity_gating import entity_passes_flag_gates  # noqa: PLC0415
+
+    data = getattr(entity, "mesh_entity_data", None)
+    return not isinstance(data, dict) or bool(entity_passes_flag_gates(data, get_flag=window.get_flag))
+
+
+def object_allows(behaviour: Any) -> bool:
+    """Whether a behaviour of a room object that its conditions keep (engine.scene_runtime.live_conditions) may act. Its
+    object's flags are no condition of its behaviours (they are what keeps the object in the room, and the event that took
+    them away still has to be answered), but once an act of its own has taken them away (``acted``) it does not act
+    again until they are back: a reward that stops itself pays once. Anything else (a game's own object, the player)
+    is not held."""
+    if getattr(behaviour.entity, "mesh_live_gated", False) is not True or not getattr(behaviour, "_mesh_flags_taken", False):
+        return True
+    if _object_passes(behaviour.entity, behaviour.window):
+        behaviour._mesh_flags_taken = False
+        return True
+    return False
+
+
+def acted(behaviour: Any) -> None:
+    """A behaviour of a kept object has acted: did that take its object's flags away?"""
+    if getattr(behaviour.entity, "mesh_live_gated", False) is True and not _object_passes(behaviour.entity, behaviour.window):
+        behaviour._mesh_flags_taken = True
 
 
 def payload_matches(wanted: dict[str, Any], payload: dict[str, Any]) -> bool:
