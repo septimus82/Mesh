@@ -375,13 +375,12 @@ class SceneLoader:
 
         scene = self.apply_scene_defaults(raw_scene)
         report = self.validate_scene(scene, strict=strict)
-        with get_prefab_manager().roots_checked():
-            for entity in scene.get("entities") or []:  # (a misspelt when_unmet fails validate only: on load it greys, the person stays)
-                if not isinstance(entity, dict):
-                    continue
-                where = f"Entity '{entity.get('name') or entity.get('id')}'"
-                for problem in dict.fromkeys(p for d in _dialogues_of(get_prefab_manager().resolve(entity), entity) for p in choice_when_unmet_errors(d)):
-                    report.add_error(f"{where}: {problem}")
+        for entity in scene.get("entities") or []:  # (a misspelt when_unmet fails validate only: on load it greys, the person stays)
+            if not isinstance(entity, dict):
+                continue
+            where = f"Entity '{entity.get('name') or entity.get('id')}'"
+            for problem in dict.fromkeys(p for d in _dialogues_of(get_prefab_manager().resolve(entity), entity) for p in choice_when_unmet_errors(d)):
+                report.add_error(f"{where}: {problem}")
         for problem in environment_problems(scene):  # (checked here, not on load: there each is set aside instead)
             report.add_error(problem)
         for warning in setting_warnings(scene, self):
