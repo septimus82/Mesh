@@ -247,7 +247,7 @@ def _nothing_saved_in_mesh() -> Iterator[None]:
     finally:
         if before is None and folder.is_dir():
             folder.rmdir()
-    assert before is None or _files(folder) == before, "the checkout's own saves changed"
+        assert before is None or _files(folder) == before, "the checkout's own saves changed"  # (said too if a sitting failed)
 
 
 def test_a_half_done_quest_goes_on_after_another_project_was_played(desk: Path) -> None:
@@ -291,6 +291,8 @@ def test_an_enemy_chases_over_the_bridge_and_the_stairs_and_the_fight_works_on_e
     assert facts["start"]["seen"] > 200
     (hero, goblin, hp), (hero_back, goblin_back, hp_back) = facts["saved"], facts["loaded"]
     f5_f9 = f"F5 and F9 in the middle of the fight on the bridge: {facts['saved']} / {facts['loaded']}"
+    for one, away in ((hero, facts["away"][0]), (goblin, facts["away"][1])):
+        assert abs(one["at"][0] - away["at"][0]) > 1, f"both were elsewhere when F9 was pressed: {facts['saved']} / {facts['away']}"
     assert hp == hp_back == 30.0, f5_f9
     for one, back in ((hero, hero_back), (goblin, goblin_back)):  # (a few frames apart: the goblin may have taken a step)
         assert one["up"] == back["up"] == 2.0 and one["floor"] == back["floor"], f5_f9

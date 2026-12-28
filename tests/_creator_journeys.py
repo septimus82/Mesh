@@ -36,8 +36,10 @@ class Person(Player):
     def keeps_to(self, folder: Path) -> None:
         """Before anything is played, and again before each save: this window's saves land in ``folder``. Else the journey ends
         here: also with a broken Mesh, nobody's own saves are ever written."""
-        saves = Path(self.window.save_manager.save_dir).resolve()
-        assert saves.is_relative_to(folder), f"the game would be saved in {saves}, not in {folder}"
+        saves = self.window.save_manager
+        slots = ("quicksave", self.window.pause_menu._new_save_slot_name())  # (F5, and the pause menu's New save)
+        for place in (saves.save_dir, *(saves.get_save_path(slot) for slot in slots)):  # (the files themselves too)
+            assert Path(place).resolve().is_relative_to(folder), f"the game would be saved in {Path(place).resolve()}, not in {folder}"
 
     def own_places(self) -> None:
         """Before anything is pressed: a person's other files (the list of projects, logs) are the test's own too."""
@@ -541,10 +543,12 @@ def play_bridge(p: Person) -> None:
     for part, spots in {"bridge": ((15, 16.5), (15, 23.5), (18.5, 24)), "stairs": ((15, 23.5), (15, 18.5)),
                         "grass": ((15, 13),), "hill": ((15, 23.5),)}.items():
         facts[part] = {"lured": lure(p, "Goblin", *spots), "fight": trade_blows(p, "Goblin", 2)}
-        if part == "bridge":  # (in the middle of it: F5, a while with nothing done, F9)
+        if part == "bridge":  # (in the middle of it: F5, away from there with the goblin after, F9)
             p.quick_save()
             both = [stand(p.hero()), stand(p.named("Goblin")), p.hp("Goblin")]
-            p.step(200)
+            go(p, 15.5, 24)
+            p.step(60)
+            facts["away"] = [stand(p.hero()), stand(p.named("Goblin"))]
             p.press(K.F9, 3)
             facts["saved"], facts["loaded"] = both, [stand(p.hero()), stand(p.named("Goblin")), p.hp("Goblin")]
     p.step(30)
