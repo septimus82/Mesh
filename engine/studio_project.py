@@ -384,7 +384,7 @@ class Project:
         holders = [self.data[rel], self._data_base[rel], self._data_first[rel],
                    *(s.data[rel] for s in (*self._undo, *self._redo) if rel in s.data)]
         for doc in holders:
-            held = {e.get("id") for e in doc.get(key, []) if isinstance(e, dict)}
+            held = {e["id"] for e in doc.get(key, []) if isinstance(e, dict) and isinstance(e.get("id"), str)}  # (only text ids)
             doc.setdefault(key, []).extend(copy_json(e) for e in entries if e["id"] not in held)
 
     def _templates(self) -> list[tuple[str, Doc]]:

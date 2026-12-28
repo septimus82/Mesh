@@ -934,3 +934,45 @@ def test_a_clone_made_at_another_revision_takes_the_documents_it_is_given_items_
     assert [e["id"] for e in clone.data[ITEMS]["items"]] == STARTER and clone.data_document(ITEMS) == earlier["data"][ITEMS]
     clone.load_documents(project.all_documents())
     assert [e["id"] for e in clone.data[ITEMS]["items"]][-1] == "wolf_pelt"
+
+
+# --- one file full of odd entries, run through every place that keeps an id or a field (review r2, P2-1) ---------------
+EVERYTHING_ODD = (
+    b'{"items": [null, 7, "text", [], {}, {"id": null}, {"id": 5, "name": "Number id"}, {"id": ["x"], "name": ["List", "name"]}, '
+    b'{"id": {"a": 1}, "tags": 5}, {"id": "", "name": "Empty id"}, {"id": "tagless", "name": "Tagless", "tags": null, '
+    b'"max_stack": null}, {"id": "nulls", "name": null, "effects": null, "slot": null, "stackable": 1, "icon": 5, '
+    b'"description": {"a": 1}}, {"id": "word", "name": "Word", "tags": "quest", "effects": [1]}, '
+    b'{"id": "ok", "name": "Ok"}], "note": "keep"}\n')
+
+
+def test_one_file_full_of_odd_entries_goes_through_every_place_that_keeps_an_id_or_a_field(root: Path) -> None:
+    from engine.studio import Studio  # noqa: PLC0415
+
+    _write(root, EVERYTHING_ODD)
+    read = authoring_session.read_project(root)  # (the AI's reading)
+    assert read["ok"] and "ok" in [i["id"] for i in read["items"]]
+    project = _open(root)
+    host = StudioAIHost(_Studio(project))
+    live = host.read_live_scene()
+    staged = _stage(host, [{"op": "add_item", "name": "Wolf Pelt"}, {"op": "set_item", "item_id": "ok", "carry": 3}], live)
+    assert staged.summary[:1] == ["New item: Wolf Pelt"]
+    assert host.accept(staged)["ok"]
+    project.add_item("Second")
+    project.item_warnings()
+    _put(project, _hunter(item="ok"))
+    with pytest.raises(ops.OpError, match="still used in"):
+        project.remove_item("ok")
+    project.remove_item("second")
+    Studio._install_items(SimpleNamespace(project=project))
+    clone = project.clone()
+    clone.set_item("ok", description="in the clone")
+    authoring.dry_run(project, [{"op": "set_item", "item_id": "ok", "name": "Okay"}])
+    assert project.save() == [START, ITEMS]
+    _outside_adds(root, {"id": "from_outside", "name": "From Outside"})  # (and something else, meanwhile)
+    project.set_item("ok", description="saved again")
+    assert project.save() == [ITEMS], "the merge of an outside addition: no error, files written"
+    assert project.undo() and project.save() and project.redo() and project.save()
+    data = (root / ITEMS).read_bytes()  # (the outside addition was written by the test, in its own layout)
+    assert json.loads(data)["items"][:13] == json.loads(EVERYTHING_ODD)["items"][:13], "every odd entry as it was"
+    ids = [e.get("id") for e in json.loads(data)["items"] if isinstance(e, dict)]
+    assert "from_outside" in ids and "wolf_pelt" in ids and json.loads(data)["note"] == "keep"
