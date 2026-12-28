@@ -679,6 +679,10 @@ class World:
                     frontier.append((i + di, j + dj, where[0]))
         return seen
 
+    def walls_near(self, x0: float, y0: float, x1: float, y1: float) -> list[Wall]:
+        """The walls whose box may touch the box (m) given: what ``stand(..., walls=)`` is asked with over many spots."""
+        return self._walls_in(x0, y0, x1, y1)
+
     def _walls_in(self, x0: float, y0: float, x1: float, y1: float) -> list[Wall]:
         """The walls whose box may touch this one (m), from an index made when first asked (for the searches, which ask
         about many spots)."""
