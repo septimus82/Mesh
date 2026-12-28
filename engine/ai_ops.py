@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from . import json_io
-from .prefabs import load_prefab_palette
+from .prefabs import DEFAULT_PREFAB_PATH, load_prefab_palette
 
 # TD4 L-a: the prefab builder lives in engine.project_ops_base; the same object here, for its importers.
 from .project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition
@@ -275,6 +276,17 @@ class AIOps:
                                {"path": str(path), "reason": "write_failed"})
         return AIOpsResult(True, f"Created scene '{scene_name}'")
 
+    @contextmanager
+    def _in_project(self) -> Iterator[None]:
+        """Inside, the files a room names (prefabs, pictures, models) are read from THIS project, as its game reads them,
+        not from the project the process's working folder is in (an MCP tool is given a ``root``)."""
+        from . import project_context  # noqa: PLC0415
+        from .paths import project_content_roots, using_content_roots  # noqa: PLC0415
+
+        base = self.base_dir.resolve()
+        with project_context.editing(base), using_content_roots(project_content_roots(base)):
+            yield
+
     def add_entity_from_prefab(
         self,
         scene_path: str,
@@ -286,7 +298,8 @@ class AIOps:
     ) -> AIOpsResult:
         scene_file, scene = self._load_scene(scene_path)
         # No path: the project's prefab catalogue (an empty path would name the project folder itself)
-        palette = load_prefab_palette(prefab_path, strict=False) if prefab_path else load_prefab_palette(strict=False)
+        # (no path: THIS project's catalogue, whatever the working folder is)
+        palette = load_prefab_palette(prefab_path or str(self.base_dir.resolve() / DEFAULT_PREFAB_PATH), strict=False)
         match = find_prefab_palette_entry(palette, prefab_name)
         if match is None and prefab_path:
             try:
@@ -750,8 +763,9 @@ class AIOps:
                 errors.append(str(exc))
         elif scene_path is None:
             return AIOpsResult(True, "No scene provided; skipped validation")
-        if scene_path is not None:
-            report = SceneLoader().validate_scene_file(scene_path)
+        if scene_path is not None:  # (the room of THIS project, its files read as its game reads them, from any folder)
+            with self._in_project():
+                report = SceneLoader().validate_scene_file(str(self.base_dir.resolve() / scene_path))
             errors += report.errors
             warnings += report.warnings
         ok = not errors

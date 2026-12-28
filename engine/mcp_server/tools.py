@@ -773,10 +773,27 @@ def apply_ops(
 
 # ---------------------------------------------------------------- safety
 def validate_scene(scene_path: str | None = None, root: str = ".") -> dict[str, Any]:
-    """Validate a scene (or the whole world if ``scene_path`` is None)."""
+    """Validate a room of the project at ``root`` (``scene_path``: relative to ``root``, or absolute), or, with no
+    ``scene_path``, every room of its world (``list_scenes``) and its cutscenes. Whatever the working folder is: the
+    project is ``root``, its prefabs and assets included. ``data.checked`` lists the rooms looked at; when none could
+    be, ``ok`` is false and the message says nothing was checked."""
     from engine.ai_ops import AIOps
 
-    return _result_to_dict(AIOps(base_dir=root).run_validation(scene_path))
+    validator = AIOps(base_dir=root)
+    if scene_path is not None:
+        return _result_to_dict(validator.run_validation(scene_path))
+    rooms = list_scenes(root)
+    if not rooms:
+        return {"ok": False, "message": f"Nothing was checked: no room was given and {Path(root).resolve()} has no "
+                                        "rooms (a world's, or scenes/*.json).", "data": {"errors": [], "warnings": [], "checked": []}}
+    errors: list[str] = list((validator.run_validation(None).data or {}).get("errors", []))  # (cutscenes.json, once)
+    warnings: list[str] = []
+    for room in rooms:
+        found = validator.run_validation(room).data or {}
+        errors += [f"{room}: {e}" for e in found.get("errors", []) if e not in errors]
+        warnings += [f"{room}: {w}" for w in found.get("warnings", [])]
+    message = f"ok ({len(rooms)} room(s) checked)" if not errors else f"{len(errors)} error(s) in {len(rooms)} room(s)"
+    return {"ok": not errors, "message": message, "data": {"errors": errors, "warnings": warnings, "checked": rooms}}
 
 
 # ----------------------------------------------------------- playability

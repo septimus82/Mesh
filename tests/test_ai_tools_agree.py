@@ -333,3 +333,81 @@ def test_both_paths_agree_over_many_random_batches(tmp_path: Path) -> None:
             assert _digest(alone) == before  # (all or nothing)
             outcomes["refused"] += 1
     assert outcomes["agree"] >= 5 and outcomes["refused"] >= 5, outcomes  # (the draw exercises both)
+
+
+# --------------------------------------------------------------------------------------- the project it was given
+
+
+def _two_projects(tmp_path: Path) -> tuple[Path, Path]:
+    """``(here, there)``: the folder the tool is run from, and the project it is given (its room is broken)."""
+    here, there = tmp_path / "here", tmp_path / "there"
+    create_project(here, "Here", template_id="blank")
+    create_project(there, "There", template_id="blank")
+    room = json.loads((there / ROOM).read_text(encoding="utf-8"))
+    room["entities"].append({"id": "x", "name": "X", "x": 1, "y": 1, "sprite": PICTURE, "behaviours": ["NoSuchBehaviour"]})
+    (there / ROOM).write_bytes(json.dumps(room).encode("utf-8"))
+    return here, there
+
+
+@pytest.mark.parametrize("working_in", ["another project", "the project itself", "the folder above"])
+@pytest.mark.parametrize("path_kind", ["relative", "absolute"])
+def test_validate_scene_checks_the_room_of_the_project_it_was_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                    working_in: str, path_kind: str) -> None:
+    """From the base: a relative path was read in the working folder's project (a broken room passed as ok)."""
+    here, there = _two_projects(tmp_path)
+    monkeypatch.chdir({"another project": here, "the project itself": there, "the folder above": tmp_path}[working_in])
+    path = ROOM if path_kind == "relative" else str(there / ROOM)
+    result = tools.validate_scene(path, str(there))
+    assert result["ok"] is False and "NoSuchBehaviour" in _text(result)
+    clean = tools.validate_scene(ROOM, str(here))
+    assert clean["ok"] is True and clean["data"]["errors"] == []
+
+
+def test_validate_scene_reads_the_given_projects_assets_not_the_working_folders(tmp_path: Path,
+                                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    here, there = _two_projects(tmp_path)
+    room = json.loads((there / ROOM).read_text(encoding="utf-8"))
+    room["entities"] = [e for e in room["entities"] if e["id"] != "x"]
+    room["lights"] = [{"x": 10, "y": 10, "radius": 100, "color": "#ffffff", "cookie_id": "assets/cookie_there.png"}]
+    (there / ROOM).write_bytes(json.dumps(room).encode("utf-8"))
+    (there / "assets/cookie_there.png").write_bytes((there / "assets/sprites/door.png").read_bytes())  # (only the given project has it)
+    (here / "assets/cookie_there.png").unlink(missing_ok=True)
+    monkeypatch.chdir(here)
+    assert tools.validate_scene(ROOM, str(there))["data"]["warnings"] == []
+    (there / "assets/cookie_there.png").unlink()
+    (here / "assets/cookie_there.png").write_bytes((there / "assets/sprites/door.png").read_bytes())  # (only the working folder's has it now)
+    assert "cookie_there.png" in _text(tools.validate_scene(ROOM, str(there))["data"]["warnings"])
+
+
+def test_validate_scene_without_a_room_checks_the_world_or_says_nothing_was_checked(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    here, there = _two_projects(tmp_path)
+    monkeypatch.chdir(here)
+    world = tools.validate_scene(None, str(there))
+    assert world["ok"] is False and world["data"]["checked"] == [ROOM] and "NoSuchBehaviour" in _text(world)
+    whole = tools.validate_scene(None, str(here))
+    assert whole["ok"] is True and whole["data"]["checked"] == [ROOM] and "1 room" in whole["message"]
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    nothing = tools.validate_scene(None, str(empty))
+    assert nothing["ok"] is False and "Nothing was checked" in nothing["message"] and nothing["data"]["checked"] == []
+
+
+def test_a_prefab_of_the_given_project_is_found_from_any_working_folder(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Another tool that took ``root`` and then used the working folder: ``apply_ops``' file path read the prefab
+    catalogue of the folder it ran in."""
+    here, there = _two_projects(tmp_path)
+    catalogue = json.loads((there / "assets/prefabs.json").read_text(encoding="utf-8"))
+    catalogue.append({**json.loads(json.dumps(catalogue[1])), "display_name": "Lantern", "id": "lantern"})
+    (there / "assets/prefabs.json").write_bytes(json.dumps(catalogue).encode("utf-8"))
+    monkeypatch.chdir(here)
+    before = len(_entities_all(there))
+    result = tools.apply_ops([{"type": "add_entity_from_prefab", "scene_path": ROOM, "prefab_name": "Lantern", "x": 5, "y": 5},
+                              MIXED], str(there), validate=False)  # (an operation Studio can't take: the file path)
+    assert result["results"][0]["ok"], result
+    assert len(_entities_all(there)) == before + 1
+
+
+def _entities_all(root: Path) -> list[dict[str, Any]]:
+    return json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"]

@@ -224,7 +224,7 @@ Safety:
 
 | Tool | Purpose |
 | --- | --- |
-| `validate_scene` | Validate a scene (or the whole world) and return a structured verdict. |
+| `validate_scene` | Validate a room of the project at `root` (a path relative to `root`, or absolute), or with no `scene_path` every room of its world and its cutscenes (`data.checked` lists them; with no room to check, `ok` is false and the message says nothing was checked). The project is `root` whatever the working folder is. |
 | `playability_check` | Advisory self-verify: does the scene *feel* playable? |
 
 `playability_check(scene_path)` is the advisory self-verify tool the AI can call
