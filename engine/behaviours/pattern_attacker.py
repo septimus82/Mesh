@@ -422,10 +422,12 @@ class PatternAttacker(Behaviour):
         new = (there[0] + sx * math.cos(turn) - sy * math.sin(turn), there[1] + sx * math.sin(turn) + sy * math.cos(turn))
         if not (self._within_leash(new) and pattern.area.contains(new, FACING_VECTORS[cardinal(there[0] - new[0], there[1] - new[1])], there, pad)):
             return 0.0, 0.0
+        x, y = self.entity.center_x, self.entity.center_y
         self._move((new[0] - me[0]) * PX, (new[1] - me[1]) * PX)
         done = centre_m(self.entity)
         if math.hypot(done[0] - new[0], done[1] - new[1]) > 0.02 or not self._valid(target):  # (stopped short by a wall or a ledge, or out of sight: back, as
             self._move((me[0] - done[0]) * PX, (me[1] - done[1]) * PX)  # a half step is off the circle and walks it inwards)
+            self.entity.center_x, self.entity.center_y = x, y  # (exactly: a 2D mover pushes a body out of a wall, the way back may throw it)
             return 0.0, 0.0
         return (done[0] - me[0]) / dt * PX, (done[1] - me[1]) / dt * PX
 

@@ -263,6 +263,7 @@ def test_in_hd2d_a_step_never_leaves_the_floor(monkeypatch: pytest.MonkeyPatch) 
         ys.append(centre_m(pair[1].entity)[1])
     assert ys[-1] < ys[0] - 0.05 and ys[-1] > 0.0, "it stepped south, and not over the edge of the ground (at 0)"
     assert ys[-1] == ys[-60] and pair[1]._apart(1 / 60) == (0.0, 0.0), "and stands there, no velocity"
+    assert pair[1].entity.mesh_entity_data["elevation"] == 0.0, "on the floor it was on"
 
 
 # ------------------------------------------------------------------ the rules, one at a time (B steps; A, lower id, covers it)
@@ -411,3 +412,31 @@ def test_it_looks_round_once_a_tick_but_steps_every_frame(monkeypatch: pytest.Mo
     b.tick_count += 1
     b._apart(1 / 60)
     assert len(calls) > first, "the next tick: looked at again"
+
+
+def test_an_undone_step_puts_it_back_exactly_even_if_the_mover_throws_it_on_the_way_back() -> None:
+    """The room's 2D mover pushes a body out of a wall it touches: asked to go back 0.05 m, a body went 0.38 m on."""
+    room, a, b = _covered()
+    moves: list[tuple[float, float]] = []
+
+    def throwing(e: Any, dx: float, dy: float) -> None:
+        moves.append((dx, dy))
+        k = 0.5 if len(moves) == 1 else 1.0  # (the step is cut short; the way back lands somewhere else)
+        e.center_x, e.center_y = e.center_x + k * dx + (12.0 if len(moves) == 2 else 0.0), e.center_y + k * dy
+
+    room.window.scene_controller.move_entity_with_collision = throwing
+    assert b._apart(1 / 60) == (0.0, 0.0) and len(moves) == 2
+    assert (b.entity.center_x, b.entity.center_y) == (40.0, 0.0)
+
+
+def test_the_own_rest_runs_down_with_resting_and_starts_with_its_own_blow() -> None:
+    room, a, b = _covered()
+    seen = set()
+    for _ in range(200):
+        b.update(1 / 60)
+        room.bus.events.clear()
+        assert b._own_rest <= b.resting.remaining
+        if b._own_rest:
+            assert b._own_rest == b.resting.remaining, "its own rest and resting run down together"
+            seen.add(b._own_rest)
+    assert len(seen) > 5, "it had a rest after its own blow"
