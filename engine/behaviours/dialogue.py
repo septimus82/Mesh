@@ -760,14 +760,21 @@ class Dialogue(Behaviour):
         for flag in choice.get("forbid_flags") or []:
             if flags.get(flag, False):
                 return False
-        values = getattr(state, "values", None)
-        if values is not None and choice_items_missing(choice, _held(values).get_count):
-            return False  # (greyed like a flag-gated choice while the player lacks the items)
+        items, counters = self._choice_shortfalls(choice)
+        return not items and not counters  # (greyed like a flag-gated choice while the player lacks items or a fee)
+
+    def _choice_shortfalls(self, choice: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """What ``choice`` needs and the player is short of: ``(items, counters)``, each a row of what is called for
+        (``needed``) and what the player holds (``held``)."""
+        values = getattr(getattr(self.window, "game_state", None), "values", None)
+        held = _held(values).get_count if values is not None else None
+        items = [{"item": item, "needed": count, "held": held(item)}
+                 for item, count in (choice_items_missing(choice, held) if held is not None else [])]
         get_counter = self.window.get_counter
-        if callable(get_counter) and counters_missing(choice.get("require_counters") or {},
-                                                      lambda name: float(get_counter(name, 0.0))):
-            return False  # (greyed the same way while a counter is short: a fee the player can't pay)
-        return True
+        have = (lambda name: float(get_counter(name, 0.0))) if callable(get_counter) else None
+        counters = [{"counter": name, "needed": amount, "held": have(name)}
+                    for name, amount in (counters_missing(choice.get("require_counters") or {}, have) if have else [])]
+        return items, counters
 
     def _spends(self, choice: dict[str, Any]) -> bool:
         """Whether taking ``choice`` uses it up (``spent_choices``): "Choice once"; or, in an "Only once" conversation
