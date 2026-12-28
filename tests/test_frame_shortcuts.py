@@ -181,11 +181,12 @@ def test_the_boxes_in_the_picture_are_the_same_ones() -> None:
         camera = Camera(rng.uniform(15, 80), rng.uniform(20, 70), rng.uniform(5, 40), number % 4 == 0)
         camera.target = (rng.uniform(0, 100), rng.uniform(0, 60), rng.uniform(0, 5))
         vp = camera.view_projection(rng.choice((1.0, 16 / 9, 32 / 9)))
+        in_view = R._in_view(vp)
         for _ in range(100):
             far = rng.choice((5.0, 30.0, 120.0))
             lo = tuple(camera.target[k] + rng.uniform(-far, far) for k in range(3))
             hi = tuple(v + rng.choice((0.0, rng.uniform(0, 3), rng.uniform(0, 40))) for v in lo)
             old = _old_in_view(lo, hi, vp)
             answers[old] += 1
-            assert old is None or R._box_in_view(lo, hi, vp) is old
+            assert old is None or in_view(lo, hi) is old
     assert answers[True] > 500 and answers[False] > 500 and answers[None] < 50
