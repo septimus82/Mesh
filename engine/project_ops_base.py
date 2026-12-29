@@ -361,8 +361,8 @@ def show_when(entity: Doc) -> tuple[list[str], list[str]]:
     if "ConditionalActivator" not in entity_behaviours(entity) or not isinstance(config, dict):
         return [], []
 
-    def names(value: Any) -> list[str]:  # (a list, or text with commas, as the game reads it; anything else names none)
-        value = value.split(",") if isinstance(value, str) else value if isinstance(value, list) else []
+    def names(value: Any) -> list[str]:  # (as the game reads it: scene_entity_gating.flag_names, which this module may not import)
+        value = value.replace(";", ",").split(",") if isinstance(value, str) else value if isinstance(value, list) else []
         return [str(name).strip() for name in value if name and str(name).strip()]
 
     return names(config.get("require_flags") or config.get("flags")), names(config.get("forbid_flags"))

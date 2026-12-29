@@ -18,7 +18,7 @@ from typing import Any, Collection, Iterable
 
 from engine import project_context
 from engine.behaviours import load_builtin_behaviours
-from engine.behaviours.dialogue import parse_counter_amounts
+from engine.behaviours.dialogue import Dialogue, parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
 from engine.inventory import parse_item_specs
 from engine.json_io import copy_json
@@ -212,11 +212,13 @@ from engine.project_ops_hd2d import structures as structures
 from engine.project_ops_hd2d import terrain_anchoring as terrain_anchoring
 from engine.project_ops_hd2d import unique_river_id as unique_river_id
 from engine.project_ops_hd2d import unique_structure_id as unique_structure_id
-from engine.scene_entity_gating import flag_names as flags_of  # (what a setting names, to show it; ``flag_names`` checks what is written)
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
 
 _LOG = get_logger(__name__)
+
+# The flags a conversation's setting names, by the game's own reader, to show them (``flag_names`` checks what is written).
+flags_of = Dialogue._normalize_flag_list
 
 DOOR_SPRITE = "assets/sprites/door.png"
 
@@ -593,6 +595,7 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     """Set what the object says first (its conversation's opening line), creating the conversation if needed."""
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
+    _keep_unreadable(entity)
     config = _behaviour_config(entity, "Dialogue", create=True)  # (what the game has: prefab's and own words kept)
     assert config is not None
     dialogue: Doc | None = config.get("dialogue") if isinstance(config.get("dialogue"), dict) else None
@@ -602,8 +605,10 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     nodes = dialogue.setdefault("nodes", {})
     if start not in nodes and start in _lines_had(str(entity_id)):  # (#462 R3: a line made, not one back)
         start = dialogue["start"] = _new_line_id(nodes, str(entity_id))
+    if start in nodes:
+        _node(nodes, start)  # (a line that is no line is refused, not replaced)
     nodes.setdefault(start, {})["text"] = str(text)
-    config.pop("dialogue_lines", None)  # the node graph is now the source of truth
+    _take_old_lines(config)  # the node graph is now the source of truth
     return _checked(scene, out)
 
 
@@ -1767,14 +1772,28 @@ def _is_amount(value: Any) -> bool:
         return False
 
 
+def _keep_unreadable(entity: Doc) -> None:
+    """Refuse an edit that would put a new conversation in place of one Mesh can't read."""
+    if conversation(entity)["unreadable"]:
+        raise OpError("This conversation is made in the file in a way Mesh can't change without losing it, so nothing was "
+                      "changed.")
+
+
+def _take_old_lines(config: Doc) -> Any:
+    """The old one-list ``dialogue_lines``, taken out of ``config`` (the lines are the source of truth now); what is no
+    list of words is kept there as it is."""
+    lines = config.get("dialogue_lines")
+    if not lines or (isinstance(lines, list) and all(isinstance(x, (str, int, float)) for x in lines)):
+        config.pop("dialogue_lines", None)
+    return lines
+
+
 def _graph(entity: Doc) -> tuple[Doc, Doc, Doc]:
     """``(Dialogue config, graph, nodes)`` for editing, creating the Dialogue if needed.
 
     Old one-list ``dialogue_lines`` become a chain of lines, so nothing typed before is lost.
     """
-    if conversation(entity)["unreadable"]:
-        raise OpError("This conversation is made in the file in a way Mesh can't change without losing it, so nothing was "
-                      "changed.")
+    _keep_unreadable(entity)
     fresh = "Dialogue" not in entity_behaviours(entity)
     config = _behaviour_config(entity, "Dialogue", create=True)
     assert config is not None
@@ -1786,9 +1805,7 @@ def _graph(entity: Doc) -> tuple[Doc, Doc, Doc]:
     nodes = graph.get("nodes")
     if not isinstance(nodes, dict):
         nodes = graph["nodes"] = {}
-    lines = config.get("dialogue_lines")
-    if not lines or (isinstance(lines, list) and all(isinstance(x, (str, int, float)) for x in lines)):  # (else kept as it is)
-        config.pop("dialogue_lines", None)
+    lines = _take_old_lines(config)
     if not nodes and isinstance(lines, list):
         previous = None
         for text in [str(x) for x in lines if isinstance(x, (str, int, float)) and str(x).strip()]:

@@ -120,6 +120,34 @@ def test_every_panel_opens_on_an_odd_value_and_loses_nothing(panel: rows.Panel, 
         assert not panel.project.can_undo()
 
 
+@pytest.mark.fast
+def test_a_conversation_that_cant_be_read_is_never_replaced_by_an_edit() -> None:
+    forms: list[dict[str, Any]] = [{"behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": 5}}, _talk("Hello"), _talk([1]),
+                                   _talk({"nodes": [{"id": "root", "text": "Hi"}]}), _talk({"nodes": "Hi"})]
+    edits: list[Any] = [lambda s: ops.set_dialogue_text(s, "n", "New"), lambda s: ops.add_line(s, "n", text="New")[0],
+                        lambda s: ops.set_conversation(s, "n", speaker="New"), lambda s: ops.set_start_rules(s, "n", [])]
+    for form in forms:
+        for edit in edits:
+            with pytest.raises(ops.OpError, match="without losing it"):
+                edit({"name": "R", "entities": [{"id": "n", "name": "N", "x": 0, "y": 0, **form}]})
+    room = {"name": "R", "entities": [{"id": "n", "name": "N", "x": 0, "y": 0, **_talk({"start": "a", "nodes": {"a": 5}})}]}
+    with pytest.raises(ops.OpError, match="no line 'a'"):
+        ops.set_dialogue_text(room, "n", "New")
+
+
+@pytest.mark.fast
+def test_flags_are_read_as_the_game_reads_them() -> None:
+    from engine.behaviours.dialogue import Dialogue
+    from engine.scene_entity_gating import activator_flags
+
+    for value in ("a;b", "a, b;c", ["a;b", " c ", "", None, 5], 5, {"a": 1}, None, ""):
+        choice = ops.conversation(_talk(_graph({"text": "Go", "require_flags": value})))["nodes"]["root"]["choices"][0]
+        assert choice["require_flags"] == Dialogue._normalize_flag_list(value), value
+        gate = {"behaviours": ["ConditionalActivator"], "behaviour_config": {"ConditionalActivator": {
+            "require_flags": value, "forbid_flags": value}}}
+        assert ops.show_when(gate) == activator_flags(gate), value
+
+
 @pytest.mark.integration  # (thousands of edits of a room: 6 s each)
 @pytest.mark.parametrize("value", [5, [None]], ids=repr)
 def test_every_button_and_box_beside_an_odd_value_works_or_says_why_not(
