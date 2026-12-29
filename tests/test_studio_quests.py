@@ -306,7 +306,8 @@ def _click(panel: rows.Panel, text: str) -> None:
 @needs_gui
 def test_an_answer_shared_with_another_person_is_asked_about_first(panel: rows.Panel) -> None:
     project, forms = panel.project, panel.studio.quest_forms
-    project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF), {"id": "bread", "title": "Bread", "auto_start": False, "stages": [{"id": "bake", "title": "Bake"}]}]}
+    project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF), {
+        "id": "bread", "title": "Bread", "auto_start": False, "stages": [{"id": "bake", "title": "Bake"}]}]}
     project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _person("miller", {"text": "Me too", "id": "wolf_start"})]})
     before = copy.deepcopy(project.data[QUESTS])
     forms.open_quest("bread")

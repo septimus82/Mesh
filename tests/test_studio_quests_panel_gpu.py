@@ -254,7 +254,8 @@ def _smith_id(d: Any) -> str:
 
 
 def test_an_answer_that_asks_too_early_is_told(opened: Any) -> None:
-    lines = {"root": {"text": "Will you help?", "choices": [{"text": "I'll help", "next": "good"}]}, "good": {"text": "Good!", "choices": [{"text": "Where to?"}]}}
+    lines = {"root": {"text": "Will you help?", "choices": [{"text": "I'll help", "next": "good"}]},
+             "good": {"text": "Good!", "choices": [{"text": "Where to?"}]}}
     d = opened([], [_person("Hunter", 420, **lines)])
     d.studio.project.add_quest("Wolf Pelts", steps=["Go"])
     d.studio.project.link_answer("hunter", "root", 0, "wolf_pelts")
