@@ -39,6 +39,7 @@ from engine.studio_inspector import InspectorMixin, LazyRow, Rows, can_be_enemy,
 from engine.studio_items import ItemForms
 from engine.studio_lighting import LightingEditor
 from engine.studio_project import Project
+from engine.studio_quests import QuestForms
 from engine.studio_routes import RouteEditor
 from engine.studio_sound import SOUND_BUILT_IN, SoundMixin
 from engine.studio_ui import (
@@ -168,6 +169,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.more_settings: set[str] = set()  # behaviours whose "More settings" are open
         self.routes = RouteEditor(self)  # the patrol-route editor (engine.studio_routes)
         self.item_forms = ItemForms(self)  # picking items, the rows that name them (engine.studio_items)
+        self.quest_forms = QuestForms(self)  # the Quests panel, an answer's Quest row (engine.studio_quests)
         self.pending_door_at: tuple[float, ...] | None = None  # (x, y px, and the floor's height if above the ground)
         self.new_room_form: dict[str, Any] = {}  # the New room panel's choices (Milestone 22A: 2D or HD-2D, its size)
         self.place_prefab: dict[str, Any] | None = None
@@ -1783,6 +1785,8 @@ class Studio(InspectorMixin, SoundMixin):
             box.add(self._label("Items", bold=True, size=12))
             box.add(self._button("Items...", self.item_forms.open_items, width=width,
                                  style=S_ACTIVE if self.panel == "item" or self.item_forms.listing() else S_BUTTON))
+            box.add(self._button("Quests...", self.quest_forms.open_quests, width=width,
+                                 style=S_ACTIVE if self.panel == "quest" or self.quest_forms.listing() else S_BUTTON))
             box.add(gui.UISpace(height=10))
             box.add(self._label("Objects", bold=True, size=12))
             if not self.prefabs:
@@ -1965,6 +1969,10 @@ class Studio(InspectorMixin, SoundMixin):
             self.item_forms.picker(rows, width)
         elif self.panel == "item":
             self.item_forms.form(rows, width)
+        elif self.panel == "quest_pick":
+            self.quest_forms.picker(rows, width)
+        elif self.panel == "quest":
+            self.quest_forms.form(rows, width)
         elif self.panel == "pick_sound":
             self._sound_picker(rows, width)
         elif self.panel == "sound":
@@ -2933,6 +2941,8 @@ class Studio(InspectorMixin, SoundMixin):
                 self._flush_fields()
                 if symbol != k.TAB and self._focusable.get("item_search") is field:
                     self.item_forms.take_first()
+                elif symbol != k.TAB and self._focusable.get("quest_search") is field:
+                    self.quest_forms.take_first()
             elif symbol == k.ESCAPE:
                 key = next((name for name, f in self._focusable.items() if f is field), None)
                 said_beside = key in self._held and key in self._says_beside
@@ -2983,6 +2993,8 @@ class Studio(InspectorMixin, SoundMixin):
             self._say("Not placed.")
         elif symbol == k.ESCAPE and self.panel in ("pick_item", "item"):
             self.item_forms.leave()
+        elif symbol == k.ESCAPE and self.panel in ("quest_pick", "quest"):
+            self.quest_forms.leave()
         elif symbol == k.ESCAPE and self.panel == "pick_image":
             self._leave_pictures()
         elif symbol == k.ESCAPE:

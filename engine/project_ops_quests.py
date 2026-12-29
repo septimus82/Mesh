@@ -207,7 +207,7 @@ def _steps(value: Any, old: list[Doc]) -> list[Doc]:
                       "{\"title\": \"Bring the pelts\", \"text\": \"Bring five pelts to the Hunter\"}.")
     had = {s["id"]: s for s in old if isinstance(s, dict) and isinstance(s.get("id"), str)}
     bare = [s for s in old if isinstance(s, dict) and not isinstance(s.get("id"), str)]  # (no id: the game gives it its own, by place)
-    given_ids = {s.get("id") for s in value if isinstance(s, dict)}
+    given_ids = {s["id"] for s in value if isinstance(s, dict) and isinstance(s.get("id"), str)}
     out: list[Doc] = []
     used: set[str] = set()
     kept: list[Doc] = []
@@ -250,7 +250,7 @@ def _steps(value: Any, old: list[Doc]) -> list[Doc]:
             continue
         else:
             base = slug(title) if slug(title) != "room" or title.strip().lower() == "room" else "step"
-            found = free_id(base, used | set(had) | {i for i in given_ids if isinstance(i, str)})
+            found = free_id(base, used | set(had) | given_ids)
         used.add(found)
         out.append({"id": found, **{k: v for k, v in step.items() if k != "id"}})
     return out
@@ -411,7 +411,7 @@ def steps_gone(before: Doc, after: Doc, ref: Any, packs: Mapping[str, str] | Non
         return [(s.get("id"), str(s.get("title") or s.get("id") or "a step")) for s in _list(entry.get("stages"))
                 if isinstance(s, dict)]
 
-    kept = {(i or t) for i, t in names(new)}
+    kept = [i or t for i, t in names(new)]  # (a list: an id may be anything in a hand-written file)
     return [t for i, t in names(old) if (i or t) not in kept]
 
 
@@ -467,6 +467,95 @@ def _is_link(trigger: Any, choice_id: str | None = None) -> bool:
     if not isinstance(payload, dict) or set(payload) != {"choice_id"} or not isinstance(payload["choice_id"], str):
         return False
     return choice_id is None or payload["choice_id"] == choice_id
+
+
+def is_link(trigger: Any) -> bool:
+    """Whether ``trigger`` is one ``link_answer`` made: then ``trigger["payload"]["choice_id"]`` is the answer's id."""
+    return _is_link(trigger)
+
+
+def trigger_of(stage: Doc, *, starts: bool) -> tuple[str, Any]:
+    """``(the field the game reads it from, the trigger)`` that starts a step, or finishes it; None: none."""
+    return _trigger_of(stage, _START_KEYS if starts else _DONE_KEYS)
+
+
+def done_of(stage: Doc) -> tuple[str, Any]:
+    """What finishes a step, as a form shows it: ``("answer", its id)``, ``("defeated", a name)``, ``("flags", [names])``,
+    ``("none", None)``, or ``("other", None)``: something else, or more than one thing (made in the file)."""
+    trigger = _trigger_of(stage, _DONE_KEYS)[1]
+    asks = [stage[key] for key in ("requirements", "reqs", "conditions") if stage.get(key)]
+    if trigger and not asks:
+        if _is_link(trigger):
+            return "answer", trigger["payload"]["choice_id"]
+        payload = trigger.get("payload") if isinstance(trigger, dict) and set(trigger) == {"type", "payload"} else None
+        if isinstance(payload, dict) and trigger["type"] == "died" and set(payload) == {"name"} and isinstance(payload["name"], str):
+            return "defeated", payload["name"]
+        return "other", None
+    if not trigger and len(asks) == 1 and asks[0] is stage.get("requirements") and isinstance(asks[0], dict) and set(asks[0]) == {"flags"}:
+        flags = asks[0]["flags"]
+        if isinstance(flags, dict) and flags and all(v is True for v in flags.values()):
+            return "flags", [str(name) for name in flags]
+    return ("other", None) if trigger or asks else ("none", None)
+
+
+def linked_answers(entry: Doc) -> list[tuple[str, bool, str]]:
+    """``(step id or title, whether it is the start, the answer's id)`` of every answer linked to a quest, step by step."""
+    found = []
+    for stage in _list(entry.get("stages")):
+        for starts in (True, False) if isinstance(stage, dict) else ():
+            trigger = trigger_of(stage, starts=starts)[1]
+            if _is_link(trigger):
+                found.append((str(stage.get("id") or stage.get("title") or ""), starts, str(trigger["payload"]["choice_id"])))
+    return found
+
+
+def _step_named(qid: str, entry: Doc, step: Any) -> tuple[int, bool]:
+    """``(its place in the file's steps, whether it is the start)`` of the step ``step`` names: ``"start"`` (the first one's
+    start), or a step's id or title."""
+    title, stages = entry.get("title") or qid, entry.get("stages")
+    if not isinstance(stages, list) or not stages:
+        raise OpError(f"The quest '{title}' has no steps.")
+    text = str(step if step is not None else "start").strip()
+    if text.lower() == "start":
+        return 0, True
+    named = [n for n, s in enumerate(stages) if s.get("id") == text] or [
+        n for n, s in enumerate(stages) if str(s.get("title") or "").strip() == text]
+    if len(named) > 1:
+        raise OpError(f"{len(named)} steps of '{title}' are called '{text}': give them different titles first.")
+    if not named:
+        names = ", ".join(f"'{s.get('title') or s.get('id')}'" for s in stages)
+        raise OpError(f"The quest '{title}' has no step '{text}'. Its steps: {names}; or \"start\" for the answer that starts it.")
+    return named[0], False
+
+
+def set_step_done_in(doc: Doc, ref: Any, step: Any, defeated: Any = None, flags: Any = None,
+                     packs: Mapping[str, str] | None = None) -> Doc:
+    """``doc`` with a step finished by somebody ``defeated`` (a name) or by ``flags`` being set, or, with neither, by nothing
+    (``step`` ``"start"``: no answer starts the quest any more). See ``Project.set_step_done``."""
+    qid, key, entry = find_quest(doc, ref, packs)
+    _check_entry(qid, entry, reward=False)
+    at, starts = _step_named(qid, entry, step)
+    who, names = _text(defeated, "The name").strip() if defeated is not None else "", _flags(flags)
+    if who and names or starts and (who or names):
+        raise OpError("A quest starts with an answer or as the game starts." if starts else
+                      "A step is finished by one thing: somebody defeated, or flags that are set.")
+    new = copy.deepcopy(entry)
+    stage = new["stages"][at]
+    field, trigger = trigger_of(stage, starts=starts)
+    kind = done_of(stage)[0] if not starts else "answer" if _is_link(trigger) else "other" if trigger else "none"
+    if kind in ("answer", "defeated", "flags"):
+        stage.pop("requirements" if kind == "flags" else field, None)
+    elif kind == "other":
+        raise OpError(f"The step '{stage.get('title') or stage.get('id')}' of '{entry.get('title') or qid}' is "
+                      f"{'started' if starts else 'finished'} in a way made in the file{_asks(trigger)}, which Mesh doesn't replace. "
+                      f"Change that in {SPEC.rel}.")
+    if who:
+        stage[_DONE_KEYS[0]] = {"type": "died", "payload": {"name": who}}
+    elif names:
+        stage["requirements"] = {"flags": {name: True for name in names}}
+    if start_of(entry) == "answer" and start_of(new) == "game":  # (nothing said and no trigger: the game would start it)
+        new["auto_start"] = False
+    return doc if new == entry else _write(doc, qid, key, new, _position(doc, entry))
 
 
 def _list(value: Any) -> list[Any]:
@@ -573,6 +662,7 @@ def unlink_in(doc: Doc, choice_id: str | None) -> Doc:
     stays, and so do the flags of the quest: they are about the quest, true whoever starts it)."""
     out = copy.deepcopy(doc)
     for _qid, _key, entry in quests_of(out) if choice_id else ():
+        by_answer = start_of(entry) == "answer"
         for stage in _list(entry.get("stages")):
             if not isinstance(stage, dict):
                 continue
@@ -580,6 +670,8 @@ def unlink_in(doc: Doc, choice_id: str | None) -> Doc:
                 used, trigger = _trigger_of(stage, keys)
                 if _is_link(trigger, choice_id):
                     del stage[used]
+        if by_answer and start_of(entry) == "game":  # (no trigger and nothing said means "as the game starts" to the game)
+            entry["auto_start"] = False
     return out
 
 
@@ -646,10 +738,10 @@ def event_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: I
 
 
 def quest_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: Iterable[tuple[str, Doc]] = (),
-               player: Doc | None = None, doc: Doc | None = None) -> list[Doc]:
+               player: Doc | None = None, doc: Doc | None = None, linked: bool = True) -> list[Doc]:
     """Every place that names a quest, as ``{"quest", "place"}``: a behaviour that names it (``QUEST_SETTINGS``), an event
     filter that does (``event_uses``), a step of another quest, and, with the project's quests ``doc``, an answer a step of
-    it listens to. In the rooms, the ``templates`` (``(name, entity)``) and the shared ``player``, read wherever settings
+    it listens to (unless not ``linked``). In the rooms, the ``templates`` (``(name, entity)``) and the shared ``player``, read wherever settings
     are written."""
     found: list[Doc] = []
     templates = list(templates)
@@ -663,7 +755,7 @@ def quest_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: I
     for use in event_uses(rooms, labels, templates, player, own):
         if use["kind"] == "quest" and use["by"] != use["name"]:  # (a quest that names itself is no reason to keep it)
             found.append({"quest": use["name"], "place": use["place"]})
-    if doc is not None:
+    if doc is not None and linked:
         listened = {(qid, cid): None for qid, cid in _listens(doc)}
         for where, who, entity in _entities(rooms, labels, templates, player):
             for choice in answers_of(entity):
@@ -720,12 +812,15 @@ def quest_item_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templat
             for u in event_uses(rooms, labels, templates, player, docs) if u["kind"] == "item"]
 
 
-def quest_warnings(doc: Doc, uses: list[Doc]) -> list[str]:
-    """What looks wrong about the quests of ``doc``, in plain words: one nothing starts (``uses``: ``quest_uses``, the
-    objects that name a quest). Never a refusal."""
+def quest_warnings(doc: Doc, uses: list[Doc], quest: str | None = None) -> list[str]:
+    """What looks wrong about the quests of ``doc`` (or about the one with the id ``quest``), in plain words: one nothing
+    starts (``uses``: ``quest_uses``, the objects that name a quest; without the linked answers: one that finishes a step
+    starts nothing). Never a refusal."""
     named = {u["quest"] for u in uses}
     out: list[str] = []
     for qid, _key, entry in quests_of(doc):
+        if quest is not None and qid != quest:
+            continue
         title = entry.get("title") or qid
         first = normalize_stages(entry.get("stages"))[:1]
         if first and start_of(entry) == "answer" and not first[0]["start_event"] and qid not in named:

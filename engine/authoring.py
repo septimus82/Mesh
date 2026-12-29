@@ -66,9 +66,10 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "set_quest": Project.set_quest,
     "remove_quest": Project.remove_quest,
     "link_answer": Project.link_answer,
+    "set_step_done": Project.set_step_done,
 }
 ITEM_OPS = ("add_item", "set_item", "remove_item")  # the items file's operations (``engine.project_ops_data``)
-QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer")  # the quests file's (``engine.project_ops_quests``)
+QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done")  # the quests file's (``engine.project_ops_quests``)
 ROOM_DATA_OPS = ("link_answer",)  # a project operation that also edits one room (named by ``room``) and its person (``entity_id``)
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self", "listened"}
@@ -160,7 +161,7 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
     lights: dict[str, set[int]] = {}  # room -> indexes of the lights this batch added (they sit at the end)
     watched = _watched(project, changes)
     was = _warnings(project, watched)
-    project.notices = []
+    project.take_notices()
     # (#391: its files, whatever the current folder; a prefab's values are this project's too)
     with project.transaction(), ops.in_project(project.root), using_content_roots(project_content_roots(project.root)):
         for index, change in enumerate(changes):
@@ -168,8 +169,7 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
             if made is not None:
                 created[index] = made
     result: Doc = {"ok": True, "applied": len(changes), "created": created}
-    new = [w for w in _warnings(project, watched) if w not in was] + project.notices  # (and what an operation said it did)
-    project.notices = []
+    new = [w for w in _warnings(project, watched) if w not in was] + project.take_notices()  # (and what an operation said it did)
     if new:  # (an item that isn't there, one that can't be carried in the number asked: said, never refused)
         result["warnings"] = new
         if warnings is not None:

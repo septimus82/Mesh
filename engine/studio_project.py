@@ -547,8 +547,11 @@ class Project:
         changed."""
         packs = self._pack_quest_ids()
         gone: list[str] = []
+        called = ""
 
         def change(doc: Doc) -> tuple[Doc, None]:
+            nonlocal called
+            called = str(ops.find_quest(doc, quest, packs)[2].get("title") or quest)
             out = ops.set_quest_in(doc, quest, title=title, description=description, start=start, steps=steps, gold=gold,
                                    xp=xp, flags=flags, fields=fields, packs=packs, start_flags=start_flags)
             gone[:] = ops.steps_gone(doc, out, quest, packs)
@@ -557,9 +560,41 @@ class Project:
         self._edit_data(project_data.QUESTS, change)
         if gone:  # (saved games keep their progress by step: said when it happens, as it is the panel's one click)
             self.notices.append(f"The step{'s' if len(gone) > 1 else ''} {', '.join(repr(t) for t in gone)} of the quest "
-                                f"'{quest}' {'are' if len(gone) > 1 else 'is'} gone: a player whose save is at "
+                                f"'{called}' {'are' if len(gone) > 1 else 'is'} gone: a player whose save is at "
                                 f"{'one' if len(gone) > 1 else 'it'} goes on at the next step that is still open, and if there is "
                                 "none the quest stays active in that save.")
+
+    def take_notices(self) -> list[str]:
+        """What the operations said about what they did since this was last asked; it is forgotten here then."""
+        said, self.notices = self.notices, []
+        return said
+
+    def set_step_done(self, quest: str, step: Any, defeated: Any = None, flags: Any = None) -> None:
+        """What finishes a step of a quest (``step``: its id or title), other than an answer (``link_answer``): somebody called
+        ``defeated`` is defeated (anywhere, the first of that name), or all of ``flags`` are set; with neither, nothing does any
+        more (an answer linked to it is let go, whoever has it). ``step`` ``"start"`` lets go the answer that starts the quest.
+        What did until now goes; a step made in the file in another way (a zone, a counter, an answer of one person) is
+        refused, never replaced."""
+        packs = self._pack_quest_ids()
+        self._edit_data(project_data.QUESTS, lambda doc: (ops.set_step_done_in(doc, quest, step, defeated, flags, packs), None))
+
+    def conversation_answers(self) -> list[Doc]:
+        """Every answer of every person's conversation in the rooms that can be read: ``{"room", "where" (the room's name),
+        "entity_id", "who", "node_id", "index", "text", "id" (None: it has none)}``."""
+        broken, found = self.unreadable_rooms(), list[Doc]()
+        for key, label, _path in self.rooms():
+            for entity in ops.entities(self.scene(key)) if key not in broken else ():
+                if "Dialogue" not in ops.entity_behaviours(entity) or self.is_shared_player(entity.get("id"), key):
+                    continue
+                talk = ops.conversation(entity)
+                for node in ops.line_order(talk["nodes"]):
+                    for i, choice in enumerate(talk["nodes"][node].get("choices") or []):
+                        if talk["odd"].get((node, i)) != ["Choice"]:
+                            own = choice.get("id")
+                            found.append({"room": key, "where": label, "entity_id": str(entity.get("id")),
+                                          "who": str(entity.get("name") or "somebody"), "node_id": node, "index": i,
+                                          "text": str(choice.get("text") or ""), "id": own if isinstance(own, str) else None})
+        return found
 
     def remove_quest(self, quest: str) -> None:
         """Remove a quest (its id or title). Refused, with the places, while an object still names it (a quest giver, a
@@ -567,24 +602,24 @@ class Project:
         packs = self._pack_quest_ids()
         self._edit_data(project_data.QUESTS, lambda doc: (ops.remove_quest_from(doc, quest, self.quest_uses(doc, unread=True), packs), None))
 
-    def quest_uses(self, doc: Doc | None = None, *, unread: bool = False) -> list[Doc]:
+    def quest_uses(self, doc: Doc | None = None, *, unread: bool = False, linked: bool = True) -> list[Doc]:
         """Every place that names a quest, as ``{"quest", "place"}``: an object's setting or event filter, a step of
         another quest, an answer linked to it, in the rooms that can be read. ``doc``: the quests to read (default: the
         project's own, if it can be read). ``unread``: a room that can't be read counts as a use of every quest (it may
-        name it), as it does for an item that is to be removed."""
+        name it), as it does for an item that is to be removed. ``linked`` False: without the answers linked to them."""
         labels = {key: label for key, label, _path in self.rooms()}
         if doc is None and project_data.QUESTS in self._readable_data():
             doc = self.data[project_data.QUESTS]
         broken = self.unreadable_rooms()
         found = ops.quest_uses({key: self._room(key) for key, _label, _path in self.rooms() if key not in broken}, labels,
-                               self._templates(), self.player, doc)
+                               self._templates(), self.player, doc, linked)
         if unread and doc is not None:
             found += [{"quest": qid, "place": f"{self.label(key)}: can't be read"}
                       for key in broken for qid, _key, _entry in ops.quests_of(doc)]
         return found
 
     def _uses_of_quests(self) -> list[Doc]:
-        return self.quest_uses()
+        return self.quest_uses(linked=False)
 
     def listened_answers(self) -> set[str]:
         """The answer ids the quests listen to (none if the quests file can't be read)."""
@@ -622,7 +657,7 @@ class Project:
         return found
 
     def link_answer(self, entity_id: str, node_id: str, index: int, quest: Any = None, step: Any = "start",
-                    room: str | None = None) -> None:
+                    room: str | None = None, own_id: bool = False) -> None:
         """Make an answer of a conversation (``room``: default the current one; ``entity_id``: the person; ``node_id``: the
         line; ``index``: the answer, the first is 0) start a quest (``step`` ``"start"``) or finish one of its steps (a
         step's id or title). The answer gets a fixed id (one it has is kept) and the quest listens for it, so rewording
@@ -631,7 +666,8 @@ class Project:
         None unlinks the answer (the quest keeps its flags). An answer that was linked is linked here instead. A step
         something else starts or finishes (a zone, a counter, a person's own answer) is refused: those aren't replaced.
         An answer id another person's answer has too is never listened to for one of them: if nothing listens to it this
-        answer gets an id of its own, else it is refused, naming who."""
+        answer gets an id of its own, else it is refused, naming who, unless ``own_id``: then this answer gets an id of its
+        own all the same, and what listened to the shared one goes on with the others."""
         key = room or self.current
         if key not in {k for k, _label, _path in self.rooms()}:
             raise ops.OpError(f"There is no room '{key}'.")
@@ -639,12 +675,12 @@ class Project:
         with self.transaction():
             current, once, words = ops._choice_at(self.scene(key), entity_id, node_id, index)
             found = self.data_document(project_data.QUESTS)
-            others = self._other_answers(current, key, entity_id) if current is not None else []
+            others = self.answers_sharing(current, key, entity_id) if current is not None else []
             reassigned = False
-            if current is not None and others and ops.links_of(found, current):
+            if current is not None and others and not own_id and ops.links_of(found, current):
                 raise ops.OpError(f"The answer id '{current}' is on {len(others) + 1} answers ({'; '.join(others)}), and a "
                                   "quest listens to it, so it can't be told which answer is meant. Give the other answers "
-                                  "ids of their own (or unlink the quest) first.")
+                                  "ids of their own (or unlink the quest) first, or give this one an id of its own (own_id true).")
             if current is not None and not others and ops.links_of(found, current):
                 self._edit_data(project_data.QUESTS, lambda doc: (ops.unlink_in(doc, current), None))
             elif quest is None:
@@ -677,7 +713,7 @@ class Project:
             if choice_id is not None and choice_id != current:
                 self.edit_scene(lambda s: ops._link_choice(s, entity_id, node_id, index, choice_id=choice_id), key)
 
-    def _other_answers(self, choice_id: str, room: str, entity_id: str) -> list[str]:
+    def answers_sharing(self, choice_id: str, room: str, entity_id: str) -> list[str]:
         """Where answers other than this person's have the id ``choice_id``, as "Room: Person (answer 'words')"."""
         labels = {k: label for k, label, _path in self.rooms()}
         found: list[str] = []
@@ -689,11 +725,12 @@ class Project:
                     found.append(f"{labels.get(where) or where or 'Templates'}: {who} (answer '{choice.get('text')}')")
         return found
 
-    def quest_warnings(self) -> list[str]:
-        """What looks wrong about the quests, in plain words: one nothing starts. A warning never refuses an edit."""
+    def quest_warnings(self, quest: str | None = None) -> list[str]:
+        """What looks wrong about the quests (``quest``: about that one, by its id), in plain words: one nothing starts. A
+        warning never refuses an edit."""
         if project_data.QUESTS not in self._readable_data():
             return []  # (an unreadable quests file: nothing can be said about it)
-        return ops.quest_warnings(self.data[project_data.QUESTS], self._uses_of_quests())
+        return ops.quest_warnings(self.data[project_data.QUESTS], self._uses_of_quests(), quest)
 
     def item_warnings(self, rooms: Iterable[str] | None = None) -> list[str]:
         """What looks wrong about how ``rooms`` (default: all) use the items, in plain words: an item that isn't there, one
