@@ -159,11 +159,14 @@ class Health(Behaviour):
         if self.invulnerable or self._dead:
             return
         incoming = float(amount)
+        armoured = False  # (armour took the whole blow: ``combat_miss`` says so in its payload, ``reason``)
         if self._use_player_stats and is_player(self.entity, getattr(self.window, "scene_controller", None)):
             try:
                 gs = self.window.game_state_controller
                 defense = float(gs.get_player_stats().get("defense", 0)) if gs is not None else 0.0
-                incoming = max(0.0, incoming - defense)
+                raw, incoming = incoming, max(0.0, incoming - defense)
+                incoming = max(incoming, raw * _least_share(self.window))  # (config ``defense_least_share``: 0 is no floor)
+                armoured = raw > 0.0 and incoming <= 0.0
             except Exception as exc:  # noqa: BLE001  # REASON: player stat access resilience fallback
                 if not getattr(self, "_mesh_defense_error_logged", False):
                     print(f"[Mesh][Health] ERROR applying defense reduction: {exc}")
@@ -202,6 +205,8 @@ class Health(Behaviour):
             "attacker_behaviour": str(source_behaviour or ""),  # (source_behaviour in the record is the emitter: Health)
             "guarded": bool(result.guarded),
         }
+        if armoured and result.applied_damage <= 0:
+            payload["reason"] = "armour"  # (additive: a miss that was no miss; the number shown is still "Miss")
         source_entity_id = str(getattr(self.entity, "mesh_id", "") or "")
         if result.applied_damage > 0:
             emit_gameplay_event(
@@ -261,6 +266,14 @@ class Health(Behaviour):
                     {"actor": self.entity, "name": name},
                 )
             self.entity.remove_from_sprite_lists()
+
+
+def _least_share(window: BehaviourWindow) -> float:
+    """Config ``defense_least_share`` (0 to 1): the share of a blow that always gets through the player's defence. 0 when it is
+    not a real number, so a game without it, or a stand-in config, is exactly as before."""
+    value = getattr(window.engine_config, "defense_least_share", 0.0)
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and value == value
+    return min(1.0, max(0.0, float(value))) if ok else 0.0
 
 
 def _guard(entity: object) -> float:
