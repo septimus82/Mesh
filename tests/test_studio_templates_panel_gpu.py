@@ -142,6 +142,6 @@ def test_twenty_templates_and_the_smallest_window(opened: Any) -> None:
     d.button("[x] Size")
     d.button("Change them")
     assert "Tick what they should all have." in panel(d), "in view"
-    d.key(k.ESCAPE)
-    d.key(k.ESCAPE)
-    assert s.panel == "inspect"
+    for back in ("template", "inspect"):
+        d.key(k.ESCAPE)
+        assert s.panel == back, "a step at a time"
