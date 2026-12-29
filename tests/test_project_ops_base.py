@@ -124,6 +124,7 @@ def test_project_ops_re_exports_every_name_the_base_defines_as_the_same_object()
     defined |= {target.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)}
-    assert len(defined) == 40  # (+ world_rooms, start_room, thin_player, their two constants and room_player; find_by_ref; way_out_of_a_shared_id)
+    assert len(defined) == 43  # (+ world_rooms, start_room, thin_player, their two constants and room_player; find_by_ref; way_out_of_a_shared_id;
+    # + _merge_objects, _null_inside and _put_move, E38: a structure's move= merges as a behaviour's settings do)
     assert [name for name in sorted(defined)
             if getattr(project_ops, name, None) is not getattr(project_ops_base, name)] == []
