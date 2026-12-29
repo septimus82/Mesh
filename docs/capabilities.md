@@ -544,6 +544,45 @@ without a line here.
   afterwards. `read_project` lists `items` (`data` holds the file's own entries; `items_error` says why there are none
   when the file can't be read). Studio: the Items panel (next entry). Limits: the game itself reads only the project's file, so items packs bring
   are neither listed nor in the way of a name; a separate game process reads the items when it starts.
+- **Quests for AI/CLI/Studio** - project edits `add_quest`, `set_quest`, `remove_quest` and `link_answer` change
+  `assets/data/quests.json` (a list of quests, or an object holding them by id: both are kept) through `authoring.apply`,
+  as the items do: validated, one transaction, one undo step (rooms and quests together), reviewed as "New quest: Wolf
+  Pelts" (what is removed is said first, nothing that changed is left out). `add_quest(title, description, start, steps,
+  gold, xp, flags)`: `steps` is the whole list (a quest needs one), each a title or an object like `{"title": "Bring the
+  pelts", "text": "Bring five pelts to the Hunter"}`; `start` is `answer` (default: an answer starts it, see `link_answer`) or
+  `game`; `gold`, `xp` and `flags` (names set) are paid at the end, `start_flags` (names set as it starts, a quest field the
+  game reads: `start_flags`, an object like `reward.set_flags`) as it starts. The id is made from the title once and never changes, so
+  `set_quest(quest, ...)` (an id or a unique title) renames the title people see only; progress in saves is by id. It writes
+  exactly what it is given: fields no form knows (toasts, requirements, other events), a trigger no form knows (a zone, a
+  counter) and the order of the file stay; a step given with the id of one the quest has keeps that step's other fields;
+  `steps` replaces the list. `link_answer(entity_id, node_id, index, quest, step, room)` makes an answer of a person's
+  conversation start the quest (`step` `"start"`) or finish one of its steps (a step's id or title; `quest` none unlinks): the
+  answer gets a fixed id (one it has is kept; one another person's answer has too is given an id of its own if nothing
+  listens to it in any form, else refused naming who; unlinking is never refused for it) and the quest listens for that id, so rewording the answer or renaming the person
+  breaks nothing. The answer sets no flag: the quest does (`start_flags`, `reward.set_flags`), true whoever starts it, and the
+  first link gives a quest that has none `<quest>_started` and `<quest>_done` (a name used elsewhere, by another quest, an answer or an object's `SetGameStateOnEvent`, gets a free one, said in
+  the answer); unlinking leaves them. Linking the start of a quest that started with the game says it no longer does. A step something else starts or finishes (a zone, a counter, an answer of one person)
+  is refused, and named, never replaced; a link is exactly the trigger Mesh writes. A copy of a person (paste) keeps its answers' ids, except
+  ones a quest listens to, so that quest stays with the original. Limit: the quest hears the answer one frame after it is chosen, so the answers of
+  the line that follows directly on the linking answer still see the flags as they were; a later line, a conversation opened
+  afterwards and "Show when" see them. A save in which the quest was already running before `start_flags` was added does not
+  get them afterwards. A "Choice once" answer that gets its id is
+  remembered by its id from then on, so a player with an older save who took it before can choose it once more: the answer
+  says so as a warning. An empty title, a quest with no step, a step with no title, two steps with one id, a reward the game
+  would drop, a negative or non-finite amount, a title with a line break and a flag name with a space are refused;
+  `remove_quest` is refused, with the places, while an object names the quest (`QuestGiver`, `QuestHook`,
+  `QuestProgressOnEvent`, a counter hook: `QUEST_SETTINGS`), an object's event filter or another quest's step does, or an
+  answer is linked to it (the old AI delete tool, with Studio closed, refuses the same).
+  `set_quest` taking steps away says what happens to a player at them. Quests packs bring are listed (`pack`, `readonly`) and refused for
+  any change. A quest step or an object's event filter that names an item (`item_id` in what the event carries, or the value of a
+  `payload_field` of it) counts as a use of that item: it keeps `remove_item` from removing it and an item that isn't there
+  is a warning. A quest nothing starts is a
+  warning. An odd file (an entry that is no object, an id that isn't text) lists and edits what it can and keeps the rest as
+  it is; one that can't be used (not JSON, not an object holding quests) refuses every edit and is never replaced. While
+  Mesh Studio has the project open the old AI tools (`add_quest_definition`, `update_quest_definition`, `edit_quest`,
+  `delete_quest_definition`) are proposed there like the rest (with nothing open they write the file as before, through the
+  same operations); Studio's play-test uses unsaved quests. `read_project` lists `quests` (`quests_error` says why there are
+  none). Limits: no forms yet; `mesh validate <scene>` doesn't read quests.
 - **Items panel** - Studio, Objects tools, **Items...**: the project's items with their pictures and a search; **+ New item**; a
   click opens an item's form: name, picture, what it is for, how much it heals / its attack / its defence, where it is worn
   (the game's `equipment_slots`), how many can be carried, and where it is used. **Put one in this room**: a click on the map

@@ -66,6 +66,7 @@ def normalize_quest(data: Any) -> dict[str, Any] | None:
         "stages": stages,
         "stage_lookup": {stage["id"]: stage for stage in stages},
         "reward": reward,
+        "start_flags": normalize_flag_map(data.get("start_flags")),
     }
     return quest
 
@@ -156,16 +157,31 @@ def normalize_event_trigger(value: Any) -> dict[str, Any] | None:
     return trigger
 
 
+def _object(value: Any) -> dict[Any, Any]:
+    """``value`` if it is an object, else an empty one (a hand-written file may hold anything: it never stops the game)."""
+    return value if isinstance(value, dict) else {}
+
+
+def normalize_flag_map(data: Any) -> dict[str, bool]:
+    """``{"name": true}`` as flags to set: names stripped, a blank one skipped, anything but an object none."""
+    out: dict[str, bool] = {}
+    for key, value in _object(data).items():
+        name = str(key or "").strip()
+        if name:
+            out[name] = bool(value)
+    return out
+
+
 def normalize_requirements(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
         return {}
     flags = {}
-    for key, value in (data.get("flags") or {}).items():
+    for key, value in _object(data.get("flags")).items():
         name = str(key or "").strip()
         if name:
             flags[name] = bool(value)
     counters = {}
-    for key, value in (data.get("counters") or {}).items():
+    for key, value in _object(data.get("counters")).items():
         name = str(key or "").strip()
         if not name:
             continue
@@ -179,13 +195,9 @@ def normalize_requirements(data: Any) -> dict[str, Any]:
 def normalize_reward(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
         return {"set_flags": {}, "inc_counters": {}}
-    set_flags = {}
-    for key, value in (data.get("set_flags") or {}).items():
-        name = str(key or "").strip()
-        if name:
-            set_flags[name] = bool(value)
+    set_flags = normalize_flag_map(data.get("set_flags"))
     inc_counters = {}
-    for key, value in (data.get("inc_counters") or {}).items():
+    for key, value in _object(data.get("inc_counters")).items():
         name = str(key or "").strip()
         if not name:
             continue

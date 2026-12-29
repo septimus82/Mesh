@@ -331,6 +331,7 @@ class Studio(InspectorMixin, SoundMixin):
         if player is not None:  # rooms refer to the shared player: the runtime resolves it, unsaved changes included
             get_prefab_manager().put(player)
         self._install_items()
+        self._install_quests()
         self.window.world_controller = WorldController(copy.deepcopy(self.project.world))
 
     def _install_items(self) -> None:
@@ -346,6 +347,14 @@ class Studio(InspectorMixin, SoundMixin):
             install_item_database(ItemDatabase.from_document(items))
         except (TypeError, ValueError, AttributeError):  # (an id the game takes for another's, a field that is no list...: the
             install_item_database(None)  # game reads the file as it is, and says so; Studio goes on)
+
+    def _install_quests(self) -> None:
+        """The play-test uses the quests as edited, saved or not (the quest manager reads the document Studio holds)."""
+        from .project_data import QUESTS  # noqa: PLC0415
+
+        document = self.project.data.get(QUESTS)
+        if document is not None:  # (never read: the file is what the game reads)
+            self.window.quest_manager.install_document(document)
 
     def _reload(self, recenter: bool = False) -> bool:
         """Rebuild the map from the current room's document. One that can't be shown (D3: refused when it is read, or
@@ -1031,7 +1040,8 @@ class Studio(InspectorMixin, SoundMixin):
             return
 
         def change(scene: dict[str, Any]) -> dict[str, Any]:
-            out, new_id = ops.paste_entity(scene, self.project.current, clip, *at, elevation=elevation)
+            out, new_id = ops.paste_entity(scene, self.project.current, clip, *at, elevation=elevation,
+                                            listened=self.project.listened_answers())
             created.append(new_id)
             return out
 

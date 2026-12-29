@@ -269,6 +269,27 @@ def validate_quest_definition(
         )
         errors.extend(reward_errors)
 
+    start_flags = quest.get("start_flags")  # (flags set as the quest starts, in the form of reward.set_flags)
+    if start_flags is not None:
+        if not isinstance(start_flags, dict):
+            errors.append(QuestValidationError(
+                file_path=file_path,
+                json_path=f"{base_path}.start_flags",
+                code="start_flags.type",
+                message=f"Quest '{quest_id}' start_flags must be an object",
+                hint="Use format: \"start_flags\": {\"flag_name\": true}",
+            ))
+        else:
+            for flag_name, value in start_flags.items():
+                if not isinstance(value, bool):
+                    errors.append(QuestValidationError(
+                        file_path=file_path,
+                        json_path=f"{base_path}.start_flags.{flag_name}",
+                        code="start_flags.value.type",
+                        message=f"Quest '{quest_id}' start_flags.{flag_name} must be a boolean",
+                        hint="Use true or false",
+                    ))
+
     # Validate flags arrays
     for flag_field in ("requires_flags", "blocks_flags"):
         flags = quest.get(flag_field)

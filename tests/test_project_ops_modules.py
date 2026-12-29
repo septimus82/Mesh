@@ -65,6 +65,7 @@ SHARED = ("OpError", "_UNSET", "_RETIRED", "_ROOM", "_PLAYERS")
 ALLOWED = {
     "engine.project_ops_base": set(),
     "engine.project_ops_data": {"engine.project_ops_base"},
+    "engine.project_ops_quests": {"engine.project_ops_base", "engine.project_ops_data"},
     "engine.project_ops_environment": {"engine.project_ops_base"},
     "engine.project_ops_hd2d": {"engine.project_ops_base", "engine.project_ops_environment"},
 }

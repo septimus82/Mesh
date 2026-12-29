@@ -149,8 +149,12 @@ def test_refused_while_studio_holds_unsaved_edits(root: Path, studios: Any, labe
     studio.ask("edit Unsaved Warden")
     before = _files(root)
     result = _call(root, label)
-    assert result["ok"] is False
-    assert result["reason"] == ("studio_open" if bridge == "live" else "studio_session_uncertain")
+    if label == "quests" and bridge == "live":
+        # F5: the old quest tools are proposals in a Studio that is open (its own quests are edited there), not refusals.
+        assert result["ok"] is True and result.get("source") != "files"
+    else:
+        assert result["ok"] is False
+        assert result["reason"] == ("studio_open" if bridge == "live" else "studio_session_uncertain")
     assert _files(root) == before  # byte-identical: nothing read as current, nothing written
     held = studio.ask("state")
     assert "Unsaved Warden" in held["names"] and held["unsaved"]
