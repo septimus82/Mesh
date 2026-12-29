@@ -1,7 +1,8 @@
 """The data documents of a Studio project: JSON files beside the rooms, each an object holding a list of entries with ids
-(today the items, ``assets/data/items.json``; a file of that shape joins by a row in ``DATA_FILES``, with the same saving).
-What doesn't fit it needs its own rule first: quests as one object of quests or as a bare list, and the templates
-(``assets/prefabs.json``, a bare list that ``Project.save`` also writes, for the shared player).
+(the items, ``assets/data/items.json``, and the quests, ``assets/data/quests.json``, which the game also reads as an object
+holding its quests by id; a file of that shape joins by a row in ``DATA_FILES``, with the same saving). What doesn't fit
+it needs its own rule first: the templates (``assets/prefabs.json``, a bare list that ``Project.save`` also writes, for
+the shared player).
 
 ``Project.data`` holds each document as read, when first needed (``read``). Saving never writes the document Studio
 holds: ``merged_bytes`` puts only the entries that changed since it was read onto the file *as it is at that moment*,
@@ -21,6 +22,7 @@ from engine.json_io import read_document
 
 Doc = dict[str, Any]
 ITEMS = "assets/data/items.json"
+QUESTS = "assets/data/quests.json"
 _GONE = object()
 
 
@@ -42,16 +44,63 @@ class DataFile:
     rel: str  # project-relative path
     key: str  # the list of entries inside the document (the file is an object holding it)
     what: str  # what the entries are, in plain words ("items")
+    keyed: bool = False  # the entries may also be an object holding them by id ({"wolf": {...}}), as the game reads quests
 
 
-DATA_FILES: dict[str, DataFile] = {ITEMS: DataFile(ITEMS, "items", "items")}
+DATA_FILES: dict[str, DataFile] = {ITEMS: DataFile(ITEMS, "items", "items"),
+                                   QUESTS: DataFile(QUESTS, "quests", "quests", keyed=True)}
+
+
+def members(doc: Any, spec: DataFile) -> list[tuple[str, str | None, Doc]]:
+    """``(id, key, entry)`` of every entry of ``doc`` that has an id (the others are not Mesh's to change; they are kept
+    as they are): ``key`` is None for an entry of a list, and the entry's name in an object holding them by id, where the
+    entry's own ``id`` wins and a blank or missing one is the key (as the game reads quests)."""
+    found = doc.get(spec.key) if isinstance(doc, dict) else None
+    if isinstance(found, list):
+        return [(e["id"], None, e) for e in found if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"].strip()]
+    if spec.keyed and isinstance(found, dict):
+        out: list[tuple[str, str | None, Doc]] = []
+        for key, e in found.items():
+            if not isinstance(e, dict):
+                continue
+            own = e.get("id")
+            if "id" in e and not isinstance(own, str):
+                continue  # (an id that is no text: kept as it is)
+            eid = own if isinstance(own, str) and own.strip() else key
+            if isinstance(eid, str) and eid.strip():
+                out.append((eid, key, e))
+        return out
+    return []
+
+
+def keys_of(doc: Any, spec: DataFile) -> set[str]:
+    """Every name an object holding the entries by id has (whatever it holds under it: a null, a number); none for a list."""
+    found = doc.get(spec.key) if isinstance(doc, dict) else None
+    return {str(k) for k in found} if spec.keyed and isinstance(found, dict) else set()
 
 
 def entries(doc: Any, spec: DataFile) -> list[Doc]:
-    """The entries of ``doc`` that have an id (the others are not Mesh's to change; they are kept as they are)."""
-    found = doc.get(spec.key) if isinstance(doc, dict) else None
-    return [e for e in found if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"].strip()] \
-        if isinstance(found, list) else []
+    """The entries of ``doc`` that have an id, each with it (one held by its key in an object holding them by id, with no
+    id of its own, comes as a copy that has it)."""
+    return [e if e.get("id") == eid else {"id": eid, **{k: v for k, v in e.items() if k != "id"}}
+            for eid, _key, e in members(doc, spec)]
+
+
+def add_entries(doc: Doc, spec: DataFile, new: list[Doc]) -> None:
+    """Put ``new`` (entries with ids) last in ``doc`` (in its list, or its object holding them by id), those it has not."""
+    held = {eid for eid, _key, _e in members(doc, spec)}
+    for entry in new:
+        if entry["id"] in held:
+            continue
+        found = doc.get(spec.key)
+        if isinstance(found, dict):
+            name, n = entry["id"], 2
+            while name in found:  # (a name something holds already, a null too, is never written over: the entry keeps its id)
+                name, n = f"{entry['id']}_{n}", n + 1
+            found[name] = entry
+        else:
+            doc.setdefault(spec.key, []).append(entry)
+        held.add(entry["id"])
 
 
 def _unreadable(spec: DataFile, why: str) -> DataError:
@@ -68,8 +117,9 @@ def read(root: Path, spec: DataFile) -> tuple[Doc, bool]:
         return {spec.key: []}, False
     except (OSError, ValueError) as err:
         raise _unreadable(spec, str(err).replace(str(root / spec.rel), spec.rel)) from err
-    if not isinstance(doc, dict) or not isinstance(doc.get(spec.key, []), list):
-        raise _unreadable(spec, f'it isn\'t an object holding a list called "{spec.key}"')
+    held = doc.get(spec.key, []) if isinstance(doc, dict) else None
+    if not isinstance(held, list) and not (spec.keyed and isinstance(held, dict)):
+        raise _unreadable(spec, f'it isn\'t an object holding a list called "{spec.key}"' + (" (or an object of them)" if spec.keyed else ""))
     ids = [e["id"] for e in entries(doc, spec)]
     twice = next((i for i in ids if ids.count(i) > 1), None)
     if twice is not None:
@@ -145,7 +195,8 @@ def _skip(text: str, i: int) -> int:
 
 
 def _find_list(text: str, key: str) -> int | None:
-    """Where the list called ``key`` starts in the file's top-level object (the text was parsed already: well formed)."""
+    """Where the list (or object of entries) called ``key`` starts in the file's top-level object (the text was parsed
+    already: well formed)."""
     i = _skip(text, 0) + 1
     found = None
     while True:
@@ -155,7 +206,7 @@ def _find_list(text: str, key: str) -> int | None:
         name, i = _DECODER.raw_decode(text, i)
         i = _skip(text, i) + 1  # (the colon)
         i = _skip(text, i)
-        if name == key and text[i] == "[":
+        if name == key and text[i] in "[{":
             found = i
         _value, i = _DECODER.raw_decode(text, i)
         i = _skip(text, i)
@@ -172,11 +223,20 @@ def _splice(text: str, spec: DataFile, put: dict[str, Doc], drop: set[str], adde
         out = dict(current)
         out[spec.key] = [*out.get(spec.key, []), *(put[i] for i in added)]
         return json.dumps(out, ensure_ascii=False, indent=2).replace("\n", new_line) + (new_line if text.endswith("\n") else "")
-    spans: list[tuple[int, int, Any]] = []
+    keyed = text[start] == "{"  # (an object holding the entries by id: each span is a member, ``"key": entry``)
+    spans: list[tuple[int, int, Any]] = []  # (where the member starts, where it ends, its entry)
+    values: list[int] = []  # (where each entry itself starts)
+    keys: list[str | None] = []
     i = _skip(text, start + 1)
-    while text[i] != "]":
+    while text[i] != ("}" if keyed else "]"):
+        at, name = i, None
+        if keyed:
+            name, i = _DECODER.raw_decode(text, i)
+            i = _skip(text, _skip(text, i) + 1)  # (the colon)
         value, end = _DECODER.raw_decode(text, i)
-        spans.append((i, end, value))
+        spans.append((at, end, value))
+        values.append(i)
+        keys.append(name)
         i = _skip(text, end)
         nxt = _skip(text, i + 1) if text[i] == "," else i
         i = nxt
@@ -197,19 +257,43 @@ def _splice(text: str, spec: DataFile, put: dict[str, Doc], drop: set[str], adde
         inner = second[:len(second) - len(second.lstrip(" \t"))]
         unit = inner[len(base):] if inner.startswith(base) and len(inner) > len(base) else ("\t" if "\t" in base else "  ")
 
-    def render(entry: Doc) -> str:
+    def render(entry: Doc, key: str | None = None, had_id: bool = False) -> str:
+        if key is not None and entry.get("id") == key and not had_id:  # (the key is its id: as it was written, it has none)
+            entry = {k: v for k, v in entry.items() if k != "id"}
         shown = json.dumps(entry, ensure_ascii=False, indent=unit)
         return shown.replace("\n", new_line + base)
 
+    def own_id(n: int) -> str | None:
+        value = spans[n][2]
+        if not isinstance(value, dict):
+            return None
+        own = value.get("id")
+        if keyed:
+            if "id" in value and not isinstance(own, str):
+                return None  # (an id that is no text: kept)
+            return own if isinstance(own, str) and own.strip() else keys[n]
+        return own if isinstance(own, str) else None  # (an id that is no text: kept)
+
     pieces: list[list[str | None]] = []
     for n, (s, e, value) in enumerate(spans):
-        eid = value.get("id") if isinstance(value, dict) and isinstance(value.get("id"), str) else None  # (an id that is no text: kept)
+        eid = own_id(n)
         if eid in drop:
             continue
         last = n + 1 == len(spans)
-        pieces.append([render(put[eid]) if eid in put and eid not in added else text[s:e],
-                       None if last else text[e:spans[n + 1][0]]])
-    pieces += [[render(put[i]), None] for i in added]
+        if eid in put and eid not in added:
+            had_id = isinstance(value.get("id"), str) and bool(value["id"].strip())
+            shown = text[s:values[n]] + render(put[eid], keys[n], had_id)
+        else:
+            shown = text[s:e]
+        pieces.append([shown, None if last else text[e:spans[n + 1][0]]])
+    if keyed:
+        twice = next((i for i in added if i in {k for k in keys if k is not None}), None)
+        if twice is not None:  # (a name the file has since got from something else: never written twice, never over it)
+            raise EntryClash(f"{spec.rel} has an entry named '{twice}' that something else added since Studio read the file, "
+                             "and the one made here would have been written under the same name, so nothing was written. "
+                             "Add it again under another name, or reopen the project.")
+    pieces += [[(json.dumps(i, ensure_ascii=False) + ": " if keyed else "") + render(put[i], i if keyed else None), None]
+               for i in added]
     default = next((p[1] for p in pieces if p[1]), None) or ("," + (new_line + base if unit is not None or not spans else " "))
     lead = text[start + 1:spans[0][0]] if spans else (new_line + base)
     trail = text[spans[-1][1]:close] if spans else (new_line + line_indent)

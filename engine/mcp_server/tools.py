@@ -603,9 +603,17 @@ def _owned_ops(root: str, held: Any) -> Any:
     from engine.ai_ops import AIOps
     from engine.project_ownership import Ownership
 
+    def uses(payload: Any) -> list[dict[str, Any]]:
+        from engine import authoring, authoring_session
+
+        try:
+            return authoring_session.open_project(root).quest_uses(payload, unread=True)
+        except (authoring.ChangeError, OSError, ValueError):  # (not a project: no rooms to look through)
+            return []
+
     if isinstance(held, Ownership):
-        return AIOps(base_dir=root, owner=held)
-    return AIOps(base_dir=root, bare=True)  # (no project here: nothing held)
+        return AIOps(base_dir=root, owner=held, quest_uses_of=uses)
+    return AIOps(base_dir=root, bare=True, quest_uses_of=uses)  # (no project here: nothing held)
 
 
 def create_scene(name: str, template: str = "empty", root: str = ".") -> dict[str, Any]:
@@ -1185,19 +1193,66 @@ class _RefusedOps(Exception):
     """An apply_ops batch refused before any change was built."""
 
 
+# The old quest tools. While Mesh Studio has the project open they are the same operations as Studio's and the AI
+# authoring tools (``add_quest``, ``set_quest``, ``remove_quest``), so they are proposed there like the rest; with nothing
+# open they still write the quests file themselves (``AIOps``, which uses the same operations).
+_QUEST_TOOLS = {"add_quest_definition", "update_quest_definition", "edit_quest", "delete_quest_definition"}
+_QUESTS_FILE = "assets/data/quests.json"
+
+
+def _studio_is_live(root: str) -> bool:
+    from engine import authoring_session
+
+    state = authoring_session.studio_state(root)
+    return bool(state["state"] == "live" and state["host"] == authoring_session.STUDIO_HOST)
+
+
+def _quest_changes(op: dict[str, Any], known: set[str]) -> dict[str, Any]:
+    """One old quest tool as the authoring change that does it (``known``: the quests there are, kept up to date)."""
+    quest_id = op.get("quest_id")
+    if not isinstance(quest_id, str) or not quest_id.strip():
+        raise _RefusedOps(f"{op['type']} needs a quest_id (the quest's id, as list_quests shows it).")
+    quest_id = quest_id.strip()
+    if op["type"] == "delete_quest_definition":
+        known.discard(quest_id)
+        return {"op": "remove_quest", "quest": quest_id}
+    if op["type"] == "edit_quest":
+        return {"op": "set_quest", "quest": quest_id, "fields": op.get("patch", {})}
+    exists = quest_id in known
+    known.add(quest_id)
+    return ({"op": "set_quest", "quest": quest_id, "fields": op.get("quest", {})} if exists
+            else {"op": "add_quest", "quest_id": quest_id, "fields": op.get("quest", {})})
+
+
 def _studio_changes(operations: list[dict[str, Any]], root: str) -> list[dict[str, Any]] | None:
-    """apply_ops operations as authoring changes, if they all target rooms of a Studio project."""
-    if not operations or not all(isinstance(op, dict) and op.get("type") in _ADAPTED_OPS for op in operations):
+    """apply_ops operations as authoring changes, if they all target rooms of a Studio project (or are quest tools, while
+    Mesh Studio has the project open)."""
+    if not operations or not all(isinstance(op, dict) and op.get("type") in _ADAPTED_OPS | _QUEST_TOOLS for op in operations):
         return None
+    quest_ops = [op for op in operations if op["type"] in _QUEST_TOOLS]
+    if quest_ops and (any(op.get("quests_path", _QUESTS_FILE) != _QUESTS_FILE for op in quest_ops)
+                      or not _studio_is_live(root)):
+        return None  # (another file, or nothing has the project open: the quests file itself, as before)
     from engine import authoring, authoring_session
 
-    try:
-        project = authoring_session.open_project(root)
-    except authoring.ChangeError:
-        return None
-    rooms = {path.replace("\\", "/").lstrip("./"): key for key, _label, path in project.rooms()}
+    rooms: dict[str, str] = {}
+    if len(quest_ops) < len(operations):
+        try:
+            project = authoring_session.open_project(root)
+        except authoring.ChangeError:
+            return None
+        rooms = {path.replace("\\", "/").lstrip("./"): key for key, _label, path in project.rooms()}
+    known: set[str] = set()
+    if quest_ops:  # (the quests as Studio has them now, unsaved ones included)
+        listing = authoring_session.read_project(root)
+        if not listing.get("ok"):
+            return None
+        known = {str(q.get("id")) for q in listing.get("quests") or [] if isinstance(q, dict) and not q.get("readonly")}
     changes: list[dict[str, Any]] = []
     for op in operations:
+        if op["type"] in _QUEST_TOOLS:
+            changes.append(_quest_changes(op, known))
+            continue
         room = rooms.get(str(op.get("scene_path") or "").replace("\\", "/").lstrip("./"))
         if room is None:
             return None

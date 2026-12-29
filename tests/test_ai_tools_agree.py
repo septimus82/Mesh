@@ -912,6 +912,7 @@ PLAN: dict[str, tuple[dict[str, Any], str | None]] = {  # (settings, the behavio
     "remove_choice": ({"node_id": "root", "index": 0}, None), "remove_line": ({"node_id": "root"}, None),
     "set_choice": ({"node_id": "root", "index": 0, "text": "x"}, None),
     "set_sound_emitter": ({"enabled": False}, None),
+    "link_answer": ({"node_id": "root", "index": 0, "quest": "q", "step": "start"}, None),  # (the quests' file: engine.project_ops_quests)
 }
 SETUP: dict[str, list[dict[str, Any]]] = {
     "animation_use_picture": [{"op": "set_picture", "sprite": PICTURE}],
@@ -919,7 +920,9 @@ SETUP: dict[str, list[dict[str, Any]]] = {
     "set_choice": [{"op": "add_choice", "node_id": "root", "text": "Ask"}],
     "remove_choice": [{"op": "add_choice", "node_id": "root", "text": "Ask"}],
     "remove_line": [{"op": "add_line", "text": "A second line"}],
+    "link_answer": [{"op": "add_choice", "node_id": "root", "text": "Ask"}, {"op": "add_quest", "title": "Q", "steps": ["a"]}],
 }
+DATA_OPS = ("add_quest",)  # (operations of the project's data files: they name no object)
 EXEMPT = {"remove_entity": "deletes the object itself"}
 
 
@@ -945,7 +948,7 @@ def test_no_operation_of_the_catalogue_loses_what_the_game_gives_an_object(tmp_p
     else:
         root, who = _project(tmp_path, f"cat_o_{op}", _own_words_person()), "own_1"
     for step in SETUP.get(op, []):  # (what the operation needs to be there: a door, a choice, a second line)
-        assert tools.apply_changes([{"entity_id": who, **step}], str(root))["ok"]
+        assert tools.apply_changes([step if step["op"] in DATA_OPS else {"entity_id": who, **step}], str(root))["ok"]
     behaviours, config, words = _game_view(root, who)
     if op == "remove_line":  # (a line other than the opening)
         args = {"node_id": next(n for n in words["nodes"] if n != "root")}
