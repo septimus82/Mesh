@@ -407,20 +407,16 @@ class World:
         self._walls_index: tuple[list[Wall], int, dict[tuple[int, int], list[Wall]]] | None = None
         self.surfaces: list[Surface] = []
         self.walls: list[Wall] = []
+        self._models = models
+        self._placed = {st.id: st for st in settings.structures}
+        self.pose: dict[str, tuple[float, float, float]] = {}  # structure id -> (x, y, up) m it is moved off its place
+        self.layout = 0  # counts what changed the floors and walls for good (a structure hidden, shown, or arrived)
+        self.movers: Any = None  # engine.hd2d.movers.Movers: made on its first frame
+        self._baked: dict[str, tuple[list[Surface], list[Wall]]] = {}
         for st in settings.structures:
-            at = (st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE)
-            for col in models[st.model].colliders:
-                floor = f"{st.id}/{col.node}"
-                if col.kind == "wall":
-                    self.walls.append(_wall(floor, col.lo, col.hi, at, st.rotation, st.scale))
-                    continue
-                for a, b, c in col.triangles:
-                    placed = (_place(a, at, st.rotation, st.scale), _place(b, at, st.rotation, st.scale),
-                              _place(c, at, st.rotation, st.scale))
-                    surface = _surface(floor, col.kind == "solid", placed)
-                    if surface is not None:
-                        self.surfaces.append(surface)
-        self._structure_surfaces, self._structure_walls = tuple(self.surfaces), tuple(self.walls)  # (set_hidden)
+            self._baked[st.id] = self._bake(st.id, (0.0, 0.0, 0.0))
+            self.surfaces += self._baked[st.id][0]
+            self.walls += self._baked[st.id][1]
         g = settings.ground
         self.terrain: Terrain | None = None
         if g is not None and g.terrain is not None:  # sculpted ground (Milestone 20A): read from its heights
@@ -462,9 +458,68 @@ class World:
         self._pond_ids = {pond.id for pond, _box in self.ponds}
         self._wet = bool(self.rivers) or bool(self.ponds)  # (any water with a limit: else nothing to ask)
         self.camera_bounds = getattr(getattr(settings, "camera", None), "bounds", None)  # px: what engine.minimap frames
+        self.on_pose: Any = None  # called (structure id, (x, y, up) m) when a structure has moved: the picture follows
+        self.on_rest: Any = None  # called (structure id, (x, y, up) m) when its movement has ended
         self.on_wade: Any = None  # called (sprite, (x, y) px, river id) for each wading step (engine.hd2d.runtime)
         self._models = models
         self.set_scatter(settings.scatter)
+        self._measure()
+
+    def _bake(self, sid: str, off: tuple[float, float, float]) -> tuple[list[Surface], list[Wall]]:
+        """One structure's floors and walls where it is now: its place and ``off`` (m) from it."""
+        st, surfaces, walls = self._placed[sid], [], []
+        at = (st.x / PIXELS_PER_METRE + off[0], st.y / PIXELS_PER_METRE + off[1], st.elevation / PIXELS_PER_METRE + off[2])
+        for col in self._models[st.model].colliders:
+            floor = f"{st.id}/{col.node}"
+            if col.kind == "wall":
+                walls.append(_wall(floor, col.lo, col.hi, at, st.rotation, st.scale))
+                continue
+            for a, b, c in col.triangles:
+                placed = (_place(a, at, st.rotation, st.scale), _place(b, at, st.rotation, st.scale),
+                          _place(c, at, st.rotation, st.scale))
+                surface = _surface(floor, col.kind == "solid", placed)
+                if surface is not None:
+                    surfaces.append(surface)
+        return surfaces, walls
+
+    def set_pose(self, sid: str, off: tuple[float, float, float],
+                 near: Callable[[tuple[float, float, float, float]], Iterable[Any]] = lambda _box: ()) -> bool:
+        """Move a structure's floors and walls to ``off`` (m) from its place: only its own are made again, and only they
+        leave and join the index. ``near(box)`` (x0, y0, x1, y1; m: where it was and is) names who may be in the way: if one
+        of them could stand before and could not after, nothing moves and this is False (it holds). ``settle`` after the last
+        step: what keeps a picture of the floors (routes' grid, maps, who stands) is told only then."""
+        was, old, new = self.pose.get(sid, (0.0, 0.0, 0.0)), self._baked[sid], self._bake(sid, off)
+        parts = [(s.box) for s in (*old[0], *new[0])] + [(w.lo[0], w.lo[1], w.hi[0], w.hi[1]) for w in (*old[1], *new[1])]
+        box = (min(b[0] for b in parts), min(b[1] for b in parts), max(b[2] for b in parts), max(b[3] for b in parts)) \
+            if parts else (0.0, 0.0, 0.0, 0.0)
+        before = [c for c in near(box) if self.stands(c)]
+        self._swap(sid, old, new, off)
+        if any(not self.stands(c) for c in before):
+            self._swap(sid, new, old, was)
+            return False
+        if self.on_pose is not None:
+            self.on_pose(sid, off)
+        return True
+
+    def _swap(self, sid: str, old: tuple[list[Surface], list[Wall]], new: tuple[list[Surface], list[Wall]],
+              off: tuple[float, float, float]) -> None:
+        self._baked[sid], self.pose[sid] = new, off
+        if sid in self.hidden:
+            return
+        gone = {id(s) for s in old[0]}
+        for key in {(i, j) for s in old[0] for i in range(math.floor(s.box[0] / _BUCKET), math.floor(s.box[2] / _BUCKET) + 1)
+                    for j in range(math.floor(s.box[1] / _BUCKET), math.floor(s.box[3] / _BUCKET) + 1)}:
+            self._index[key] = [t for t in self._index.get(key, ()) if id(t) not in gone]
+        self.surfaces = [s for s in self.surfaces if id(s) not in gone] + new[0]
+        for s in new[0]:
+            self._add_to_index(s)
+        gone_walls = {id(w) for w in old[1]}
+        self.walls = [w for w in self.walls if id(w) not in gone_walls] + new[1]
+
+    def settle(self) -> None:
+        """The floors and walls are as they are for now: what keeps a picture of them (routes' grid, maps, who stands)
+        takes the new one."""
+        self.layout += 1
         self._measure()
 
     def _add_to_index(self, surface: Surface) -> None:
@@ -490,13 +545,13 @@ class World:
             return
         self.hidden = ids
         ground = [s for s in self.surfaces if "/" not in s.floor]
-        self.surfaces = [s for s in self._structure_surfaces if s.floor.partition("/")[0] not in ids] + ground
+        self.surfaces = [s for sid, (ss, _w) in self._baked.items() if sid not in ids for s in ss] + ground
         scatter = [w for w in self.walls if w.name.startswith("scatter:")]
-        self.walls = [w for w in self._structure_walls if w.name.partition("/")[0] not in ids] + scatter
+        self.walls = [w for sid, (_s, ws) in self._baked.items() if sid not in ids for w in ws] + scatter
         self._index = {}
         for surface in self.surfaces:
             self._add_to_index(surface)
-        self._measure()
+        self.settle()
 
     def reseat(self, sprite: Any) -> bool:
         """Put a character that can't stand where it is (a structure appeared over it, or the floor under it went) on

@@ -597,6 +597,8 @@ def _baked_chunks(terrain: Any) -> Iterator[tuple[tuple[int, int], _Chunk]]:
 
 
 class Hd2dRenderer:
+    movers: frozenset[str] = frozenset()  # (engine.hd2d.movers: the structures that are away from their place or going)
+
     def __init__(self, window: Any, settings: Hd2dSettings, resolve: Callable[[str], Path], *, batched: bool = True,
                  models: dict[str, Model] | None = None, live: Iterable[str] = (), ponds: tuple[Any, ...] = ()) -> None:
         """``models``: already-read models to reuse (engine.hd2d.world.build_world's), kept as the same dict: what is
@@ -736,6 +738,8 @@ class Hd2dRenderer:
         self.water: Any = None  # the room's puddles and ponds on the GPU (engine.water; made when it has any)
         self.water_error: str | None = None  # why they're off in this room, if the GPU refused them
         self.preview: tuple[str, tuple[float, ...]] | None = None  # a model about to be placed (Mesh Studio)
+        # (engine.hd2d.movers: a structure that is away from its place is live, for as long as it is: a matrix a frame)
+        self.movers = frozenset()
         live_ids = set(live)
         # the flags any structure's show_when reads (none: the room pays nothing per frame), and the values last read
         self.gate_flags: tuple[str, ...] = tuple(sorted({n for st in settings.structures for part in st.show_when
@@ -1460,7 +1464,7 @@ class Hd2dRenderer:
     def set_live_ids(self, ids: Iterable[str]) -> None:
         """Make these structures live (drawn on their own, movable) and batch the rest again. Mesh Studio calls it
         when a drag starts; the next load of the room (the edit committed) builds plain static batches."""
-        ids = set(ids)
+        ids = set(ids) | self.movers  # (a game's own live ones, and those that are moving by a ``move``)
         if ids == set(self.live) or not self.batched:
             return
         changed = ids | set(self.live)

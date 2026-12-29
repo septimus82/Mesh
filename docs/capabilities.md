@@ -37,6 +37,25 @@ without a line here.
   player and whoever has moved on the room's floors. Limits: not run online (a shared room with `show_when` is
   refused); lamps and fixtures attached to a structure ignore it; a malformed `show_when` fails the room's 3D (played in
   2D, like `cutaway`).
+  **Moving structures** (a gate that rises, a cart that rolls): `move` on a structure,
+  `{"to": {"x": m, "y": m, "up": m}, "seconds": s, "when": {"require_flags": [...], "forbid_flags": [...]}}`. The offsets are
+  in METRES from where the structure is placed (its own x and y are pixels); `when` is a `show_when`'s; it goes there over
+  `seconds` while the flags hold and back when they don't (a reversal goes on from where it is, at the same speed); a
+  `move` without `when` moves only by a game's call, `engine.hd2d.movers.move_structure(window, id, x=, y=, up=, seconds=)`
+  (all three left out: back to what its flags say; forgotten when the room is left or a save is loaded: only flags are
+  saved). Its floors and walls move with the picture every frame, so a gate opens the way where its lower edge clears the
+  head; routes, the minimap and who stands where take the new layout when the movement has ended. Whoever could stand
+  where it is going and could not once it is there (alive, shown) holds it where it is until they step out, so a
+  coming-down gate waits for them; those already stuck in it are not waited for (the room puts a walker on a floor as ever).
+  A room entered or loaded with its flags set starts at the moved place: no movement, no events. `structure_move_started`
+  (`id`, `to`) and `structure_move_finished` (`id`, `at`: "home", "moved" or "place") go to the event bus, one pair for each
+  movement (finished is sent a frame after it is there, late while somebody is in the way, and not at all when the room is
+  left meanwhile); a cutscene can `wait` the move's seconds. Away from its place a structure is drawn on its own (a few draw
+  calls: keep the number that stay moved small), at its place it is batched with the rest. Limits: no turning and nobody is
+  carried (a lift or cart under someone holds once it has risen a step, so it never carries them off); a solid floor stays solid down to the ground
+  when it rises (use an open deck, kind floor); lamps and fixtures attached to it stay; two structures pass through each
+  other; not run online (a shared room with a `move` is refused); no room edit or Studio form yet (write it in the room
+  file); a malformed `move` fails the room's 3D like `show_when`.
 - **Model sources** - the model catalogue, Studio's model picker and `place_structure` use the project's own `.glb` files;
   any folder holding `bundle_manifest.json` (an exported build kept inside the project) is never a model source, and a
   model there is refused; `mesh doctor` warns for a room's structure that already points into one. The catalogue notes

@@ -502,5 +502,5 @@ def test_the_planner_lives_on_its_room_and_goes_with_it() -> None:
 def test_a_structure_that_shows_or_hides_makes_the_planners_searches_stale() -> None:
     room, _wolf = _hd2d_room(_world(), home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))
     before = way_home._sig(room.window)
-    room.window.hd2d_world.hidden = frozenset({"crossing"})
+    room.window.hd2d_world.set_hidden(frozenset({"crossing"}))
     assert way_home._sig(room.window) != before

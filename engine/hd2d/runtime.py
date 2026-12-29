@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import weakref
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -271,6 +272,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         except WindError as exc:  # (still air, the reason kept: the room stands, its decoration flutters as in calm)
             window.hd2d_motion_error = window.hd2d_motion_error or f"its wind is set aside (still air): {exc}"
             logger.error("[Mesh][HD-2D] this room's wind is set aside (still air): %s", exc)
+        from engine.hd2d.movers import release_pose, show_pose  # noqa: PLC0415
         from engine.hd2d.world import build_world  # noqa: PLC0415
 
         resolve = _contained(resolve_path)
@@ -307,6 +309,9 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             collision.tended = True
             collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)
             window.hd2d_world.on_wade = partial(_wade, window)
+            picture = weakref.proxy(window.hd2d_renderer)  # (not held: the renderer holds this world, a cycle keeps GL alive)
+            window.hd2d_world.on_pose = partial(show_pose, picture)  # (a structure that moves: drawn there)
+            window.hd2d_world.on_rest = partial(release_pose, picture)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
                 window.hd2d_world.update_terrain(window.hd2d_renderer.terrain)
             window.hd2d_renderer.floor_at = partial(_floor_m, collision)  # telegraphs lie on these floors
