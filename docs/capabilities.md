@@ -630,7 +630,7 @@ without a line here.
   route, whom it follows"); answers a quest listens to stay with the original; the template is checked as the game loads it
   before it is written; two objects with one id in a room, and two templates with one id, refuse the change; `remove_template`
   also refuses while an encounter set or a pack's variant names it. `template_plan` gives the same plan and `notices()`.
-  Limits: no form yet; objects placed before this have no note and stay unconnected; a variant (`variant_id`) may set some of
+  Limits: objects placed before this have no note and stay unconnected; a variant (`variant_id`) may set some of
   the settings on top (said); `mesh validate` doesn't read templates.
 - **Templates in Studio** - on every object one row says what it was made from: **Made from Wolf (7 in 3 rooms)**, or **Follows Wolf**; a click opens Wolf's page. **Make a
   template from this...** makes one of anything placed, also of something placed from another template (a wolf begins as a Person): it is made from the new one then and that is

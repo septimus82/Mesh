@@ -51,9 +51,6 @@ class Thing:
     name: str
     settings: list[ops.Setting] = field(default_factory=list)
 
-    def labels(self) -> set[str]:
-        return {s.label for s in self.settings}
-
 
 class TemplateForms(SearchList):
     def __init__(self, studio: Studio) -> None:
@@ -428,7 +425,7 @@ class TemplateForms(SearchList):
 
     def _ticked(self, plan: ops.Plan) -> set[str]:
         """The settings that are ticked."""
-        return {label for thing in _things(plan) if thing.name not in self.out for label in thing.labels()}
+        return {label for thing in _things(plan) if thing.name not in self.out for label in _labels(thing)}
 
     def table(self, rows: Rows, width: int) -> None:
         studio, title = self.studio, self._title(str(self.template))
@@ -471,7 +468,7 @@ class TemplateForms(SearchList):
                 if n == 0:
                     row.add(studio._label("->", color=C_MUTED))
             rows.add(row)
-        change, keep = _objects(plan.changes, thing.labels()), _objects(plan.keeps, thing.labels())
+        change, keep = _objects(plan.changes, _labels(thing)), _objects(plan.keeps, _labels(thing))
         words = _was_is(thing)
         rows.add(studio._label(f"{words}. {_counts(change, keep)}." if words else f"{_counts(change, keep)}.", color=C_MUTED, size=9, width=width))
 
@@ -481,7 +478,7 @@ class TemplateForms(SearchList):
         kept: dict[tuple[str, str, str], str] = {}
         for thing in things:
             for spot in plan.keeps:
-                if spot.setting in thing.labels() & ticked:
+                if spot.setting in _labels(thing) & ticked:
                     own = f": {_short(_shown(spot.own), 24)}" if len(thing.settings) == 1 and thing.name != TALK else ""
                     kept[(spot.room, spot.entity_id, thing.name)] = f"{rooms.get(spot.room, spot.room)}: {spot.name}, {thing.name}{own}"
         if kept:
@@ -539,6 +536,10 @@ def _starting(entry: Doc) -> bool:
 def _another_look(labels: set[str]) -> bool:
     """Whether these settings make something else of it: its picture, or what it does."""
     return any(label == "sprite" or label.startswith("+") for label in labels)
+
+
+def _labels(thing: Thing) -> set[str]:
+    return {s.label for s in thing.settings}
 
 
 def _objects(spots: list[ops.Spot], labels: set[str]) -> int:

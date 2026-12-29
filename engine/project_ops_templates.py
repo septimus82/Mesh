@@ -345,10 +345,10 @@ def _bname(item: Any) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
-def settings_of(entity: Doc, *, room_bound: bool = False) -> dict[str, Any]:
+def settings_of(entity: Doc, *, room_bound: bool = False, aka: Any = None) -> dict[str, Any]:
     """The settings of an object as ``{label: value}``: ``scale``; ``Health.max_hp``; ``+Loot`` (the behaviour itself, as the
     list has it). ``room_bound``: the ones that belong to the room (``follow_target``, ``Hurts.target_name``, a flag it
-    shows when) instead of the ones that travel."""
+    shows when) instead of the ones that travel. ``aka``: its template's name, which a copy may still speak under."""
     out: dict[str, Any] = {}
     for key, value in entity.items():
         if key in NEVER or key in ("behaviours", "behaviour_config"):
@@ -367,8 +367,8 @@ def settings_of(entity: Doc, *, room_bound: bool = False) -> dict[str, Any]:
                 if _bound(str(name), str(key)) is room_bound:
                     out[f"{name}.{key}"] = copy.deepcopy(value)
     talk = out.get("Dialogue.dialogue")
-    if isinstance(talk, dict) and "speaker" in talk and talk["speaker"] == entity.get("name"):
-        del talk["speaker"]  # (who speaks is the object itself, as when nothing is said about it: its own name isn't a setting)
+    if isinstance(talk, dict) and isinstance(talk.get("speaker"), str) and talk["speaker"] in (entity.get("name"), aka):
+        del talk["speaker"]  # (the object speaks for itself, as when nothing is said about it: its own name isn't a setting)
     return out
 
 
@@ -507,8 +507,8 @@ class Plan:
 
 
 def differences(old: Doc, new: Doc) -> list[Setting]:
-    """The settings that differ between two objects' settings, in the order of the old one then the new one's."""
-    a, b = settings_of(old), settings_of(new)
+    """The settings that differ between a template's object and another, in the order of the old one then the new one's."""
+    a, b = settings_of(old), settings_of(new, aka=old.get("name"))
     labels = [*a, *(k for k in b if k not in a)]
     return [Setting(k, a.get(k, MISSING), b.get(k, MISSING), changed_rows(a.get(k), b.get(k)))
             for k in labels if not _same(a.get(k, MISSING), b.get(k, MISSING))]
@@ -548,7 +548,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
         found = [s for s in found if s.label in asked]
     left = [Setting(k, a, b) for k, a, b in _room_differences(old, seen)]
     probe: Doc = {}  # (only said when the conversation is among the settings it takes)
-    apply_settings(probe, [(s.label, settings_of(held_links).get(s.label, MISSING)) for s in found])
+    apply_settings(probe, [(s.label, settings_of(held_links, aka=old.get("name")).get(s.label, MISSING)) for s in found])
     plan = Plan(tid, str(entry.get("display_name") or tid), found, left, unlinked=without_links(probe, heard)[1])
     if not found and not left:
         raise NothingToTake(f"There is nothing to take: this object has the template '{plan.title}'s settings already.")
@@ -569,7 +569,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
             name = str(entity.get("name") or entity.get("id"))
             if entity.get("variant_id"):
                 plan.variants.append((key, name, str(entity["variant_id"])))
-            have = settings_of(entity) if not tied else {}
+            have = settings_of(entity, aka=old.get("name")) if not tied else {}
             for s in found:
                 spot = Spot(key, str(entity.get("id")), name, s.label, s.old, s.new)
                 if tied:
@@ -690,7 +690,8 @@ def template_summary(before: Doc, after: Doc, rooms_before: Mapping[str, Doc], r
                     continue
                 before_e = was[entity.get("id")]
                 name = str(entity.get("name") or entity.get("id"))
-                a_have, b_have = settings_of(before_e), settings_of(entity)
+                aka = old[tid]["entity"].get("name")
+                a_have, b_have = settings_of(before_e, aka=aka), settings_of(entity, aka=aka)
                 moves: list[tuple[str, Any, Any]] = []
                 for s in settings:
                     if tied:

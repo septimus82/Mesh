@@ -340,6 +340,7 @@ class Studio(InspectorMixin, SoundMixin):
         self._install_items()
         self._install_quests()
         self._install_templates()
+        self._list_prefabs()
         self.window.world_controller = WorldController(copy.deepcopy(self.project.world))
 
     def _install_items(self) -> None:
@@ -371,11 +372,16 @@ class Studio(InspectorMixin, SoundMixin):
         for entry in now.values():
             manager.put(copy.deepcopy(entry))  # (the shared player has its own way in, above)
         self._installed_templates = set(now)
-        if held is not None:
-            self.prefabs = self._load_prefabs()  # (a template made, changed or undone a moment ago is, or isn't, among the objects to place)
-            armed = self.place_prefab or {}
-            if "entity" in armed and "built_in" not in armed:
-                self.place_prefab = next((p for p in self.prefabs if p["id"] == armed.get("id")), None)
+
+    def _list_prefabs(self) -> None:
+        """The objects to place are the templates as edited: one made, changed or undone a moment ago is, or isn't, among them."""
+        from .project_data import PREFABS  # noqa: PLC0415
+
+        if self.project.data.get(PREFABS) is None:
+            return  # (never read by Studio: as they were loaded)
+        self.prefabs, armed = self._load_prefabs(), self.place_prefab or {}
+        if "entity" in armed and "built_in" not in armed:
+            self.place_prefab = next((p for p in self.prefabs if p["id"] == armed.get("id")), None)
 
     def _install_quests(self) -> None:
         """The play-test uses the quests as edited, saved or not (the quest manager reads the document Studio holds)."""

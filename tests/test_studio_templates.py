@@ -109,11 +109,14 @@ def test_a_name_said_as_the_speaker_is_not_a_difference_and_stays_with_each(pane
     project = panel.project
     with pytest.raises(ops.NothingToTake):
         project.template_plan("wolf", "two")
+    kept = copy.deepcopy(WOLF["entity"]["behaviour_config"])
+    _change(panel, "three", behaviour_config=kept)  # (called Old, and still speaking as Wolf: as the second one placed does)
     project.edit_scene(lambda s: ops.set_dialogue_text(s, "one", "Woof."))
     plan = project.template_plan("wolf", "one")
     assert [s.label for s in plan.settings] == ["Dialogue.dialogue"] and {s.entity_id for s in plan.changes} == {"two", "three"}
     project.update_template("wolf", "one")
     assert ops.conversation(_entity(panel, "two"))["speaker"] == "Grey" and ops.dialogue_text(_entity(panel, "two")) == "Woof."
+    assert ops.conversation(_entity(panel, "three"))["speaker"] == "Old"
 
 
 # --- the page ---------------------------------------------------------------------------------------------------------------------

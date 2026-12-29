@@ -117,8 +117,8 @@ def test_twenty_templates_and_the_smallest_window(opened: Any) -> None:
     d = opened([])
     s, k = d.studio, d.arcade.key
     entry = next(e for i, e in ops.templates_of(s.project.data_document(PREFABS)) if i == "person")
-    for n in range(20):
-        s.project._edit_data(PREFABS, lambda doc, n=n: ({"prefabs": [*doc["prefabs"], {**copy.deepcopy(entry), "id": f"kind_{n}", "display_name": f"Kind {n}"}]}, None))
+    more = [{**copy.deepcopy(entry), "id": f"kind_{n}", "display_name": f"Kind {n}"} for n in range(20)]
+    s.project._edit_data(PREFABS, lambda doc: ({"prefabs": [*doc["prefabs"], *more]}, None))
     s._after_change()
     forms.resize(d, 480, 270)
     d.button("Objects")
