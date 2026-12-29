@@ -61,7 +61,7 @@ _PROJECT = {
                      "can_redo", "player_template", "documents", "is_shared_player", "shared_players", "player_prefab",
                      "own_players", "player_differences", "all_documents", "clone", "map_path", "project_tilesets",
                      "room_tilesets", "sounds", "music_files", "model_assets", "plan_reimport", "images",
-                     "hd2d_kit_gaps", "data_document", "item_warnings", "pack_quests", "quest_warnings"], READS),
+                     "hd2d_kit_gaps", "data_document", "item_warnings", "pack_quests", "quest_warnings", "quest_uses"], READS),
 }
 _AIOPS = {
     **dict.fromkeys(["create_scene", "add_entity_from_prefab", "delete_entity", "set_behaviour_params", "edit_dialogue",
