@@ -846,8 +846,8 @@ def quest_warnings(doc: Doc, uses: list[Doc], quest: str | None = None, answers:
         first = normalize_stages(entry.get("stages"))[:1]
         if first and start_of(entry) == "answer" and not first[0]["start_event"] and qid not in named:
             out.append(f"Nothing starts the quest '{title}': link an answer to it, or let it start as the game starts.")
-        for step, starts, cid in linked_answers(entry) if there is not None else ():
-            if cid not in there:
+        for step, starts, cid in linked_answers(entry):
+            if there is not None and cid not in there:
                 called = next((s.get("title") for s in _list(entry.get("stages")) if isinstance(s, dict) and s.get("id") == step), step)
                 out.append(f"The quest '{title}' waits for an answer nobody gives any more"
                            + (", to start: choose another." if starts else f", in its step '{called}': choose another."))
