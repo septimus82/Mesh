@@ -45,7 +45,10 @@ from engine.project_ops_base import _checked as _checked
 from engine.project_ops_base import _drop_behaviour as _drop_behaviour
 from engine.project_ops_base import _format_id_number as _format_id_number
 from engine.project_ops_base import _had as _had
+from engine.project_ops_base import _merge_objects as _merge_objects
+from engine.project_ops_base import _null_inside as _null_inside
 from engine.project_ops_base import _number as _number
+from engine.project_ops_base import _put_move as _put_move
 from engine.project_ops_base import _put_show_when as _put_show_when
 from engine.project_ops_base import _retired_here as _retired_here
 from engine.project_ops_base import _sanitize_entity_id_token as _sanitize_entity_id_token
@@ -560,18 +563,6 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
         if (behaviour, param) == ("Dialogue", "dialogue"):
             entity.pop("dialogue", None)  # (a conversation kept on the object itself: this one is the game's now)
     return _checked(scene, out)
-
-
-def _merge_objects(current: Doc, patch: Doc) -> Doc:
-    merged = dict(current)
-    for key, value in patch.items():
-        merged[key] = _merge_objects(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) \
-            else copy.deepcopy(value)
-    return merged
-
-
-def _null_inside(value: Any) -> bool:
-    return isinstance(value, dict) and any(v is None or _null_inside(v) for v in value.values())
 
 
 def set_behaviour_params(scene: Doc, entity_id: str, behaviour: str, params: Doc) -> Doc:
