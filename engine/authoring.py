@@ -628,12 +628,31 @@ def _structure_lines(label: str, before: list[Doc], after: list[Doc]) -> list[st
 
     olds = {str(s.get("id")): s for s in before if isinstance(s, dict)}
     news = {str(s.get("id")): s for s in after if isinstance(s, dict)}
-    lines = [f"{label}: places structure '{sid}' ({s.get('model')}) at {where(s)}" for sid, s in news.items()
-             if sid not in olds]
+    lines = [f"{label}: places structure '{sid}' ({s.get('model')}) at {where(s)}"
+             + (f"; it {_move_words(s['move'])}" if s.get("move") else "") for sid, s in news.items() if sid not in olds]
     lines += [f"{label}: moves structure '{sid}' {where(olds[sid])} -> {where(s)}" for sid, s in news.items()
-              if sid in olds and olds[sid] != s]
+              if sid in olds and {k: v for k, v in olds[sid].items() if k != "move"} != {k: v for k, v in s.items() if k != "move"}]
+    lines += [f"{label}: structure '{sid}' {_move_words(s['move']) if s.get('move') else 'no longer moves'}"
+              for sid, s in news.items() if sid in olds and olds[sid].get("move") != s.get("move")]
     lines += [f"{label}: removes structure '{sid}'" for sid in olds if sid not in news]
     return lines
+
+
+def _move_words(move: Any) -> str:
+    """A structure's ``move`` in words: "rises 3 m in 2 s when gate_open is set" (metres, as it is written)."""
+    if not isinstance(move, dict) or not isinstance(move.get("to"), dict):
+        return f"moves (unreadable: {_short(move)})"
+    to = {k: v for k, v in move["to"].items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v}
+    up = to.pop("up", 0)
+    sideways = [f"{k} {v:+g} m" for k, v in to.items()]
+    what = ([f"{'rises' if up > 0 else 'sinks'} {abs(up):g} m"] if up else []) + ([f"moves {', '.join(sideways)}"] if sideways else [])
+    seconds = move.get("seconds", 1.0)
+    when: Doc = move["when"] if isinstance(move.get("when"), dict) else {}
+    flags = [f"{f} is set" for f in when.get("require_flags") or () if isinstance(f, str)] + \
+        [f"{f} is clear" for f in when.get("forbid_flags") or () if isinstance(f, str)]
+    until = " when " + " and ".join(flags) if flags else " always (it stands there from the start)"
+    return (", ".join(what) or "goes nowhere") + (f" in {seconds:g} s" if isinstance(seconds, (int, float)) else "") \
+        + (until if isinstance(move.get("when"), dict) else " when the game calls it")
 
 
 def _river_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:

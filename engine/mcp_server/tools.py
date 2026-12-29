@@ -995,7 +995,8 @@ def read_project(root: str = ".") -> dict[str, Any]:
     If Mesh Studio has it open, this is what the person sees right now (unsaved edits included)
     plus a ``revision_id`` to pass to propose_changes as ``base_revision_id`` (``revision`` is its
     number within this Studio session, for showing only). Place a model with
-    {"op": "place_structure", "model": "<its id>", "x": ..., "y": ...}; models are imported by the person.
+    {"op": "place_structure", "model": "<its id>", "x": ..., "y": ...}; models are imported by the person. A structure
+    can rise or slide with a flag: set_structure/place_structure take move={"to": {"up": metres}, "seconds": s, "when": {...}}.
     """
     from engine import authoring_session
 
