@@ -297,6 +297,26 @@ def test_a_prefabs_object_with_a_line_on_its_clip_alone_is_refused_when_its_room
         assert caught.value.json_pointer == "/entities/0/behaviour_config/Animator/animations/attack"
 
 
+@pytest.mark.parametrize(("damaged", "says"), [
+    ("{ broken", "prefabs.json isn't valid JSON"), ('[{"id": "p", "display_name": "P", "tags": [], "entity": {"wrong": 1}}]',
+                                                    "prefabs.json doesn't match the scene format at '/0/entity'")])
+def test_a_damaged_prefabs_file_is_named_not_the_room(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damaged: str, says: str) -> None:
+    from engine import scene_loader
+    from engine.prefabs import PrefabManager
+    from engine.scene_runtime import reload_check
+
+    prefabs, room = tmp_path / "prefabs.json", tmp_path / "start.json"
+    prefabs.write_text(damaged, encoding="utf-8")
+    room.write_text(json.dumps({"name": "R", "schema_version": 1, "version": 1, "layers": [],
+                                "entities": [{"x": 1, "y": 2, "prefab_id": "p"}]}), encoding="utf-8")
+    manager = PrefabManager()
+    monkeypatch.setattr(manager, "get_prefab_sources", lambda: [prefabs])
+    monkeypatch.setattr(scene_loader, "get_prefab_manager", lambda: manager)
+    controller = SimpleNamespace(window=SimpleNamespace(scene_loader=scene_loader.SceneLoader()))
+    scene, refused = reload_check.read(controller, str(room), strict=False)
+    assert scene is None and refused is not None and refused[1].startswith(says), refused
+
+
 def test_the_picture_is_picked_where_it_is_drawn() -> None:
     """A ray at a spot of the part below the feet meets the floor in front of them; without the key it misses."""
     from engine.hd2d.picking import _billboard_hit
