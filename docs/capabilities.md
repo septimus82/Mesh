@@ -13,7 +13,7 @@ How to turn things on:
   ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types.
   Studio makes the same edits. Writing room JSON by hand skips the checks.
 - **Behaviour:** add it to an object (Studio's **+ Add behaviour**, or the room edits `add_behaviour`,
-  `set_behaviour_param`, `remove_behaviour`). Every behaviour's settings are in [behaviours.md](behaviours.md).
+  `set_behaviour_param` (replaces one setting as a whole), `set_behaviour_params` (adds the behaviour if missing and sets several; an object value is merged into the current one, so a partial patch keeps the rest), `remove_behaviour`). An older room whose objects share an id is refused everywhere (Studio's Delete and Copy too): `give_entity_new_id` (by the object's place in the room's list) gives one of them an id of its own. Every behaviour's settings are in [behaviours.md](behaviours.md).
 - **Room setting:** a key in the room file's `settings` (HD-2D ones under `settings.hd2d`), normally set by a room edit.
 
 tests/test_capabilities_catalogue.py fails when a behaviour, an HD-2D room key, or a room or project edit is added
