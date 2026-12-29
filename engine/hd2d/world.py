@@ -805,6 +805,28 @@ class World:
                 return False
         return abs(z - end[2]) <= self.step
 
+    def ahead(self, x: float, y: float, z: float, dx: float, dy: float, reach: float) -> tuple[float, float]:
+        """What a picture's part below the feet meets, laid from (x, y) at ``z`` m along (dx, dy) (unit) as far as ``reach``
+        (engine.hd2d.below_feet): how steeply it must rise to clear the floors there no more than a step up (0: level), and how
+        far the first wall is (``reach``: none), walls as ``line_clear`` counts them."""
+        rise = 0.0
+        for i in range(1, 5):
+            far = reach * i / 4
+            for h, _surface in self.heights_at(x + dx * far, y + dy * far):
+                if h <= z + self.step:
+                    rise = max(rise, (h - z) / far)
+        ex, ey = x + dx * reach, y + dy * reach
+        walls = [w for w in self.walls_near(min(x, ex), min(y, ey), max(x, ex), max(y, ey))
+                 if w.lo[2] < z + self.body and w.hi[2] > z + self.step and _segment_crosses(w, x, y, ex, ey)]
+        near, wall = 0.0, reach
+        for _ in range(10 if walls else 0):  # (halved to under 1/1000 of the way)
+            middle = (near + wall) / 2
+            if any(_segment_crosses(w, x, y, x + dx * middle, y + dy * middle) for w in walls):
+                wall = middle
+            else:
+                near = middle
+        return rise, wall
+
     def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:
         """How far the water under a feet box centred at (x, y) on a floor at ``h`` m is over the depth it may be
         waded to (m; at its middle and corners, the most; negative within it, -1e9 where no water with a limit is).

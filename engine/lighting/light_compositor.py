@@ -24,6 +24,7 @@ from typing import Any
 
 import engine.optional_arcade as optional_arcade
 from engine.gl_checks import Drawing
+from engine.physics_model import feet_line
 from engine.swallowed_exceptions import _log_swallow
 
 
@@ -502,6 +503,9 @@ def character_shadows(manager: Any, window: Any, atlas: Any) -> list[CharacterSh
         tw, th = float(texture.width), float(texture.height)
         u0, v0, u1, _a, _b, v1, _c, _d = region.texture_coordinates  # v0: the picture's top row
         left, top, right, bottom = box
+        line = feet_line(sprite)
+        if line is not None and sprite.height:  # (what lies below its feet line stands on no ground: it casts none)
+            bottom = max(top + 1, min(bottom, round(th * (1.0 - line.below / abs(sprite.height)))))
         # The shape from the feet (lowest opaque row) to the top of the head (highest opaque row).
         uv = (u0 + (u1 - u0) * left / tw, v0 + (v1 - v0) * bottom / th, u0 + (u1 - u0) * right / tw, v0 + (v1 - v0) * top / th)
         sx, sy = abs(float(getattr(sprite, "scale_x", 1.0) or 1.0)), abs(float(getattr(sprite, "scale_y", 1.0) or 1.0))

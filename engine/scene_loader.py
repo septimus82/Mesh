@@ -94,6 +94,7 @@ KNOWN_EXTRA_FIELDS = {
     "elevation",  # HD-2D scenes only: height above the ground (engine.hd2d); 2D ignores it
     "respawn",  # back each time its room is entered: never remembered as removed (engine.scene_runtime.room_memory)
     "feet",  # where the picture stands: "pixels" or "frame" (physics_model.feet_y)
+    "feet_up",  # how many of its picture's rows lie below its feet (physics_model.feet_line)
 }
 KNOWN_ENTITY_FIELDS: Set[str] = set(DEFAULT_ENTITY.keys()) | KNOWN_EXTRA_FIELDS
 

@@ -826,7 +826,7 @@ class Hd2dView:
         if not height and isinstance(entity.get("sprite"), str):
             image = self.studio._image(str(Path(self.studio.project.root) / entity["sprite"]))
             height = float(image.height) if image is not None else 0.0
-        return -float(footprint(32.0, height or 32.0)["offset_y"])
+        return -float(footprint(32.0, height or 32.0)["offset_y"]) - float(entity.get("feet_up") or 0.0)
 
     def object_spot(self, x: float, y: float, entity: dict[str, Any] | None = None,
                     ) -> tuple[tuple[float, float, float], tuple[float, float, float], str] | str:

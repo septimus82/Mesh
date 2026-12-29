@@ -13,7 +13,7 @@ from typing import Any
 
 from engine.hd2d.placement import PIXELS_PER_METRE
 from engine.hd2d.world import elevation_of
-from engine.physics_model import feet_y
+from engine.physics_model import feet_line, feet_y
 
 PICK_PAD = 6.0  # px of grace round a picture: small characters are easy to click
 
@@ -37,9 +37,11 @@ def screen_rect(window: Any, sprite: Any) -> tuple[float, float, float, float] |
         corners = [_to_screen_2d(window, x, y) for x in (sprite.left, sprite.right) for y in (sprite.bottom, sprite.top)]
         pts = [c for c in corners if c is not None]
     else:
-        from engine.hd2d.camera import body_corners  # noqa: PLC0415  # (only HD-2D rooms need it)
+        from engine.hd2d.camera import billboard_cos, body_corners  # noqa: PLC0415  # (only HD-2D rooms need it)
 
-        shown = body_corners(sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE, elevation_of(sprite),
+        line = feet_line(sprite)
+        below = line.below / PIXELS_PER_METRE / billboard_cos(renderer.camera.pitch) if line is not None else 0.0
+        shown = body_corners(sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE, elevation_of(sprite) - below,
                              abs(sprite.width) / PIXELS_PER_METRE, abs(sprite.height) / PIXELS_PER_METRE, renderer.camera)
         pts = [(p[0], p[1]) for c in shown if (p := _project(window, renderer.last_vp, c)) is not None]
     if len(pts) < 4:

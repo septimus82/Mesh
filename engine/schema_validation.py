@@ -27,7 +27,45 @@ def _items(validator: Any, items: Any, instance: Any, schema: Any) -> Iterator[V
     yield from _check_items(validator, items, instance, schema)
 
 
-_Validator = cast(type[Draft202012Validator], extend(Draft202012Validator, {"items": _items}))
+def _feet_lines(_validator: Any, _on: Any, entity: Any, _schema: Any) -> Iterator[ValidationError]:
+    """``feet_up`` (entity.schema.json) on an object and on its Animator's clips: a number of rows, 0 to the frame's height
+    where the file gives one, and on a clip only of an object that has it too. (The keyword stands beside each reference to
+    that schema as well: jsonschema follows one with its own validator, that doesn't know it.)"""
+    if not isinstance(entity, dict):
+        return
+    own = entity.get("feet_up")
+
+    def fault(line: Any, frame: Any, path: tuple[Any, ...]) -> Iterator[ValidationError]:
+        if isinstance(line, bool) or not isinstance(line, (int, float)) or not 0 <= line < float("inf"):
+            yield ValidationError(f"feet_up is how many of the picture's rows lie below the feet, 0 or more, not {line!r}", path=path)
+        elif isinstance(frame, (int, float)) and line > frame:
+            yield ValidationError(f"feet_up is {line}, but the frame is only {frame} rows high", path=path)
+
+    if own is not None:
+        sheet = entity.get("sprite_sheet")
+        yield from fault(own, sheet.get("frame_height") if isinstance(sheet, dict) else None, ("feet_up",))
+    config, listed = entity.get("behaviour_config"), entity.get("behaviours")
+    holders: list[tuple[tuple[Any, ...], Any]] = [
+        (("behaviour_config", "Animator"), config.get("Animator") if isinstance(config, dict) else None)]
+    holders += [(("behaviours", i, "params"), b.get("params")) for i, b in enumerate(listed if isinstance(listed, list) else [])
+                if isinstance(b, dict) and b.get("type") == "Animator"]
+    for path, holder in holders:
+        clips = holder.get("animations") if isinstance(holder, dict) else None
+        for name, clip in (clips.items() if isinstance(clips, dict) else ()):
+            if not isinstance(clip, dict):
+                continue
+            line, at = clip.get("feet_up"), (*path, "animations", name)
+            frame = (clip.get("frame_height") or clip.get("height") or 32) if clip.get("sheet") else None
+            if line is not None:
+                yield from fault(line, frame, (*at, "feet_up"))
+                if own is None and not entity.get("prefab_id"):  # (its prefab may have it)
+                    yield ValidationError("a clip has a feet_up, the object none: give it its resting picture's too "
+                                          "(0: none of it is below the feet)", path=at)
+            elif own is not None:
+                yield from fault(own, frame, at)
+
+
+_Validator = cast(type[Draft202012Validator], extend(Draft202012Validator, {"items": _items, "feetLines": _feet_lines}))
 
 
 class SchemaValidationError(Exception):

@@ -28,6 +28,8 @@ from engine.environment import environment_of
 from engine.gl_checks import ASK_EVERY, Drawing
 from engine.hd2d.backdrop import BACKDROP_FS
 from engine.hd2d.backdrop import layout as backdrop_layout
+from engine.hd2d.below_feet import Ahead, BelowFeetPass
+from engine.hd2d.below_feet import quad as below_quad
 from engine.hd2d.bloom import BASE_HEIGHT as BLOOM_BASE_HEIGHT
 from engine.hd2d.bloom import OUTPUTS, BloomPass
 from engine.hd2d.camera import (  # noqa: F401  # (re-exported: the camera's old path, the same objects through TD4)
@@ -61,7 +63,7 @@ from engine.hd2d.precipitation import PrecipitationMaps, key_for
 from engine.hd2d.settings import MAX_LIGHTS, Hd2dSettings
 from engine.hd2d.telegraph import TelegraphPass, ring_of
 from engine.logging_tools import get_logger
-from engine.physics_model import feet_y
+from engine.physics_model import feet_line, feet_y
 from engine.player_identity import find_player_sprite, player_tagged
 from engine.sprite_shadow_model import cast_shadow_setting
 
@@ -388,12 +390,26 @@ CUTAWAY_FRONT = 0.2  # m: only what is at least this much nearer the camera than
 CUTAWAY_FLOOR = 0.05  # m: only what is at least this much above the character's floor is cut
 
 
+def _across(sprite: Any) -> tuple[float, float]:
+    """The picture's u at its left and right. Mirrored by a negative width, or by its Texture (arcade's flip_left_right keeps
+    the picture as it is and only notes the turned corners: a flip_x clip or object, #881); both is the picture as it is."""
+    mirrored = getattr(sprite.texture, "_vertex_order", None) == MIRRORED_CORNERS
+    return (1.0, 0.0) if (getattr(sprite, "scale_x", 1.0) < 0) != mirrored else (0.0, 1.0)
+
+
+def _above_feet(sprite: Any) -> float:
+    """How much (px) of the picture shown stands up from the feet: all of it but what is below its feet line."""
+    line = feet_line(sprite)
+    shown: float = abs(sprite.height)
+    return shown if line is None else shown - line.below
+
+
 def cutaway_box(sprite: Any, floor_m: float, pitch: float) -> tuple[tuple[float, float, float], tuple[float, float]]:
     """The followed character's box as the picture shows it: its middle (m; the upright billboard ``_sprite_quads``
     stands at its feet, stretched by 1 / cos(pitch)) and the half width and half height of the opening (m, the margin
     included). Seen along the camera's line of sight, the stretched billboard is exactly the sprite's own height."""
     stretch = billboard_stretch(pitch)
-    w, h = abs(sprite.width) / PIXELS_PER_METRE, abs(sprite.height) / PIXELS_PER_METRE
+    w, h = abs(sprite.width) / PIXELS_PER_METRE, _above_feet(sprite) / PIXELS_PER_METRE
     middle = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE, floor_m + h * stretch / 2)
     return middle, (w / 2 + CUTAWAY_MARGIN, h / 2 + CUTAWAY_MARGIN)
 
@@ -657,6 +673,9 @@ class Hd2dRenderer:
         self.blit_prog = ctx.program(vertex_shader=BLIT_VS, fragment_shader=BLIT_FS)
         self.line_prog = ctx.program(vertex_shader=LINE_VS, fragment_shader=LINE_FS)
         self.telegraphs: TelegraphPass | None = TelegraphPass(ctx, self.arcade)  # attack areas (engine.hd2d.telegraph)
+        self.below_feet: BelowFeetPass | None = None  # what of a picture lies below its feet, once one does
+        self.below_feet_error: str | None = None  # why it's off in this room, if the GPU refused it
+        self.ahead: Ahead | None = None  # World.ahead (runtime)
         self.floor_at: Callable[[float, float, float], float] | None = None  # (x, y, z) m -> the floor there (runtime)
         self._lines: dict[str, list[Any]] = {}  # Mesh Studio's overlay lines: slot -> [geometry, buffer, kept data]
         self.last_vp: list[list[float]] | None = None
@@ -1168,6 +1187,7 @@ class Hd2dRenderer:
                    + [self.mesh_prog, self.sprite_prog, self.shadow_prog, self.blit_prog, self.line_prog, self.ground_prog]
                    + (self.scatter.gl_objects() if self.scatter is not None else [])
                    + (tele.gl_objects() if (tele := getattr(self, "telegraphs", None)) is not None else [])
+                   + (self.below_feet.gl_objects() if self.below_feet is not None else [])
                    + list(light._targets) + [light.caster, light.lamp_caster, light.sprite_caster, light.probe_prog]
                    + (self.particles.gl_objects() if self.particles is not None else [])
                    + (self.fire_sprites.gl_objects() if self.fire_sprites is not None else [])
@@ -1214,6 +1234,9 @@ class Hd2dRenderer:
         if (telegraphs := getattr(self, "telegraphs", None)) is not None:
             telegraphs.release()
             self.telegraphs = None
+        if self.below_feet is not None:
+            self.below_feet.release()
+            self.below_feet = None
         if self._dof_pass is not None:
             self._dof_pass.release()
             self._dof_pass = None
@@ -1338,19 +1361,39 @@ class Hd2dRenderer:
             first = len(idx)
             for sprite in members:
                 half = abs(sprite.width) / PIXELS_PER_METRE / 2
-                h = abs(sprite.height) / PIXELS_PER_METRE * stretch
+                up = _above_feet(sprite)
+                h, foot = up / PIXELS_PER_METRE * stretch, up / abs(sprite.height) if up else 1.0
                 x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
                 z = self.elevation_of(sprite) / PIXELS_PER_METRE
-                # Mirrored by a negative width, or by its Texture (arcade's flip_left_right keeps the picture as it is
-                # and only notes the turned corners: a flip_x clip or object, #881); both is the picture as it is.
-                mirrored = getattr(sprite.texture, "_vertex_order", None) == MIRRORED_CORNERS
-                u0, u1 = (1.0, 0.0) if (getattr(sprite, "scale_x", 1.0) < 0) != mirrored else (0.0, 1.0)
+                u0, u1 = _across(sprite)
                 rx, ry = right[0] * half, right[1] * half  # across the picture, facing the camera
                 f = _flash_of(sprite)
-                self._quad(verts, idx, (x - rx, y - ry, z, u0, 1.0, *f, x + rx, y + ry, z, u1, 1.0, *f,
+                self._quad(verts, idx, (x - rx, y - ry, z, u0, foot, *f, x + rx, y + ry, z, u1, foot, *f,
                                         x - rx, y - ry, z + h, u0, 0.0, *f, x + rx, y + ry, z + h, u1, 0.0, *f))
             ranges.append((tex, first, len(idx) - first))
         return verts, idx, ranges
+
+    def _draw_below_feet(self, sprites: list[Any], vp: tuple[float, ...], cam: Camera, stretch: float, solid: bool) -> None:
+        """The parts of these pictures below their feet (engine.hd2d.below_feet)."""
+        quads = []
+        for sprite in sprites:
+            line = feet_line(sprite)
+            if line is None or line.below <= 0.0:
+                continue
+            at = (sprite.center_x / PIXELS_PER_METRE, line.stands / PIXELS_PER_METRE, self.elevation_of(sprite) / PIXELS_PER_METRE)
+            corners = below_quad(at, abs(sprite.width) / PIXELS_PER_METRE / 2, line, abs(sprite.height), _across(sprite),
+                                 _flash_of(sprite), cam, stretch, self.ahead)
+            if corners:
+                quads.append((self._sprite_texture(sprite.texture), corners))
+        if not quads or self.below_feet_error:
+            return
+        try:
+            if self.below_feet is None:
+                self.below_feet = BelowFeetPass(self.ctx, self.arcade, SPRITE_FS)
+            self.draw_calls += self.below_feet.draw(quads, vp, solid, self.lighting.bind)
+        except _gpu_refused() as exc:
+            self.below_feet_error = f"what is drawn below a character's feet: {exc}"
+            logger.error("[Mesh][HD-2D] %s (it's off in this room)", self.below_feet_error)
 
     def _upload_dynamic(self, verts: array, idx: array, *, particles: bool = False) -> Any:
         """One reused vertex + index buffer for the moving sprites (``particles``: another for the effect particles,
@@ -1632,9 +1675,11 @@ class Hd2dRenderer:
 
     def _body(self, sprite: Any) -> list[tuple[float, float, float]]:
         """``sprite``'s billboard corners (m) as the game's camera draws it: feet and head (body_corners)."""
+        line = feet_line(sprite)  # (one with a feet line: its resting picture, so no blow moves the camera)
+        width, height = (line.rest[0], line.rest[1] - line.rest_below) if line else (abs(sprite.width), abs(sprite.height))
         return body_corners(sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
-                            self.elevation_of(sprite) / PIXELS_PER_METRE, abs(sprite.width) / PIXELS_PER_METRE,
-                            abs(sprite.height) / PIXELS_PER_METRE, self.camera)
+                            self.elevation_of(sprite) / PIXELS_PER_METRE, width / PIXELS_PER_METRE,
+                            height / PIXELS_PER_METRE, self.camera)
 
     def looking_at(self) -> tuple[float, float, float]:
         """The spot (x, y, elevation px) the game's camera looks at now: where a character it followed would stand."""
@@ -1820,6 +1865,7 @@ class Hd2dRenderer:
                     texture.use(0)
                     geometry.render(sp, first=first, vertices=count)
                 self.draw_calls += 1
+            self._draw_below_feet(sprites, vp, cam, stretch, solid is not None)
         if solid is None:  # ... and the dust they kick up, in front of and behind them
             self.draw_calls += surface_fx.draw_3d(self.window, vp, "puffs")
         self._draw_water(vp, cam, world, weather, maps, solid)
@@ -2093,7 +2139,7 @@ class Hd2dRenderer:
         if sprite is None:
             return view_depth(eye, target, target), 0.0
         stretch = billboard_stretch(cam.pitch)
-        h = abs(sprite.height) / PIXELS_PER_METRE * stretch
+        h = _above_feet(sprite) / PIXELS_PER_METRE * stretch
         mid = (sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE,
                self.elevation_of(sprite) / PIXELS_PER_METRE + h / 2)
         return view_depth(eye, target, mid), character_band(h, cam.pitch)

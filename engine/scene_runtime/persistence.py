@@ -236,6 +236,7 @@ _AUTHORED_ENTITY_FIELDS = {
     "encounter_cost",
     "encounter_group",
     "feet",  # E40: without it a runtime-spawned frame-footed entity floats again after a load
+    "feet_up",
     "facing",  # an arrival spot's facing (E18); never the player's live one (_merge_authored_entity_fields)
     "flip_x",
     "follow_speed",

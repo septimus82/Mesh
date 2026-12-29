@@ -268,6 +268,8 @@ class SpriteAnimatorBehaviour(Behaviour):
         self._equipment_seen: Any = None  # the equipment the layers below were found for
         self._item_layers: list[dict[str, str]] = []  # the equipped items' layer mappings, lowest first
         self._layer_frames: dict[tuple[str, str], list[Any]] = {}  # (clip, layer sheet) -> its frames
+        idle = next((c for c in self.animations if _directional_kind(c) == self._idle_clip), next(iter(self.animations)))
+        self._rest: Any = self.animations.get(self._idle_clip, self.animations[idle])[0]  # its resting picture (feet_up)
 
         self._apply_frame()
 
@@ -508,6 +510,11 @@ class SpriteAnimatorBehaviour(Behaviour):
 
         idx = max(0, min(self.frame_index, len(textures) - 1))
         texture = textures[idx]
+        data = getattr(self.entity, "mesh_entity_data", None)
+        if isinstance(data, dict) and data.get("feet_up") is not None:  # (engine.physics_model.feet_line)
+            clip = self._clip_defs.get(self.current_state)
+            self.entity.mesh_clip_feet = (float(self._rest.width), float(self._rest.height),
+                                          clip.get("feet_up") if isinstance(clip, dict) else None)
         # (every frame, every animated sprite: with no layered item worn, nothing more is asked and nothing allocated;
         # only then, whether this sprite is the player: the finder's per-tick memo)
         if self._worn_layers() and is_player(self.entity, getattr(self.window, "scene_controller", None)):

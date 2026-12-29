@@ -1551,7 +1551,9 @@ def collider_of(entity: Doc, size: tuple[float, float] | None = None) -> Doc:
     if not isinstance(raw, dict) or raw.get("kind") not in ("box", "circle"):
         return {"kind": "picture"}
     if raw.get("kind") == "box" and raw.get("auto"):
-        return {"kind": "box", "auto": True, **footprint(*(size or (32.0, 32.0)))}
+        box = footprint(*(size or (32.0, 32.0)))  # (on its feet line, if it has one: physics_model.feet_line)
+        box["offset_y"] += float(entity.get("feet_up") or 0.0) * float(entity.get("scale") or 1.0)
+        return {"kind": "box", "auto": True, **box}
     out: Doc = {"kind": raw["kind"], "offset_x": float(raw.get("offset_x", raw.get("ox", 0)) or 0),
                 "offset_y": float(raw.get("offset_y", raw.get("oy", 0)) or 0)}
     if raw["kind"] == "box":

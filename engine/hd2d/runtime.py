@@ -310,6 +310,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
                 window.hd2d_world.update_terrain(window.hd2d_renderer.terrain)
             window.hd2d_renderer.floor_at = partial(_floor_m, collision)  # telegraphs lie on these floors
+            window.hd2d_renderer.ahead = collision.ahead  # (and what of a picture is below its feet)
     except (Hd2dSettingsError, GlbError) as exc:
         window.hd2d_error = str(exc)
         logger.error("[Mesh][HD-2D] this scene is drawn 2D: %s", exc)
