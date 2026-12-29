@@ -366,11 +366,11 @@ without a line here.
 - **Armour that cannot swallow a blow** - config `defense_least_share` (0 to 1, default 0: nothing changes): the share of a
   blow that always gets through the player's defence (`Health.apply_damage`, the one place every blow goes through: melee,
   projectiles, travel attacks, hazards, thorns, damage over time). The damage is the larger of "the blow minus defence" and
-  "the share x the blow", exact, not rounded (health is a number with decimals; a damage number shows at least 1). At defence 2
-  and 20 %: a blow of 1 does 0.2 (0 before), 2 does 0.4 (0), 3 does 1 (1), 10 does 8 (8). A blow that armour still swallows
+  "the share x the blow"; with a share above 0 a blow of 1 or more lets at least one whole point through, and a blow under 1
+  keeps the exact share (health is a number with decimals; a damage number shows at least 1). At defence 2
+  and 20 %: a blow of 1 does 1 (0 before), 2 does 1 (0), 3 does 1 (1), 10 does 8 (8). A blow that armour still swallows
   whole (the share is 0) is the same `combat_miss` as ever, now with `reason: "armour"` in its payload, so a game or a sound
-  can tell it from a miss; the damage number still reads "Miss" (a question for the owner: "Blocked" would be more honest, and
-  would change what games show). Wrong values (above 1, below 0, not a number) are refused by the config's schema when the game starts and when an
+  can tell it from a miss; the number shown is still "Miss" and the event tells the reason. Wrong values (above 1, below 0, not a number) are refused by the config's schema when the game starts and when an
   export is made. Not applied online (the server has no armour).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:

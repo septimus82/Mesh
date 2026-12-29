@@ -165,7 +165,8 @@ class Health(Behaviour):
                 gs = self.window.game_state_controller
                 defense = float(gs.get_player_stats().get("defense", 0)) if gs is not None else 0.0
                 raw, incoming = incoming, max(0.0, incoming - defense)
-                incoming = max(incoming, raw * _least_share(self.window))  # (config ``defense_least_share``: 0 is no floor)
+                share = _least_share(self.window)  # (config ``defense_least_share``: 0 is no floor)
+                incoming = max(incoming, raw * share, 1.0 if share > 0.0 and raw >= 1.0 else 0.0)  # (a blow of 1+ lets a whole point through)
                 armoured = raw > 0.0 and incoming <= 0.0
             except Exception as exc:  # noqa: BLE001  # REASON: player stat access resilience fallback
                 if not getattr(self, "_mesh_defense_error_logged", False):

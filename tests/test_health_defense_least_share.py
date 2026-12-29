@@ -44,7 +44,7 @@ def _blow(monkeypatch: pytest.MonkeyPatch, amount: float, **kw: Any) -> tuple[fl
 
 def test_a_share_lets_small_blows_through_exactly_and_the_table_of_the_docs_holds(monkeypatch: pytest.MonkeyPatch) -> None:
     # defence 2, share 20 %: (blow, damage now, damage before)
-    for blow, now, before in ((1, 0.2, 0.0), (2, 0.4, 0.0), (3, 1.0, 1.0), (10, 8.0, 8.0)):
+    for blow, now, before in ((1, 1.0, 0.0), (2, 1.0, 0.0), (3, 1.0, 1.0), (10, 8.0, 8.0), (0.5, 0.1, 0.0)):
         taken, kinds, _p = _blow(monkeypatch, float(blow), share=0.2)
         assert taken == pytest.approx(now) and ("combat_hit" in kinds) == (now > 0), (blow, taken, kinds)
         assert _blow(monkeypatch, float(blow))[0] == pytest.approx(before)  # (no share: as ever)
@@ -79,7 +79,7 @@ def test_random_blows_with_a_share_never_fall_below_it_nor_above_the_blow(monkey
     for _ in range(1500):
         blow, defense, share = rng.uniform(0.1, 30), float(rng.randint(0, 12)), rng.choice((0.05, 0.2, 0.5, 1.0))
         taken, kinds, payload = _blow(monkeypatch, blow, defense=defense, share=share)
-        assert taken == pytest.approx(max(blow - defense, blow * share), abs=1e-3) and taken <= blow + 1e-3
+        assert taken == pytest.approx(max(blow - defense, blow * share, 1.0 if blow >= 1 else 0.0), abs=1e-3) and taken <= blow + 1e-3
         assert kinds[0] == "combat_hit" and "reason" not in payload
 
 
