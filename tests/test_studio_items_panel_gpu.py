@@ -205,7 +205,11 @@ def test_the_list_is_found_again_as_it_was_left(opened: Any) -> None:
     scroll = s.item_forms.last[1]
     d.button("< Items")
     assert scroll > 0 and (s._focusable["item_search"].text, s.panel_scroll) == ("thing", scroll) and "Thing 30" in panel(d)
-    assert s._focusable["item_search"].active, "typing goes on in the search"
+    s.item_forms.open_items()  # (closed, and opened anew)
+    s.item_forms.open_items()
+    d.type_into("item_search", "thing 07")
+    d.button("< Items")
+    assert s._focusable["item_search"].active and s._focusable["item_search"].text == "thing 07", "typing goes on in the search"
 
 
 def test_a_damaged_room_is_said_and_ends_nothing(opened: Any) -> None:
