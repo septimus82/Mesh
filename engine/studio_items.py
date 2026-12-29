@@ -114,7 +114,9 @@ def gold_cost(choice: Doc) -> tuple[int, str]:
 
 
 def _number(value: Any, whole: bool = True) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and (not whole or float(value).is_integer())
+    """Whether a file's ``value`` is a number a box can show (no true or false, nor one too big to be meant)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) <= 1e15 and (
+        not whole or float(value).is_integer())
 
 
 def stock_of(entry: Any) -> tuple[str, int, int | None] | None:
@@ -385,6 +387,15 @@ class ItemForms:
         if shape == "ids":
             self.item_list(rows, label, lambda: config().get(setting), partial(put, setting), key, width, "This shop's list",
                            "lists", counted=False)
+            if setting == "sell_whitelist":  # (Vendor.get_sellable_items: of what it sells, never anything else)
+                rows.add(self.studio._label("A shop only buys what it also sells above, for part of that price.", color=C_MUTED,
+                                            size=9, width=width))
+                stock = config().get("stock")
+                sold = {entry[0] for entry in map(stock_of, stock) if entry} if isinstance(stock, list) else set()
+                for bought in dict.fromkeys(e for e in _list_of(config().get(setting), ANSWER) or [] if isinstance(e, str)):
+                    if bought not in sold:
+                        rows.add(self.studio._label(f"{self.name(bought)} isn't for sale here, so this shop won't buy it.",
+                                                    color=C_WARN, size=9, width=width))
             return True
         if behaviour in ("Vendor", "DropTable"):
             self._things(rows, label, lambda: config().get(setting), partial(put, setting), key, width, shop=behaviour == "Vendor")
@@ -432,6 +443,10 @@ class ItemForms:
                 return True
             return put(now)
 
+        def now(index: int) -> Any:
+            held = read() or []
+            return held[index] if isinstance(held, list) and index < len(held) else None
+
         def picked(index: int, item: str) -> bool:
             return change(index, item_id=item)
 
@@ -456,8 +471,8 @@ class ItemForms:
                 chance, low, high = dropped[1:]
                 boxes: list[Box] = [("chance", "chance %", f"{chance:g}", partial(self._set_chance, partial(change, i)), 44)]
                 if not isinstance(what, int):
-                    boxes += [("from", "from", str(low), partial(self._set_span, partial(change, i), low, high, True), 36),
-                              ("to", "to", str(high), partial(self._set_span, partial(change, i), low, high, False), 36)]
+                    boxes += [("from", "from", str(low), partial(self._set_span, partial(now, i), partial(change, i), True), 36),
+                              ("to", "to", str(high), partial(self._set_span, partial(now, i), partial(change, i), False), 36)]
                 self._numbers(rows, name, width, boxes)
                 if chance == 0:
                     rows.add(studio._label("A chance of 0 never drops.", color=C_WARN, size=9, width=width))
@@ -482,7 +497,7 @@ class ItemForms:
         row.add(studio._label(label, color=C_MUTED, size=10, width=LABEL_W))
         row.add(studio._label("Gold", size=10, width=40))
         row.add(studio._field(str(gold), partial(self._set_whole, change, "gold", "Gold", 1), width=width - LABEL_W - 4 - 34 - 44,
-                              key=f"{key}_gold"))
+                              key=f"{key}_gold", number=True))
         row.add(studio._button("", remove, width=30, style=S_DANGER, icon="trash-2"))
         rows.add(row)
         self._refused(rows, f"{key}_gold", width)
@@ -493,7 +508,7 @@ class ItemForms:
         row.add(self.studio._label("", size=10, width=30))
         for name, words, value, commit, wide in boxes:
             row.add(self.studio._label(words, color=C_MUTED, size=10, width=7 * len(words) + 4))
-            row.add(self.studio._field(value, commit, width=wide, key=f"{key}_{name}"))
+            row.add(self.studio._field(value, commit, width=wide, key=f"{key}_{name}", number=True))
         rows.add(row)
         for name, *_rest in boxes:
             self._refused(rows, f"{key}_{name}", width)
@@ -520,14 +535,22 @@ class ItemForms:
         if 0 <= chance <= 100:  # (nan is neither)
             change(chance=round(chance / 100, 6))
         else:
-            self.studio._say("The chance must be a number from 0 to 100, like 50.", ok=False)
+            self.studio._say("The chance must be a number from 0 to 100, like 12.5.", ok=False)
 
-    def _set_span(self, change: Callable[..., bool], low: int, high: int, first: bool, text: str) -> None:
-        """From how many, or to how many: the other one follows where it would be passed."""
-        number = self._whole(text, "How many", 0 if first else 1)
-        if number is not None:
-            change(quantity=None, min_quantity=number if first else min(low, number),
-                   max_quantity=max(high, number) if first else number)
+    def _set_span(self, now: Callable[[], Any], change: Callable[..., bool], first: bool, text: str) -> None:
+        """From how many, or to how many, beside the other one as it is now (both typed one after the other arrive together,
+        "from" first). A "from" past the "to" takes it along, as the first of two boxes typed; a "to" below the "from" can't
+        be, and waits to be corrected. What was saved is said."""
+        number, dropped = self._whole(text, "How many", 0 if first else 1), drop_of(now())
+        if number is None or dropped is None:
+            return
+        _chance, low, high = dropped[1:]
+        if not first and number < low:
+            self.studio._say(f"It can't be from {low} to {number}: type a \"to\" of {low} or more, or a smaller \"from\".", ok=False)
+            return
+        low, high = (number, max(high, number)) if first else (low, number)
+        if change(quantity=None, min_quantity=low, max_quantity=high):
+            self.studio._say(f"It drops {low} to {high}." if low != high else f"It drops {low}.")
 
     # ---------------------------------------------------------------- the picker
     def open_picker(self, title: str, choose: Callable[[str], bool]) -> None:
