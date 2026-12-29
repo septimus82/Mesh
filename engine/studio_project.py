@@ -645,8 +645,10 @@ class Project:
 
     def _say_unlisted(self) -> None:
         if (left := self._unlisted_rooms()):
-            self.notices.append(f"{len(left)} room file(s) the world doesn't list were not looked at ({', '.join(left[:3])}"
-                                f"{', ...' if len(left) > 3 else ''}): objects made from a template there are not changed.")
+            many = len(left) > 1
+            self.notices.append(f"{len(left)} room {'files' if many else 'file'} the world doesn't list {'were' if many else 'was'} "
+                                f"not looked at ({', '.join(left[:3])}{', ...' if len(left) > 3 else ''}): objects made from a "
+                                "template there are not changed.")
 
     def template_plan(self, template: Any, entity_id: str, room: str | None = None, settings: Any = None) -> ops.Plan:
         """What ``update_template`` would do, without doing it: the settings it takes, and every object it changes, leaves
@@ -697,8 +699,11 @@ class Project:
 
             self.edit_scene(note, key)
             if unlinked:
-                self.notices.append(f"{unlinked} answer(s) a quest listens to stay with the original: the template's "
-                                    "conversation doesn't have that link.")
+                self.notices.append(f"{unlinked} {'answer a quest listens' if unlinked == 1 else 'answers a quest listens'} to "
+                                    f"{'stays' if unlinked == 1 else 'stay'} with the original: the template's conversation "
+                                    "doesn't have that link.")
+            if (left := ops.settings_of(source, room_bound=True)):  # (what the next object placed from it won't have)
+                self.notices.append(f"Not in the template: {', '.join(ops.place_words(left))}.")
         return made
 
     def update_template(self, template: Any, entity_id: str, room: str | None = None, settings: Any = None) -> None:
@@ -1639,6 +1644,12 @@ class Project:
             except ops.OpError as err:
                 message = str(err) if "isn't a prefab list" in str(err) else self._unreadable_prefabs(str(err))
                 raise self._refused(refused("prefab_catalogue_unreadable", message, [*planned, (self.PREFABS, "prefabs")], self.root)) from err
+            if sum(1 for i, _e in ops.templates_of(self.data[project_data.PREFABS]) if i == ops.PLAYER_PREFAB) > 1:
+                raise self._refused(refused(  # (nothing is said to be saved that isn't: which of the two would be the player?)
+                    "prefab_catalogue_unreadable",
+                    f"{self.PREFABS} has two entries for the player, so the player wasn't saved and nothing was written: Mesh can't "
+                    "tell which of them to change. Remove one of them in that file, then save again; your changes are kept until "
+                    "then.", [*planned, (self.PREFABS, "prefabs")], self.root))
         changed_data = self._data_changed()
         planned += [(rel, "data") for rel in changed_data]
         try:  # an HD-2D room's map file at the room's size first: checked before anything is written

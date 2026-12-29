@@ -22,7 +22,7 @@ TRAVELS: dict[str, str] = {
     "AutoAttack": (
         "target_tag reach engage_range leash_range approach_step follow swing_interval swing_windup damage "
         "heavy_damage heavy_cooldown heavy_windup heavy_key guard_key guard_share"),
-    "BreedingShrineZone": "trigger_radius enabled enabled_flag cooldown_seconds bond_threshold max_eggs hatch_steps",
+    "BreedingShrineZone": "trigger_radius enabled cooldown_seconds bond_threshold max_eggs hatch_steps",
     "CameraFollow": (
         "lerp_factor follow_strength deadzone_px deadzone_w deadzone_h max_speed padding offset_x offset_y "
         "zoom zoom_speed min_zoom max_zoom"),
@@ -70,8 +70,8 @@ TRAVELS: dict[str, str] = {
     "ListenForEvent": "event_type payload_field payload_value forward_as message once",
     "MessageOnZoneEnter": "message",
     "MonsterEncounterZone": (
-        "trigger_radius encounter_id enabled enabled_flag cooldown_seconds chance player_species_id "
-        "player_level encounter_table companion_mode"),
+        "trigger_radius encounter_id enabled cooldown_seconds chance player_species_id player_level "
+        "encounter_table companion_mode"),
     "OfferPerkChoice": "start_event interact text speaker pool once",
     "ParticleEmitter": (
         "mode count rate preset angle_deg spread_deg gravity wind glow seed emitter_id max_alive offset "
@@ -88,22 +88,19 @@ TRAVELS: dict[str, str] = {
     "PictureByFlags": "pictures",
     "PlayerController": "speed",
     "Projectile": "speed damage target_tag lifetime direction",
-    "QuestGiver": "quest_id listen_event auto_activate",
     "QuestHook": "quest_id step_id listen_events counter_name target_count increment event_filter one_shot enabled",
     "QuestProgressOnEvent": "quest_id action stage_id event_type payload_field payload_value payload_equals once",
     "RangedAttackAI": "attack_range attack_cooldown projectile_speed",
     "RangedEnemyAI": "target_tag detect_radius attack_radius flee_radius speed",
-    "RewardChest": "unlock_event item_id gold",
+    "RewardChest": "item_id gold",
     "SequencePlayer": (
         "auto_start start_event event_field event_value lock_player_input lock_owner once default_move_speed "
         "move_tolerance"),
-    "SetGameStateOnEvent": (
-        "event_type payload_field payload_value set_flags clear_flags inc_counters once message toast "
-        "toast_seconds"),
+    "SetGameStateOnEvent": "event_type inc_counters once message toast toast_seconds",
     "Shooter": "projectile_speed damage cooldown range target_tag shoot_sound",
     "SoundEmitter": "sound volume radius distance stereo loop enabled fade_in fade_out occlusion",
     "SurfaceFX": "enabled preset dust footprint_lifetime footprint_opacity wet_prints stride contact_frames",
-    "SwitchInteract": "event_id one_shot active_sprite",
+    "SwitchInteract": "one_shot active_sprite",
     "TimeOfDayGate": "start_hour end_hour invert affect_visibility open_event close_event",
     "Timer": "duration repeat repeat_count timer_event auto_start timer_id enabled",
     "ToggleSceneLights": "listen_event mode",
@@ -120,6 +117,15 @@ TRAVELS: dict[str, str] = {
         "preset width height colour opacity shape rotation seed shore shore_width deep_colour depth ripples "
         "waves reflection rain_ripples walkable passable wade_depth step_sound target_tags"),
 }
+
+# The object's own fields (``entity.schema.json``) that travel; the rest are ``NEVER`` (who and where it is, its links) or
+# ``ROOM_FIELDS`` (what belongs to its place).
+OWN_TRAVELS = (
+    "alpha animation_blend animation_frame_rate animation_root_motion animation_state animations "
+    "cast_shadow collision_poly components depth_z dialogue dialogue_lines door_style encounter_cost feet "
+    "flip_x follow_speed occluder_poly on_trigger picture_hidden render_layer respawn rotation scale "
+    "shadow_enabled solid sprite sprite_sheet tag tags tint trigger_radius type"
+)
 
 
 def _params() -> dict[str, dict[str, object]]:
@@ -166,3 +172,16 @@ def test_places_stay_and_everything_else_travels() -> None:
     words = ops.place_words(place)
     assert "walking route" in words and "whom it follows" in words and "where its door leads" in words
     assert len(words) == len(set(words))
+
+
+def test_every_field_of_an_object_is_sorted() -> None:
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from engine import project_ops_templates as tpl  # noqa: PLC0415
+
+    props = set(json.loads((Path(tpl.__file__).parent / "schemas" / "entity.schema.json").read_text(encoding="utf-8"))["properties"])
+    sorted_ = set(OWN_TRAVELS.split()) | tpl.NEVER | tpl.ROOM_FIELDS | {"behaviours", "behaviour_config"}
+    left = sorted(props - sorted_)
+    assert not left, f"say whether each travels (OWN_TRAVELS), stays with the place (ROOM_FIELDS) or is never copied (NEVER): {left}"
+    assert not (set(OWN_TRAVELS.split()) & (tpl.NEVER | tpl.ROOM_FIELDS)) and set(OWN_TRAVELS.split()) <= props

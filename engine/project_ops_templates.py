@@ -37,21 +37,22 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 from engine import project_data
-from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug, way_out_of_a_shared_id
+from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug
 from engine.project_ops_quests import answers_of, free_id
 
 SPEC = project_data.DATA_FILES[project_data.PREFABS]
 MISSING: Any = object()  # (a setting the object doesn't have)
 
 NEVER = frozenset({"id", "name", "x", "y", "elevation", "patrol_points", "patrol_speed", "placed_from", "prefab_id",
-                   "variant_id", "layer"})
-ROOM_FIELDS = frozenset({"require_flags", "forbid_flags", "follow_target", "spawn_id", "trigger_target"})
+                   "variant_id", "layer", "prefab_overrides"})
+ROOM_FIELDS = frozenset({"require_flags", "forbid_flags", "follow_target", "spawn_id", "trigger_target", "mesh_name", "facing",
+                         "encounter_group"})
 # What belongs to the place an object stands in, not to the object: it stays with each object and is never copied. By behaviour
 # (the keys of its settings) and whole behaviours (a door: where it leads and where it arrives go together).
-PLACE_WHOLE = frozenset({"NpcSchedule", "SceneExit", "SceneTransition"})
+PLACE_WHOLE = frozenset({"NpcSchedule", "SceneExit", "SceneTransition", "QuestGiver"})
 PLACE_KEYS: dict[str, tuple[str, ...]] = {
     "ActionListRunner": ("require_flags", "forbid_flags", "actions"),
-    "BreedingShrineZone": ("trigger_target",),
+    "BreedingShrineZone": ("trigger_target", "enabled_flag"),
     "ChaseTarget": ("target_entity_id",),
     "Collectible": ("collect_by_name",),
     "ConditionalActivator": ("require_flags", "forbid_flags"),
@@ -63,13 +64,15 @@ PLACE_KEYS: dict[str, tuple[str, ...]] = {
     "FollowPath": ("target_name", "goal_x", "goal_y"),
     "FollowTarget": ("follow_target",),
     "MessageOnZoneEnter": ("zone_name",),
-    "MonsterEncounterZone": ("trigger_target",),
+    "MonsterEncounterZone": ("trigger_target", "enabled_flag"),
+    "RewardChest": ("unlock_event",),
+    "SwitchInteract": ("event_id",),
     "Patrol": ("patrol_points", "patrol_speed"),
     "PatrolChase": ("patrol_points", "patrol_speed", "patrol_tag", "target_entity_id"),
     "PatrolPath": ("waypoints", "waypoint_tag"),
     "PatternAttacker": ("require_flag",),
     "SequencePlayer": ("steps",),
-    "SetGameStateOnEvent": ("require_flags", "forbid_flags"),
+    "SetGameStateOnEvent": ("require_flags", "forbid_flags", "set_flags", "clear_flags", "payload_field", "payload_value"),
     "ToggleSceneLights": ("group", "indices"),
     "TriggerVolume": ("polygon", "target_name"),
     "TriggerZone": ("trigger_target",),
@@ -77,14 +80,17 @@ PLACE_KEYS: dict[str, tuple[str, ...]] = {
 # What each of them is, in the words a notice uses ("Stays with each Wolf: walking route, whom it follows").
 _PLACE_WORDS = {
     "patrol_points": "walking route", "patrol_speed": "walking route", "waypoints": "walking route", "route": "walking route",
-    "goal_x": "walking route", "goal_y": "walking route", "polygon": "walking route", "steps": "walking route",
+    "goal_x": "walking route", "goal_y": "walking route", "polygon": "walking route", "steps": "what it plays",
     "waypoint_tag": "walking route", "patrol_tag": "walking route", "follow_target": "whom it follows",
     "target_name": "whom it targets", "target_entity_id": "whom it targets", "threat_entity_id": "whom it flees from",
     "collect_by_name": "what it collects", "zone_name": "which place it reports", "trigger_target": "whom it reacts to",
     "actions": "what it does to others", "require_flags": "when it shows", "forbid_flags": "when it shows",
     "require_flag": "when it shows", "unlock_event": "what unlocks it", "group": "which lights it switches",
-    "indices": "which lights it switches", "spawn_id": "where its door arrives", "NpcSchedule": "its daily schedule",
-    "SceneExit": "where its door leads", "SceneTransition": "where its door leads",
+    "indices": "which lights it switches", "spawn_id": "where its door leads", "NpcSchedule": "its daily schedule",
+    "SceneExit": "where its door leads", "SceneTransition": "where its door leads", "enabled_flag": "when it shows",
+    "event_id": "what it switches", "set_flags": "which flags it sets", "clear_flags": "which flags it sets",
+    "payload_field": "which flags it sets", "payload_value": "which flags it sets", "QuestGiver": "which quest it gives",
+    "mesh_name": "what others know it by", "facing": "which way it faces", "encounter_group": "its group in the room",
 }
 _INHERITS = ("base", "base_prefab_id")
 
@@ -114,8 +120,12 @@ def check_entry(entry: Doc) -> None:
     try:
         validate([entry], "prefab.schema.json", SPEC.rel)
     except SchemaValidationError as err:
-        raise OpError(f"The template '{entry.get('id')}' would not load in the game ({err}), so nothing was changed. Take "
-                      "away the setting it names or give it a value of the right kind.") from err
+        parts = [p for p in str(err.json_pointer).split("/") if p and not p.isdigit()]
+        what = parts[-1] if parts else "a setting"
+        words = ("has no value (null), and the game needs one there" if str(err.message).startswith("None is not")
+                 else f"has a value the game can't use ({err.message})")
+        raise OpError(f"The template '{entry.get('id')}' wouldn't work in the game: '{what}' {words}. Nothing was changed. Give it a "
+                      "value of the right kind, or take it away.") from err
 
 
 def find_template(doc: Doc, ref: Any, packs: Mapping[str, str] | None = None) -> tuple[str, Doc]:
@@ -183,6 +193,7 @@ def add_template_to(doc: Doc, name: Any, source: Doc, packs: Mapping[str, str] |
     an object's note still names (``named``: a template that was removed leaves copies that name it). ``heard``: answer ids
     a quest listens to: the template's conversation doesn't take them (that quest stays with the original)."""
     no_twins(doc)
+    no_params(source)
     title = _name(name)
     if source.get("prefab_id"):
         raise OpError(f"This object already follows the template '{source.get('prefab_id')}': change that one, or place "
@@ -245,6 +256,17 @@ def remove_from(doc: Doc, ref: Any, uses: list[Doc], packs: Mapping[str, str] | 
     return out
 
 
+def no_params(entity: Doc) -> None:
+    """A behaviour written with its settings beside its name (``{"type": "Patrol", "params": {...}}``) can't be taken apart by
+    place: refused in words, as an object to make a template from or to take settings from."""
+    held = entity.get("behaviours")
+    for item in held if isinstance(held, list) else ():
+        if isinstance(item, dict) and isinstance(item.get("params"), dict):
+            raise OpError(f"The behaviour '{item.get('type')}' of this object has its settings written beside its name "
+                          "('params'), which Mesh can't sort into what travels and what stays with the place. Write them under "
+                          "'behaviour_config' (the way Studio does), then try again.")
+
+
 def without_links(entity: Doc, heard: Collection[str]) -> tuple[Doc, int]:
     """A copy of ``entity`` whose answers don't have the ids a quest listens to (``heard``): that quest stays with the original
     object. With how many were taken out."""
@@ -291,6 +313,11 @@ def _same(a: Any, b: Any) -> bool:
     if isinstance(a, list) and isinstance(b, list):
         return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
     return type(a) is type(b) and bool(a == b)
+
+
+def _n(n: int, one: str, many: str | None = None) -> str:
+    """``1 object``, ``2 objects`` (``many``: the plural when it isn't ``one`` + s)."""
+    return f"{n} {one if n == 1 else many or one + 's'}"
 
 
 def _bound(name: str, key: str) -> bool:
@@ -449,15 +476,16 @@ class Plan:
         if self.left_out:
             out.append(f"Stays with each {self.title}: {', '.join(place_words(s.label for s in self.left_out))}.")
         if self.unlinked:
-            out.append(f"{self.unlinked} answer(s) a quest listens to stay with the original: the template and the copies get the "
-                       "conversation without that link.")
+            out.append(f"{_n(self.unlinked, 'answer')} a quest listens to {'stays' if self.unlinked == 1 else 'stay'} with the "
+                       "original: the template and the copies get the conversation without that link.")
         if self.variants:
-            names = ", ".join(sorted({v for _r, _n, v in self.variants}))
-            out.append(f"{len(self.variants)} object(s) use a variant ({names}), which may set some of these on top: they keep "
-                       "what the variant sets.")
+            names = ", ".join(sorted({v for _r, _o, v in self.variants}))
+            k = len(self.variants)
+            out.append(f"{_n(k, 'object')} {'uses' if k == 1 else 'use'} a variant ({names}), which may set some of these on top: "
+                       f"{'it keeps' if k == 1 else 'they keep'} what the variant sets.")
         for other, n in self.inheritors:
-            out.append(f"The template '{other}' builds on '{self.title}', so it changes with it, and so do its {n} object(s) "
-                       "unless they have their own value.")
+            out.append(f"The template '{other}' builds on '{self.title}', so it changes with it, and so {'does' if n == 1 else 'do'} "
+                       f"its {_n(n, 'object')} unless {'it has' if n == 1 else 'they have'} their own value.")
         return out
 
     def counts(self) -> Doc:
@@ -500,7 +528,9 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
     else:
         raise OpError(f"'{source.get('name') or source.get('id')}' wasn't made from the template '{tid}' and doesn't follow "
                       "it: choose one of its objects.")
-    seen, unlinked = without_links(seen, heard)
+    no_params(seen)
+    held_links = copy.deepcopy(seen)
+    seen, _dropped = without_links(seen, heard)
     found = differences(old, seen)
     asked = list(chosen) if chosen is not None else None
     if asked is not None:
@@ -510,7 +540,9 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
                           f"object has changed from the template. Settings that differ: {', '.join(s.label for s in found) or 'none'}.")
         found = [s for s in found if s.label in asked]
     left = [Setting(k, a, b) for k, a, b in _room_differences(old, seen)]
-    plan = Plan(tid, str(entry.get("display_name") or tid), found, left, unlinked=unlinked)
+    probe: Doc = {}  # (only said when the conversation is among the settings it takes)
+    apply_settings(probe, [(s.label, settings_of(held_links).get(s.label, MISSING)) for s in found])
+    plan = Plan(tid, str(entry.get("display_name") or tid), found, left, unlinked=without_links(probe, heard)[1])
     if not found and not left:
         raise OpError(f"There is nothing to take: this object has the template '{plan.title}'s settings already.")
     builds = [i for i, e in templates if any(e.get(k) == tid for k in _INHERITS)]
@@ -522,8 +554,9 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
                 continue
             twins = [n for n, e in enumerate(every) if e.get("id") == entity.get("id")]
             if len(twins) > 1:  # (a change by that id would reach them all, or the wrong one: refused as any other edit is)
-                who = ", ".join(f"'{every[n].get('name')}' (place {n})" for n in twins)
-                raise OpError(f"{len(twins)} objects have the id '{entity.get('id')}': {who}. " + way_out_of_a_shared_id(twins))
+                who = ", ".join(f"'{every[n].get('name')}'" for n in twins)
+                raise OpError(f"{who} are one and the same to Mesh: they have the id '{entity.get('id')}' (in {key}). A change "
+                              "could reach the wrong one, so nothing was changed. Give each of them an id of its own, then try again.")
             if (key, entity.get("id")) == source_at:
                 continue
             name = str(entity.get("name") or entity.get("id"))
@@ -677,6 +710,9 @@ def template_summary(before: Doc, after: Doc, rooms_before: Mapping[str, Doc], r
                     changed += [f"{label}: '{name}' (made from '{title}') {_friendly(k)}: {_show(a)} -> {_show(b)}"
                                 for k, a, b in moves]
                     n_change.add((key, entity.get("id")))
-        totals.append(f"Template '{title}': {len(n_change)} object(s) change in their rooms, {len(n_keep)} keep their own "
-                      f"value, {len(n_follow)} follow it and change by themselves.")
+        c, k, f = len(n_change), len(n_keep), len(n_follow)
+        totals.append(f"Template '{title}': {_n(c, 'object')} {'changes' if c == 1 else 'change'} in {'its room' if c == 1 else 'their rooms'}, "
+                      f"{_n(k, 'object')} {'keeps its' if k == 1 else 'keep their'} own value, {_n(f, 'object')} "
+                      f"{'follows' if f == 1 else 'follow'} it and {'changes' if f == 1 else 'change'} by "
+                      f"{'itself' if f == 1 else 'themselves'}.")
     return head + totals + keeps + template_lines + changed + follows, explained

@@ -147,19 +147,23 @@ def outside_entries(root: Path, spec: DataFile, doc: Doc) -> list[Doc]:
     return [e for e in entries(current, spec) if e["id"] not in have]
 
 
-def _merge(have: Doc, old: Doc, entry: Doc) -> Doc:
+def _deeper(depth: int, key: str) -> bool:
+    """Whether to merge inside ``key`` at this depth: a template's ``entity`` (0), its ``behaviour_config`` (1) and each
+    behaviour's settings (2): as deep as "use for all" compares."""
+    return key == "entity" if depth == 0 else key == "behaviour_config" if depth == 1 else depth == 2
+
+
+def _merge(have: Doc, old: Doc, entry: Doc, depth: int = 0) -> Doc:
     """``have`` (the entry on the file now) with what Studio changed from ``old`` to ``entry`` put onto it, field by field; a
-    template's ``entity`` field by field too (another tool changing its picture while Studio changes its health: both stay)."""
+    template's ``entity`` field by field too, down to one setting of one behaviour (another tool changing its picture, its loot
+    or giving it a behaviour while Studio changes its health: all stay)."""
     merged = {k: v for k, v in have.items() if k in entry or k not in old}
     for k, v in entry.items():
         if k in old and old[k] == v:
             continue
         inner = have.get(k)
-        if k == "entity" and isinstance(v, dict) and isinstance(old.get(k), dict) and isinstance(inner, dict):
-            was = old[k]
-            fields = {f: x for f, x in inner.items() if f in v or f not in was}
-            fields.update({f: x for f, x in v.items() if f not in was or was[f] != x})
-            merged[k] = fields
+        if _deeper(depth, k) and isinstance(v, dict) and isinstance(old.get(k), dict) and isinstance(inner, dict):
+            merged[k] = _merge(inner, old[k], v, depth + 1)
         else:
             merged[k] = v
     return merged

@@ -97,7 +97,7 @@ def test_a_copy_changes_only_where_it_still_equals_the_template(root: Path) -> N
     project.undo()
     lines = authoring.summarize(project.all_documents(), before)
     assert any("keeps its own scale (3.0) instead of 2.0" in x for x in lines), lines
-    assert lines[0].startswith("Template 'Person': 1 object(s) change"), lines
+    assert lines[0].startswith("Template 'Person': 1 object changes in its room"), lines
 
 
 def test_tied_objects_follow_by_themselves_and_no_room_is_written_for_them(root: Path) -> None:
@@ -348,7 +348,7 @@ def test_the_summary_lists_every_object_with_totals_and_keeps_first(root: Path) 
     before = copy.deepcopy(project.all_documents())
     _do(project, {"op": "update_template", "template": "person", "entity_id": ids[keys[0]][0]})
     lines = authoring.summarize(before, copy.deepcopy(project.all_documents()))
-    assert "39 object(s) change" in lines[0] or "38 object(s) change" in lines[0], lines[0]
+    assert "objects change in their rooms" in lines[0] and lines[0].split(": ")[1].startswith(("38", "39")), lines[0]
     changed = [x for x in lines if "(made from 'Person')" in x]
     assert len(changed) == 38  # (every one of them: no "and 26 more")
     assert any("keeps its own scale" in x for x in lines[:3]) and lines.index(changed[0]) > 2
@@ -669,7 +669,7 @@ def test_a_template_that_builds_on_another_is_named(root: Path) -> None:  # P3
     project = _open(root)
     _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
     said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a})
-    assert any("'elder' builds on 'Person'" in w and "1 object(s)" in w for w in said), said
+    assert any("'elder' builds on 'Person'" in w and "its 1 object " in w for w in said), said
 
 
 def test_a_tied_object_with_an_empty_picture_takes_the_templates(root: Path) -> None:  # P3
@@ -753,8 +753,139 @@ def test_a_variant_is_said_and_the_template_view_lists_dead_notes_and_rows(root:
     _do(project, {"op": "set_entity_fields", "entity_id": b, "fields": {"variant_id": "elite"}},
         {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
     said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a})
-    assert any("use a variant (elite)" in w for w in said), said
+    assert any("uses a variant (elite)" in w for w in said), said
     rows = ops.changed_rows([{"item": "Bone"}, {"item": "Fang"}], [{"item": "Bone"}, {"item": "Wolf Pelt"}])
     assert rows == ["+ Wolf Pelt", "- Fang"]
     _do(project, {"op": "remove_template", "template": "person"})
     assert {u["gone"] for u in project.template_uses() if u["template"] == "person"} == {True}
+
+
+# --- review r2 of #1113 ----------------------------------------------------------------------------------------------------
+def test_two_objects_with_one_id_in_another_room_refuse_the_change(root: Path) -> None:  # r2: the selected object isn't the twin
+    project = _open(root)
+    _do(project, {"op": "add_room", "label": "Second"})
+    (a,) = _place(project, 1)
+    other = next(k for k, _l, _p in project.rooms() if k != project.current)
+    b, c = _place(project, 2, other)
+    project.save()
+    _put_room(root, project, other, lambda d: [e.update(id=b) for e in d["entities"] if e["id"] == c])
+    project = _open(root)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    before = _bytes(root, project)
+    with pytest.raises(ops.OpError, match="one and the same to Mesh"):
+        project.update_template("person", a)
+    assert _bytes(root, project) == before and _template(project)["entity"].get("scale") is None
+
+
+def test_two_player_entries_refuse_the_save_in_words(root: Path) -> None:  # r2 P1
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    (root / PREFABS).write_text(json.dumps([*entries, copy.deepcopy(entries[0])], indent=2) + "\n", encoding="utf-8")
+    before = (root / PREFABS).read_bytes()
+    project = _open(root)
+    player = next(e for e in project.scene()["entities"] if e.get("tag") == "player")
+    project.edit_scene(lambda s: ops.set_picture(s, player["id"], "assets/sprites/hero.png"))
+    from engine.studio_project import SaveError
+
+    with pytest.raises(SaveError, match="two entries for the player"):
+        project.save()
+    assert (root / PREFABS).read_bytes() == before and project.is_dirty  # (nothing said to be saved that isn't)
+
+
+def test_a_behaviour_with_its_settings_beside_its_name_is_refused_in_words(root: Path) -> None:  # r2 P2-1
+    project = _open(root)
+    a, _b = _place(project, 2)
+    project.edit_scene(lambda s: _with_params(s, a))
+    with pytest.raises(ops.OpError, match="params"):
+        project.update_template("person", a)
+    project.edit_scene(lambda s: _without_note(s, a))
+    with pytest.raises(ops.OpError, match="params"):
+        project.make_template(a, "Guard")
+
+
+def _with_params(scene: dict, eid: str) -> dict:
+    out = copy.deepcopy(scene)
+    e = next(x for x in out["entities"] if x["id"] == eid)
+    e["behaviours"] = [*e.get("behaviours", []), {"type": "Patrol", "params": {"patrol_points": [[1, 2], [3, 4]]}}]
+    return out
+
+
+def test_make_template_says_what_stays_out(root: Path) -> None:  # r2 P2-2
+    project = _open(root)
+    (a,) = _place(project, 1)
+
+    def guard(scene: dict) -> dict:
+        out = copy.deepcopy(scene)
+        e = next(x for x in out["entities"] if x["id"] == a)
+        e.pop("placed_from")
+        e["behaviours"] = [*e.get("behaviours", []), "Patrol", "SceneTransition"]
+        e["require_flags"] = ["night"]
+        e.setdefault("behaviour_config", {}).update(Patrol={"patrol_points": [[1, 2]]}, SceneTransition={"target_scene": "moor"})
+        return out
+
+    project.edit_scene(guard)
+    said = _notes(project, {"op": "make_template", "entity_id": a, "name": "Gate Guard"})
+    line = next(w for w in said if w.startswith("Not in the template:"))
+    assert "walking route" in line and "where its door leads" in line and "when it shows" in line and line.count("door") == 1, said
+
+
+def test_an_outside_change_to_loot_and_a_new_behaviour_is_kept_while_studio_changes_a_setting(root: Path) -> None:  # r2 P2-3
+    project = _open(root)
+    a, _b = _place(project, 2)
+
+    def once(scene: dict) -> dict:
+        out = copy.deepcopy(scene)
+        next(x for x in out["entities"] if x["id"] == a)["behaviour_config"]["Dialogue"]["once"] = True
+        return out
+
+    project.edit_scene(once)
+    _do(project, {"op": "update_template", "template": "person", "entity_id": a, "settings": ["Dialogue.once"]})
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    me = next(e for e in entries if e["id"] == "person")["entity"]
+    me["behaviour_config"]["DropTable"] = {"drops": [{"item_id": "fang"}]}  # (another tool: loot, a behaviour, a picture)
+    me["behaviours"] = [*me["behaviours"], "Combat"]
+    me["sprite"] = "assets/sprites/outside.png"
+    (root / PREFABS).write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    import os
+    later = (root / PREFABS).stat().st_mtime + 2
+    os.utime(root / PREFABS, (later, later))
+    project.save()
+    entity = next(e for e in json.loads((root / PREFABS).read_text(encoding="utf-8")) if e["id"] == "person")["entity"]
+    assert entity["sprite"] == "assets/sprites/outside.png" and "Combat" in entity["behaviours"]
+    assert entity["behaviour_config"]["DropTable"] == {"drops": [{"item_id": "fang"}]}  # (their loot stays)
+    assert entity["behaviour_config"]["Dialogue"]["once"] is True  # (and Studio's own setting of the same behaviour)
+
+
+def test_more_settings_that_stay_with_the_place() -> None:  # r2 P2-4
+    entity = {"mesh_name": "gate", "facing": "up", "encounter_group": "g1", "scale": 2.0,
+              "behaviours": ["RewardChest", "SwitchInteract", "QuestGiver", "SetGameStateOnEvent", "MonsterEncounterZone"],
+              "behaviour_config": {"RewardChest": {"unlock_event": "e", "gold": 3}, "SwitchInteract": {"event_id": "lever", "one_shot": True},
+                                   "QuestGiver": {"quest_id": "hunt"}, "MonsterEncounterZone": {"enabled_flag": "f", "trigger_radius": 4},
+                                   "SetGameStateOnEvent": {"set_flags": {"a": True}, "clear_flags": ["b"], "payload_field": "who",
+                                                           "payload_value": "wolf_3", "inc_counters": {"wolves": 1}}}}
+    travels = ops.settings_of(entity)
+    assert set(travels) >= {"scale", "RewardChest.gold", "SwitchInteract.one_shot", "MonsterEncounterZone.trigger_radius",
+                            "SetGameStateOnEvent.inc_counters", "+RewardChest"} and "+QuestGiver" not in travels
+    stays = ops.settings_of(entity, room_bound=True)
+    assert set(stays) >= {"mesh_name", "facing", "encounter_group", "RewardChest.unlock_event", "SwitchInteract.event_id",
+                          "QuestGiver.quest_id", "+QuestGiver", "MonsterEncounterZone.enabled_flag", "SetGameStateOnEvent.set_flags",
+                          "SetGameStateOnEvent.clear_flags", "SetGameStateOnEvent.payload_field", "SetGameStateOnEvent.payload_value"}
+    assert "which flags it sets" in ops.place_words(stays) and ops.place_words(stays).count("when it shows") == 1
+
+
+def test_the_messages_are_in_a_newcomers_words(root: Path) -> None:  # r2 words
+    project = _open(root)
+    (a,) = _place(project, 1)
+    project.save()
+    _put_room(root, project, project.current, lambda d: next(e for e in d["entities"] if e["id"] == a).update(scale=None))
+    project = _open(root)
+    with pytest.raises(ops.OpError) as err:
+        project.update_template("person", a)
+    assert "'scale' has no value (null), and the game needs one there" in str(err.value) and "Schema" not in str(err.value)
+
+
+def test_the_answer_notice_comes_only_when_the_conversation_is_among_the_settings(root: Path) -> None:
+    project = _open(root)
+    a, _b = _linked_person(project)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a, "settings": ["scale"]})
+    assert not any("listens" in w for w in said), said

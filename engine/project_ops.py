@@ -249,6 +249,7 @@ from engine.project_ops_templates import changed_rows as changed_rows
 from engine.project_ops_templates import check_entry as check_entry
 from engine.project_ops_templates import differences as differences
 from engine.project_ops_templates import find_template as find_template
+from engine.project_ops_templates import no_params as no_params
 from engine.project_ops_templates import no_twins as no_twins
 from engine.project_ops_templates import owns as owns
 from engine.project_ops_templates import place_words as place_words
