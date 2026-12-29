@@ -613,8 +613,8 @@ without a line here.
   given other answers stays); what waited for it goes on. For AIs and the CLI: `add_errand` (`entity_id, item, count, give, give_count, gold, title, room`),
   which returns the quest's id, and `remove_quest` with `unlink` true. A proposal says "Al asks for 2 x Wolf Pelt and gives 5 gold". Refused: more than can
   be carried, an item that isn't there, the player, words made in the file in a way Mesh can't change (`dialogue_text`, `lines`, settings beside the
-  behaviour), somebody whose opening a quest waits for always applies. Limit: while an opening a quest waits for applies, the errand isn't asked, also
-  after that quest is done if the opening doesn't say "and not set".
+  behaviour), somebody whose opening a quest waits for always applies. Limit: an opening for a quest
+  that is started, without "and not set" for the finished one, goes on hiding the errand after that quest: said, with the way out.
 - **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;
   no id is typed: a conversation choice's Takes, Gives and Must have (how many of each) and Costs gold; `PickupCollectible`
   (with how many), `RewardChest` and `InventoryHolder` in the Behaviours tab; what a `Vendor` sells (item, price, how many are

@@ -56,7 +56,7 @@ class Errand:
             return [names.get(item, item) if count == 1 else f"{count} x {names.get(item, item)}" for item, count in things]
 
         pay = told(self.gives) + ([f"{self.gold} gold"] if self.gold else [])
-        return f"{self.who} asks for {' and '.join(told(self.takes)) or 'nothing'} and gives {' and '.join(pay) or 'thanks'}"
+        return f"{self.who} asks for {' and '.join(told(self.takes)) or 'nothing'} " + (f"and gives {' and '.join(pay)}" if pay else "for nothing but thanks")
 
 
 def errands_in(rooms: Mapping[str, Doc], quests: Doc) -> list[Errand]:
@@ -84,8 +84,10 @@ def errands_in(rooms: Mapping[str, Doc], quests: Doc) -> list[Errand]:
 
 
 def _made(talk: Doc, ask: str, waits: str, thanks: Any, view: Doc) -> dict[str, str]:
-    """``Errand.made``: known by the opening of the line that waits, which nobody writes that way by chance; a line with other answers
+    """``Errand.made``: known by the line that waits, where an answer takes something, and by its opening; a line with other answers
     than its two isn't one of them."""
+    if not any(c.get("take_item") for c in talk["nodes"][waits].get("choices") or []):
+        return {}
     if not any(isinstance(r, dict) and r.get("node") == waits and ops.flags_of(r.get("require_flags")) == view["start_flags"]
                and ops.flags_of(r.get("forbid_flags")) == view["flags"] for r in talk["starts"]):
         return {}
@@ -181,9 +183,14 @@ def add(project: Project, entity_id: str, item: str, count: Any, give: Any, give
              *([{"node": thanks, "require_flags": done}] if before is None else [])]
     edit(ops.set_start_rules, rules=[*old[:ahead], *rules, *old[ahead:]])
     if earlier:
-        project.notices.append(f"{who} asks for this once {' and '.join(repr(e.title) for e in earlier)} is done.")
+        project.notices.append(f"{who} asks for this once {' and '.join(repr(e.title) for e in earlier)} {'are' if len(earlier) > 1 else 'is'} done.")
     others = set(talk["nodes"]) - {str(node) for e in earlier for node in (e.ask, e.waits, e.thanks)}
-    first, later = ([_line(talk, r) for r in part if isinstance(r, dict) and str(r.get("node")) in others] for part in (old[:ahead], old[ahead:]))
+    sooner, after = ([r for r in part if isinstance(r, dict) and str(r.get("node")) in others] for part in (old[:ahead], old[ahead:]))
+    hiding = [(r, title) for r in sooner for title in [_hides(project, r)] if title]
+    first, later = [_line(talk, r) for r in sooner if r not in [h for h, _title in hiding]], [_line(talk, r) for r in after]
+    for rule, title in hiding:
+        project.notices.append(f"Once '{title}' is taken, {who} always opens with {_line(talk, rule)}, also when it is done, and never asks for this. "
+                               f"Pick \"{title} is finished\" under \"and not set\" of that opening.")
     if first:
         project.notices.append(f"{who} opens with {' or '.join(first)} first, where that applies: a quest waits for an answer there.")
     if later:
@@ -199,6 +206,13 @@ def _ahead(project: Project, talk: Doc) -> int:
     return max((n for n, rule in enumerate(talk["starts"], 1) if isinstance(rule, dict)
                 and any(isinstance(c.get("id"), str) and c["id"] in listened
                         for c in (nodes.get(str(rule.get("node"))) or {}).get("choices") or [])), default=0)
+
+
+def _hides(project: Project, rule: Doc) -> str:
+    """The title of a quest this opening waits for the start of, and doesn't end with ("": none): it applies for ever then."""
+    needs, never = set(ops.flags_of(rule.get("require_flags"))), set(ops.flags_of(rule.get("forbid_flags")))
+    views = [ops.quest_view(qid, quest) for qid, _key, quest in ops.quests_of(project.data_document(QUESTS))]
+    return next((str(v["title"]) for v in views if needs & set(v["start_flags"]) and v["flags"] and not never & set(v["flags"])), "")
 
 
 def _line(talk: Doc, rule: Doc) -> str:

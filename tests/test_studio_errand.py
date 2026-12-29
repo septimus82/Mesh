@@ -139,6 +139,38 @@ def test_an_opening_a_quest_waits_for_stays_before_the_errand_and_the_others_are
 
 
 @pytest.mark.fast
+@pytest.mark.parametrize("ends", [False, True])
+def test_an_opening_that_goes_on_after_its_quest_hides_the_errand_and_the_way_out_is_said(project: Project, ends: bool) -> None:
+    project.data[QUESTS] = {"quests": [{**copy.deepcopy(PARCEL), "reward": {"set_flags": {"parcel_off": True}}}]}
+    rule = {"require_flags": ["parcel_on"], **({"forbid_flags": ["parcel_off"]} if ends else {})}
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith(**rule)]})
+    project.add_errand("smith", "rusty_sword")
+    said = project.take_notices()
+    never = ("Once 'Parcel' is taken, Smith always opens with 'You come from the hunter?', also when it is done, and never asks for this. "
+             'Pick "Parcel is finished" under "and not set" of that opening.')
+    assert (never in said) != ends
+    assert any(n.startswith("Smith opens with 'I sleep.' or 'You come from") for n in said) == ends
+    assert any(n.startswith("Smith opens with 'I sleep.' first") for n in said) != ends
+
+
+@pytest.mark.fast
+def test_a_quest_made_by_hand_that_takes_nothing_keeps_its_lines(project: Project) -> None:
+    hunter = {"id": "careful", "name": "Al", "x": 1, "y": 9, "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"once": False, "dialogue": {
+        "start": "root", "starts": [{"node": "back", "require_flags": ["wolf_started"], "forbid_flags": ["wolf_done"]}], "nodes": {
+            "root": {"text": "Will you help?", "choices": [{"text": "Yes"}, {"text": "No"}]},
+            "back": {"text": "Is the wolf dead?", "choices": [{"text": "It is"}, {"text": "Not yet"}]}}}}}}
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], hunter]})
+    quest = project.add_quest("Wolf", steps=["Beat it"])
+    project.link_answer("careful", "root", 0, quest)
+    project.link_answer("careful", "back", 0, quest, "beat_it")
+    before = _talk(project, "careful")
+    errand = project.errand_of(quest)
+    assert (errand.started, errand.done, errand.made) == (["wolf_started"], ["wolf_done"], {})
+    project.remove_quest(quest, unlink=True)
+    assert _talk(project, "careful") == before
+
+
+@pytest.mark.fast
 def test_an_opening_that_always_applies_would_hide_the_errand_and_is_refused(project: Project) -> None:
     project.data[QUESTS] = {"quests": [copy.deepcopy(PARCEL)]}
     project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith()]})
@@ -226,9 +258,11 @@ def test_deleting_an_errand_takes_its_lines_and_the_next_one_goes_on(project: Pr
     first = project.add_errand(who, "Wolf Pelt", 2)
     project.take_notices()
     second = project.add_errand(who, "old_key", gold=5)
-    third = project.add_errand(who, "rusty_sword")
     name = ops.find_entity(project.scene(), who)["name"]
     assert project.take_notices()[0] == f"{name} asks for this once 'Bring 2 x Wolf Pelt' is done."
+    third = project.add_errand(who, "rusty_sword")
+    assert project.take_notices()[0] == f"{name} asks for this once 'Bring 2 x Wolf Pelt' and 'Bring Old Key' are done."
+    assert project.errand_of(third).words([]) == f"{name} asks for rusty_sword for nothing but thanks"
     steps, before = len(project._undo), _all(project)
     with pytest.raises(ops.OpError, match="still used in"):
         project.remove_quest(second)
