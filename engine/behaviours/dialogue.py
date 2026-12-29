@@ -57,7 +57,10 @@ def parse_counter_amounts(value: Any) -> dict[str, float]:
             raise ValueError(f"a counter needs a name, not {name!r}")
         if isinstance(amount, bool) or not isinstance(amount, (int, float)):
             raise ValueError(f"counter '{name}': the amount must be a number, not {amount!r}")
-        out[name.strip()] = float(amount)
+        try:
+            out[name.strip()] = float(amount)
+        except OverflowError as exc:
+            raise ValueError(f"counter '{name}': the amount is too big to be a number the game can keep") from exc
     return out
 
 
@@ -524,7 +527,7 @@ class Dialogue(Behaviour):
                 continue
             try:
                 normalized[name] = float(raw)
-            except (TypeError, ValueError):
+            except (OverflowError, TypeError, ValueError):
                 continue
         return normalized
 

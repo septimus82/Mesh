@@ -688,11 +688,11 @@ class TerrainBrush:
         row = _row()
         row.add(studio._label("Radius (m)", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['radius'] / PIXELS_PER_METRE:.3g}", number("radius", 0.5, 32.0, PIXELS_PER_METRE),
-                              width=half - half // 2, key="sculpt_radius"))
+                              width=half - half // 2, key="sculpt_radius", number=True))
         row.add(studio._label("Strength" if gentle else "m a second", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['rate']:.3g}" if gentle else f"{brush['rate'] / PIXELS_PER_METRE:.3g}",
                               number("rate", 0.05, 20.0, 1.0) if gentle else number("rate", 0.05, 8.0, PIXELS_PER_METRE),
-                              width=half - half // 2, key="sculpt_rate"))
+                              width=half - half // 2, key="sculpt_rate", number=True))
         box.add(row)
         if brush["tool"] == "flatten":
             target = brush.get("target")
@@ -750,18 +750,18 @@ class TerrainBrush:
         row = _row()
         row.add(studio._label("Radius (m)", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['radius'] / PIXELS_PER_METRE:.3g}", number("radius", 0.25, 16.0, PIXELS_PER_METRE),
-                              width=half - half // 2, key="scatter_radius"))
+                              width=half - half // 2, key="scatter_radius", number=True))
         row.add(studio._label("Per m²", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['density']:.3g}", number("density", 0.01, 20.0, 1.0), width=half - half // 2,
-                              key="scatter_density"))
+                              key="scatter_density", number=True))
         box.add(row)
         row = _row()
         row.add(studio._label("Clumps", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['clumping']:.3g}", number("clumping", 0.0, 1.0, 1.0), width=half - half // 2,
-                              key="scatter_clumping"))
+                              key="scatter_clumping", number=True))
         row.add(studio._label("Slope (°)", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['slope']:.0f}", number("slope", 0.0, 89.0, 1.0), width=half - half // 2,
-                              key="scatter_slope"))
+                              key="scatter_slope", number=True))
         box.add(row)
         fifth = (width - 16) // 5
         row = _row()
@@ -816,10 +816,10 @@ class TerrainBrush:
         row = _row()
         row.add(studio._label("Radius (m)", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['radius'] / PIXELS_PER_METRE:.3g}", number("radius", 0.25, 16.0, PIXELS_PER_METRE),
-                              width=half - half // 2, key="paint_radius"))  # (a dab's cost grows with its area)
+                              width=half - half // 2, key="paint_radius", number=True))  # (a dab's cost grows with its area)
         row.add(studio._label("Strength", color=C_MUTED, size=10, width=half // 2))
         row.add(studio._field(f"{brush['rate']:.3g}", number("rate", 0.1, 40.0, 1.0), width=half - half // 2,
-                              key="paint_rate"))
+                              key="paint_rate", number=True))
         box.add(row)
         terrain = self.view.renderer.terrain if self.view.renderer is not None else None
         edges = terrain.edges if terrain is not None else "soft"

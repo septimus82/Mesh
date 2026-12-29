@@ -73,6 +73,7 @@ from engine.studio_ui import (
     make_button,
     set_app_icon,
     snap_to_grid,
+    typed_number,
 )
 from engine.studio_ui import GRID as GRID  # re-exported: Studio's object grid lives in studio_ui
 from engine.window_pause import set_paused
@@ -460,6 +461,13 @@ class Studio(InspectorMixin, SoundMixin):
             self.project.edit_scene(change)
         except ops.OpError as err:
             self._say(str(err), ok=False)
+            return False
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as err:  # (an edit changes nothing until it is
+            # done: what the file holds in a way the edit can't read stays, and Studio goes on)
+            diag_error("studio.edit_unreadable", f"An edit met something it can't read: {type(err).__name__}: {err}",
+                       "engine.studio")
+            self._say("Nothing was changed: this holds something made in the file that Mesh can't read here "
+                      f"({type(err).__name__}: {err}).", ok=False)
             return False
         self._after_change(ok)
         return True
@@ -898,10 +906,10 @@ class Studio(InspectorMixin, SoundMixin):
         box.add(self._label("everything else stays where it is.", color=C_MUTED, size=10))
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         row.add(self._label("Width", color=C_MUTED))
-        map_w = self._field(str(info.get("width", "")), lambda v: None, width=70, key="map_width")
+        map_w = self._field(str(info.get("width", "")), lambda v: None, width=70, key="map_width", number=True)
         row.add(map_w)
         row.add(self._label("Height", color=C_MUTED))
-        map_h = self._field(str(info.get("height", "")), lambda v: None, width=70, key="map_height")
+        map_h = self._field(str(info.get("height", "")), lambda v: None, width=70, key="map_height", number=True)
         row.add(map_h)
         box.add(row)
         row = gui.UIBoxLayout(vertical=False, space_between=6)
@@ -1154,9 +1162,9 @@ class Studio(InspectorMixin, SoundMixin):
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label("Width x depth (m)", color=C_MUTED, size=10, width=118))
         row.add(self._field(str(form.get("width", "32")), lambda v: form.update(width=v), width=(width - 126) // 2,
-                            key="room_width"))
+                            key="room_width", number=True))
         row.add(self._field(str(form.get("depth", "24")), lambda v: form.update(depth=v), width=(width - 126) // 2,
-                            key="room_depth"))
+                            key="room_depth", number=True))
         rows.add(row)
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         for outdoor, title in ((True, "Outdoors"), (False, "Indoors")):
@@ -1419,7 +1427,12 @@ class Studio(InspectorMixin, SoundMixin):
         return changed
 
     # ==================================================================== text fields
-    def _field(self, text: str, commit: Callable[[str], object], *, width: int, key: str | None = None) -> gui.UIInputText:
+    def _field(self, text: str, commit: Callable[[str], object], *, width: int, key: str | None = None,
+               number: bool = False) -> gui.UIInputText:
+        """A box: ``commit`` gets what was typed when it is left. ``number``: a number is typed in it, so a comma is a
+        decimal point there too (``studio_ui.typed_number``)."""
+        if number:
+            commit = partial(self._commit_number, commit)
         held = self._held.get(key) if key else None
         shown = held[1] if held is not None and held[0] == self._field_context() else text
         field = TextField(text=shown, width=width, height=26, font_size=11, font_name=FONT, text_color=C_TEXT,
@@ -1429,6 +1442,14 @@ class Studio(InspectorMixin, SoundMixin):
         if key:
             self._focusable[key] = field
         return field
+
+    def _commit_number(self, commit: Callable[[str], object], text: str) -> None:
+        try:
+            number = typed_number(text)
+        except ValueError as err:
+            self._say(str(err), ok=False)
+            return
+        commit(number)
 
     def _rebuild_keeping_typed(self) -> None:
         """Rebuild the panels with what is typed in their boxes and not committed yet still typed there, still to
@@ -2036,7 +2057,7 @@ class Studio(InspectorMixin, SoundMixin):
         box.add(self._label("Name", color=C_MUTED))
         box.add(self._field(form["name"], lambda v: form.__setitem__("name", v.strip()), width=width, key="tileset_name"))
         box.add(self._label("Tile size in the image (px)", color=C_MUTED))
-        box.add(self._field(form["tile"], self._set_import_tile, width=80, key="tile_size"))
+        box.add(self._field(form["tile"], self._set_import_tile, width=80, key="tile_size", number=True))
         text, ok, image = self._import_check()
         for line in text.splitlines():
             box.add(self._label(line, color=C_MUTED if ok or not form["path"] else C_ERROR, size=10))
@@ -2054,6 +2075,10 @@ class Studio(InspectorMixin, SoundMixin):
     def _behaviour_fields(self, box: gui.UIBoxLayout, entity: dict[str, Any], behaviour: str, width: int) -> None:
         """The behaviour's main settings, under the names the guide gives them; the rest behind More settings."""
         config = (entity.get("behaviour_config") or {}).get(behaviour) or {}
+        if not isinstance(config, dict):
+            box.add(self._label("Its settings are made in the file in a way Studio can't show. They are kept as they are.",
+                                color=C_WARN, size=9, width=width))
+            return
         info = next((b for b in ops.behaviour_catalog() if b["name"] == behaviour), None)
         basics, more = behaviour_guide.visible_fields(behaviour, info["fields"] if info else [])
         if not basics and not more:
@@ -2081,7 +2106,8 @@ class Studio(InspectorMixin, SoundMixin):
         value = config.get(name, None if name in ops.DERIVED_WHEN_UNSET.get(behaviour, ()) else spec.get("default"))
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label(label, color=C_MUTED, size=10, width=120))
-        if ops.is_point_list(spec) and all(isinstance(item, dict) for item in value or []):
+        listed = value is None or isinstance(value, list)  # (else: made in the file; shown as it is, as text)
+        if ops.is_point_list(spec) and listed and all(isinstance(item, dict) for item in value or []):
             points = [p for p in value or [] if isinstance(p, dict)]
             row.add(self._button("Edit route on the map", partial(self.routes.edit_route, target, behaviour, name),
                                  width=width - 128, style=S_ACTIVE))
@@ -2100,8 +2126,8 @@ class Studio(InspectorMixin, SoundMixin):
         elif kind in ("int", "float", "string"):
             text = "" if value is None else str(value)
             row.add(self._field(text, lambda v: self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, v)),
-                                width=width - 128, key=f"param_{behaviour}_{name}"))
-        elif kind == "array" and all(isinstance(item, (str, int, float)) for item in value or []):
+                                width=width - 128, key=f"param_{behaviour}_{name}", number=kind != "string"))
+        elif kind == "array" and listed and all(isinstance(item, (str, int, float)) for item in value or []):
             # A list of names (flags, tags...) edits as comma-separated text.
             row.add(self._field(", ".join(str(item) for item in value or []),
                                 lambda v: self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, v)),

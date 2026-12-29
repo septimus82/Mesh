@@ -94,13 +94,16 @@ def test_loot_made_by_clicks_drops_and_its_numbers_follow_each_other(opened: Any
     d.type_into(f"{DROPS}_1_gold", "7")
     d.type_into(f"{DROPS}_0_from", "3")
     assert drops()[0] == {"item_id": "healing_potion", "chance": 1.0, "min_quantity": 3, "max_quantity": 3}, "the end follows"
+    assert s.message == "It drops 3."
     d.type_into(f"{DROPS}_0_to", "2")
+    assert 'It can\'t be from 3 to 2: type a "to" of 3 or more, or a smaller "from".' in panel(d) and drops()[0]["max_quantity"] == 3
+    d.type_into(f"{DROPS}_0_from", "2")  # (and what waited is taken with it)
     assert drops()[0] == {"item_id": "healing_potion", "chance": 1.0, "min_quantity": 2, "max_quantity": 2}
-    d.type_into(f"{DROPS}_0_chance", "12.5")
+    d.type_into(f"{DROPS}_0_chance", "12,5")
     assert drops()[0]["chance"] == 0.125
     for text in ("150", "-1", "often", "nan"):
         d.type_into(f"{DROPS}_0_chance", text)
-        assert "The chance must be a number from 0 to 100, like 50." in panel(d) and drops()[0]["chance"] == 0.125
+        assert "The chance must be a number from 0 to 100, like 12.5." in panel(d) and drops()[0]["chance"] == 0.125
     d.type_into(f"{DROPS}_0_chance", "0")
     assert "A chance of 0 never drops." in panel(d)
     d.type_into(f"{DROPS}_0_chance", "100%")
@@ -112,6 +115,42 @@ def test_loot_made_by_clicks_drops_and_its_numbers_follow_each_other(opened: Any
         assert game.named("Wolf") is None and (game.bag(), game.gold()) == ({"healing_potion": 2}, 7)
     beside(d, "Drops", "")
     assert drops() == [{"gold": 7, "chance": 1.0}] and s.project.is_dirty
+
+
+def test_from_and_to_typed_box_after_box_are_what_was_typed(opened: Any) -> None:
+    d = opened([], [_thing("Wolf", "DropTable", {"drops": [{"item_id": "old_key", "chance": 1.0}]})])
+    s, k = d.studio, d.arcade.key
+    _open(d, "Wolf", "Drops items when defeated")
+
+    def click_and_type(box: str, text: str) -> None:
+        rect = s._focusable[f"{DROPS}_0_{box}"].rect
+        d.click(rect.x, rect.y)
+        forms.types(d, text, over=True)
+
+    for boxes, saved in (([("from", "3"), ("to", "5")], (3, 5)), ([("from", "6"), ("to", "9")], (6, 9)),
+                         ([("to", "2"), ("from", "1")], (1, 2)), ([("to", "8"), ("from", "4")], (4, 8))):
+        for box, text in boxes:  # (a click into the next box, no Enter between)
+            click_and_type(box, text)
+        d.key(k.ENTER)
+        drop = made(d, "Wolf")["behaviour_config"]["DropTable"]["drops"][0]
+        assert (drop["min_quantity"], drop["max_quantity"]) == saved and s.message == f"It drops {saved[0]} to {saved[1]}.", boxes
+        assert (s._focusable[f"{DROPS}_0_from"].text, s._focusable[f"{DROPS}_0_to"].text) == tuple(map(str, saved))
+    click_and_type("from", "7")
+    click_and_type("to", "5")
+    d.key(k.ENTER)
+    assert any(t.startswith("It can't be from 7 to 5") for t in panel(d)) and s._focusable[f"{DROPS}_0_to"].text == "5"
+    d.key(k.ESCAPE)
+
+
+def test_buys_only_says_that_a_shop_buys_what_it_sells(opened: Any) -> None:
+    d = opened([], [_thing("Shop", "Vendor", {"stock": [{"item_id": "old_key", "price": 4}], "sell_whitelist": ["old_key"]})])
+    _open(d, "Shop", "Shopkeeper")
+    d.button("> More settings", prefix=True)
+    text = forms.scrolled(d)
+    assert "A shop only buys what it also sells above, for part of that price." in text and not any("isn't for sale" in t for t in text)
+    beside(d, "Buys only", "+ Another item")
+    d.type_into("item_search", "potion")
+    assert "Healing Potion isn't for sale here, so this shop won't buy it." in forms.scrolled(d)
 
 
 def test_stock_and_loot_the_rows_cant_show_are_named_and_kept(opened: Any) -> None:

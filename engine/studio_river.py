@@ -670,7 +670,7 @@ class RiverTool:
         def field_row(label: str, text: str, commit: Any, key: str) -> None:
             row = _row()
             row.add(studio._label(label, color=C_MUTED, size=10, width=half))
-            row.add(studio._field(text, commit, width=width - half - 4, key=key))
+            row.add(studio._field(text, commit, width=width - half - 4, key=key, number=True))
             box.add(row)
 
         if self.draft is not None:

@@ -200,7 +200,8 @@ class ModelLibrary:
                                   ("Default scale", "scale", f"{asset.scale:g}"),
                                   ("Licence", "license", asset.license), ("Notes", "notes", asset.notes)):
             studio._labeled(rows, label, studio._field(value, partial(self.set_model_property, asset.id, key),
-                                                       width=width - 122, key=f"model_{key}"), width)
+                                                       width=width - 122, key=f"model_{key}",
+                                                       number=key in ("rotation", "scale")), width)
 
     def set_model_property(self, asset_id: str, key: str, value: str) -> None:
         try:
