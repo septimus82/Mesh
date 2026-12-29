@@ -16,7 +16,7 @@ import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Collection, Iterator
+from typing import Any, Callable, Collection, Iterable, Iterator
 
 from engine import project_context
 from engine.scene_loader import SceneLoader, copy_json
@@ -39,24 +39,62 @@ def entities(scene: Doc) -> list[Doc]:
     return [e for e in scene.get("entities") or [] if isinstance(e, dict)]
 
 
+def way_out_of_a_shared_id(places: list[int]) -> str:
+    """What to do about objects that share an id (``places``: where each is in the room's list of objects, first is 0)."""
+    return (f"Nothing is changed, because a change by that id would reach all {len(places)} of them (or the wrong one). "
+            f"One step on: give one of them an id of its own with the change {{\"op\": \"give_entity_new_id\", \"index\": "
+            f"{places[-1]}}} (apply_changes; its place in the room's list of objects: they are at {places}), or change that "
+            "object's \"id\" in the room's file. Then each can be read, changed and deleted by its own id.")
+
+
 def find_entity(scene: Doc, entity_id: str) -> Doc:
-    for entity in entities(scene):
-        if entity.get("id") == entity_id:
-            return entity
+    """The one object with this id. Two with it (an older room) are refused, never settled by order: a change would reach
+    both, or the first (Studio's Delete, Copy and drag come here too)."""
+    found = [(i, e) for i, e in enumerate(entities(scene)) if e.get("id") == entity_id]
+    if len(found) > 1:
+        who = ", ".join(f"'{e.get('name')}' (place {i})" for i, e in found)
+        raise OpError(f"{len(found)} objects have the id '{entity_id}': {who}. " + way_out_of_a_shared_id([i for i, _e in found]))
+    if found:
+        return found[0][1]
     raise OpError(f"There is no object with id '{entity_id}' in this room.")
 
 
-def entity_ref(scene: Doc, ref: Any) -> str:
-    """The id of the object ``ref`` names: its id, or its name when exactly one object has it."""
+def find_by_ref(items: Iterable[Any], ref: Any, *, id_of: Callable[[Any], Any] = lambda e: e.get("id"),
+                name_of: Callable[[Any], Any] = lambda e: e.get("name")) -> Any:
+    """The one object ``ref`` means, the way every tool that reads, edits, debugs or deletes an object resolves it (one
+    rule, here): its id first, then its name when exactly one object has it. An id that two objects have (an older room),
+    or a name that several do, is refused with those objects named, never settled by order. An object whose name is
+    another's id is still reached by its own id; the id of the first wins that text."""
     text = str(ref or "").strip()
-    if any(e.get("id") == text for e in entities(scene)):
-        return text
-    named = [e for e in entities(scene) if e.get("name") == text]
-    if len(named) == 1 and named[0].get("id"):
-        return str(named[0]["id"])
+    items = list(items)
+
+    def who(found: list[Any]) -> str:
+        return ", ".join(f"id '{id_of(e)}' (called '{name_of(e)}')" for e in found)
+
+    def one_with_id(found: Any) -> Any:
+        twins = [i for i, e in enumerate(items) if id_of(e) and id_of(e) == id_of(found)]
+        if len(twins) > 1:  # (a name that finds one of two objects with one id would reach both: refused like the id)
+            raise OpError(f"{len(twins)} objects have the id '{id_of(found)}': {who([items[i] for i in twins])}. "
+                          + way_out_of_a_shared_id(twins))
+        return found
+
+    by_id = [e for e in items if id_of(e) == text]
+    if by_id:
+        return one_with_id(by_id[0])
+    named = [e for e in items if name_of(e) == text]
     if len(named) > 1:
-        raise OpError(f"{len(named)} objects are called '{text}'; use an id.")
-    raise OpError(f"There is no object '{text}' in this room.")
+        raise OpError(f"{len(named)} objects are called '{text}'; use an id. They are {who(named)}.")
+    if not named:
+        raise OpError(f"There is no object '{text}' in this room.")
+    return one_with_id(named[0])
+
+
+def entity_ref(scene: Doc, ref: Any) -> str:
+    """The id of the object ``ref`` names: its id, or its name when exactly one object has it (``find_by_ref``)."""
+    found = find_by_ref(entities(scene), ref)
+    if not found.get("id"):
+        raise OpError(f"There is no object '{str(ref or '').strip()}' in this room.")
+    return str(found["id"])
 
 
 # --- id allocation and its #462 R3 scoping; the project being edited -----------------------
@@ -276,6 +314,24 @@ def _number(value: Any, what: str, low: float, high: float) -> float:
 
 def _behaviour_config(entity: Doc, behaviour: str, *, create: bool) -> Doc | None:
     """The config of one behaviour on ``entity`` (adding the behaviour if ``create``)."""
+    # (what the game gives the object goes into it first, the one place an operation takes an object to change: an object that
+    # only names its prefab gets the prefab's behaviours list and this behaviour's settings, so the edit adds to them instead
+    # of replacing them; a conversation kept on the object itself (``dialogue``) becomes the Dialogue's own setting, which the
+    # game reads first, so a change to it keeps the rest)
+    if entity.get("prefab_id"):
+        from engine.prefabs import config_to_edit, value_to_edit  # noqa: PLC0415
+
+        has = value_to_edit(entity, "behaviours")
+        if isinstance(has, list) and has:
+            entity["behaviours"] = has
+        from_prefab = config_to_edit(entity, behaviour)
+        if from_prefab:
+            entity.setdefault("behaviour_config", {})[behaviour] = from_prefab
+    own = entity.get("dialogue")
+    root = entity.get("behaviour_config")
+    kept = (root.get("Dialogue") or {}).get("dialogue") if isinstance(root, dict) and isinstance(root.get("Dialogue"), dict) else None
+    if behaviour == "Dialogue" and isinstance(own, dict) and not isinstance(kept, dict):
+        entity.setdefault("behaviour_config", {}).setdefault("Dialogue", {})["dialogue"] = entity.pop("dialogue")
     if behaviour not in entity_behaviours(entity):
         if not create:
             return None
@@ -287,8 +343,15 @@ def _behaviour_config(entity: Doc, behaviour: str, *, create: bool) -> Doc | Non
 
 
 def _drop_behaviour(entity: Doc, behaviour: str) -> None:
-    entity["behaviours"] = [b for b in entity.get("behaviours") or []
-                            if (b if isinstance(b, str) else (b or {}).get("type")) != behaviour]
+    """Take ``behaviour`` away from ``entity``: from what the game gives it (an object that only names its prefab has the
+    prefab's list, which stays but for this one), and nothing is written when it isn't there."""
+    from engine.prefabs import value_to_edit  # noqa: PLC0415
+
+    has = value_to_edit(entity, "behaviours") if entity.get("prefab_id") else entity.get("behaviours")
+    has = has if isinstance(has, list) else []
+    if behaviour not in entity_behaviours({"behaviours": has}):
+        return
+    entity["behaviours"] = [b for b in has if (b if isinstance(b, str) else (b or {}).get("type")) != behaviour]
     (entity.get("behaviour_config") or {}).pop(behaviour, None)
 
 

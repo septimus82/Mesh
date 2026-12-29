@@ -992,6 +992,12 @@ class Studio(InspectorMixin, SoundMixin):
     # -------------------------------------------------------------------- object clipboard
     def copy_selected(self) -> None:
         entity = self._entity(self.selected)
+        if self.selected and entity is None:
+            try:  # (two objects with one id: Studio says why, and how to go on)
+                ops.find_entity(self.project.scene(), self.selected)
+            except ops.OpError as err:
+                self._say(str(err), ok=False)
+                return
         if entity is None:
             self._say("Select an object to copy.", ok=False)
             return

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import math
 from pathlib import Path
 from types import MethodType, SimpleNamespace
 from typing import Any, Callable, Iterator
@@ -932,3 +933,58 @@ def test_an_enemy_or_companion_saved_where_it_is_now_too_low_frees_itself_on_its
     play(window, 60, behaviour)
     x, y, z = feet(it)
     assert stands(low, it) and y < 4.0 and z == 0.0 and (x < 3.75 or x > 8.25 or y < 0), (who, x, y, z)
+
+
+# ------------------------------------------------------------------ the walk home of a PatternAttacker, through the room's own loop
+# (the room marks every walker that has not stepped yet when it starts: the mark alone says nothing)
+def _home_play(window: Any, seconds: float, it: Any) -> None:
+    play(window, round(seconds / DT), it)
+
+
+def test_an_enemy_that_stood_for_a_second_and_then_has_no_way_home_stands_and_takes_a_new_home(world: World) -> None:
+    goblin = character(16, 3)
+    window = room_of(world, goblin)
+    it = attacker(goblin, window)
+    _home_play(window, 1.2, it)  # (it stands: the room marked it when it started, and the mark stays)
+    it.home, it._home_z, it._home_z_of = (22.0, 13.5), 2.0, (22.0, 13.5)  # (inside the hut: no way there from the ground)
+    _home_play(window, 40.0, it)
+    assert it.home != (22.0, 13.5) and math.dist(it.home, feet(goblin)[:2]) < 0.1, "no way home: its place is its home now"
+    assert (goblin.mesh_velocity_x, goblin.mesh_velocity_y) == (0.0, 0.0), "and it stands"
+
+
+def test_an_enemy_left_hanging_longer_than_the_walk_home_waits_keeps_its_home_and_gets_there(
+        world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = world.search
+
+    def slow(*args: Any, **kwargs: Any) -> Iterator[Any]:  # (the room takes its time to find a floor)
+        for _ in range(4000):  # (SPOTS_A_FRAME a frame: a second and more)
+            yield None
+        yield from real(*args, **kwargs)
+
+    monkeypatch.setattr(world, "search", slow)
+    goblin = character(24, 3)
+    window = room_of(world, goblin)
+    it = attacker(goblin, window)
+    play(window, 1, it)
+    home = it.home
+    _put(goblin, 16, 8)
+    goblin.mesh_entity_data["elevation"] = 2 * P
+    hung = 0
+    while elevation_of(goblin) == 2.0 and hung < 600:
+        play(window, 1, it)
+        hung += 1
+        assert it.home == home and it._way.standing is None, "in the air, it is still where it lives"
+    assert hung * DT > 1.4, "(it hung for longer than the walk home waits when it is blocked)"
+    _home_play(window, 40.0, it)
+    assert it.home == home and stands(world, goblin) and feet(goblin)[0] == pytest.approx(24.0, abs=0.3), "put down, and home"
+
+
+def test_an_enemy_the_room_cannot_put_anywhere_does_not_run_on_the_spot_for_good(world: World) -> None:
+    goblin = character(24, 3)
+    window = room_of(world, goblin)
+    it = attacker(goblin, window)
+    play(window, 1, it)
+    goblin.center_x, goblin.center_y = at(80.0, 60.0)  # (far outside the ground: no free spot near)
+    _home_play(window, 10.0, it)
+    assert (goblin.mesh_velocity_x, goblin.mesh_velocity_y) == (0.0, 0.0), "it stands"
+    assert it.home == pytest.approx(feet(goblin)[:2], abs=0.1), "and its place is its home"

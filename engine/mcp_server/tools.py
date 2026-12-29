@@ -51,7 +51,11 @@ OP_CATALOG: dict[str, dict[str, Any]] = {
     "create_scene": {"required": ["name"], "optional": ["template"], "summary": "Create a scene from a template."},
     "add_entity_from_prefab": {"required": ["scene_path", "prefab_name"], "optional": ["x", "y", "prefab_path"], "summary": "Place a prefab in a scene."},
     "delete_entity": {"required": ["scene_path", "entity_id"], "optional": [], "summary": "Remove an entity from a scene."},
-    "set_behaviour_params": {"required": ["scene_path", "entity_id", "behaviour_name"], "optional": ["params"], "summary": "Set a behaviour's params."},
+    "set_behaviour_params": {
+        "required": ["scene_path", "entity_id", "behaviour_name"], "optional": ["params"],
+        "summary": "Set a behaviour's params (adds the behaviour if missing; an object value is merged into the current "
+                   "one at every depth, a list or plain value replaces it).",
+    },
     "edit_dialogue": {"required": ["scene_path", "entity_id"], "optional": ["patch"], "summary": "Patch an entity's dialogue."},
     "edit_quest": {"required": ["quest_id"], "optional": ["patch", "quests_path"], "summary": "Patch a quest definition."},
     "add_quest_definition": {"required": ["quest_id"], "optional": ["quest", "quests_path"], "summary": "Add a quest definition."},
@@ -84,19 +88,9 @@ OP_CATALOG: dict[str, dict[str, Any]] = {
 def list_scenes(root: str = ".") -> list[str]:
     """List scene file paths (relative to ``root``): the rooms of the project's world (``config.json``'s
     ``world_file``, start room first), then any other ``scenes/*.json``."""
-    from engine.project_ops import world_rooms  # noqa: PLC0415
+    from engine.ai_ops import world_scene_paths  # noqa: PLC0415
 
-    base = _root_path(root)
-    rooms: list[str] = []
-    try:
-        world_file = json.loads((base / "config.json").read_text(encoding="utf-8")).get("world_file")
-        world = json.loads((base / str(world_file)).read_text(encoding="utf-8")) if world_file else {}
-        rooms = [path for _key, _label, path in world_rooms(world) if path and (base / path).is_file()]
-    except (OSError, ValueError, AttributeError):  # (no project, or an unreadable one: only scenes/)
-        pass
-    scenes_dir = base / "scenes"
-    loose = sorted(path.relative_to(base).as_posix() for path in scenes_dir.glob("*.json")) if scenes_dir.is_dir() else []
-    return list(dict.fromkeys(rooms + loose))
+    return world_scene_paths(_root_path(root))
 
 
 def read_scene(scene_path: str, root: str = ".") -> dict[str, Any]:
@@ -138,11 +132,25 @@ def _entity_summary(entity: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def list_entities(scene_path: str, root: str = ".") -> dict[str, Any]:
-    """List a scene's entities as compact summaries (name, tag, pos, behaviours).
+def _entity_in(scene: Any, entity_id: Any, scene_path: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """``(entity, None)`` for the object ``entity_id`` means in ``scene``, else ``(None, the refusal)``: the one rule
+    every tool that names an object follows (``project_ops_base.find_by_ref``: its id, else its unique name)."""
+    from engine import project_ops as ops_  # noqa: PLC0415
 
-    ``name`` is the identifier the action ops use — ``inspect_entity``,
-    ``delete_entity``, and ``set_behaviour_params`` all key on it.
+    entities = scene.get("entities") if isinstance(scene, dict) else None
+    try:
+        return ops_.find_by_ref([e for e in entities or [] if isinstance(e, dict)], entity_id), None
+    except ops_.OpError as exc:
+        if "There is no object" in str(exc):
+            return None, {"ok": False, "message": f"Entity '{entity_id}' not found in {scene_path}"}
+        return None, {"ok": False, "message": str(exc)}
+
+
+def list_entities(scene_path: str, root: str = ".") -> dict[str, Any]:
+    """List a scene's entities as compact summaries (name, id, tag, pos, behaviours).
+
+    An object is named by its ``id`` or, when it is the only one called that, its ``name``: ``inspect_entity``,
+    ``read_dialogue``, ``delete_entity`` and ``set_behaviour_params`` all take either, the id first. Use the ``id``.
     """
     loaded = read_scene(scene_path, root)
     if not loaded.get("ok"):
@@ -160,27 +168,25 @@ def list_entities(scene_path: str, root: str = ".") -> dict[str, Any]:
 def inspect_entity(scene_path: str, entity_id: str, root: str = ".") -> dict[str, Any]:
     """Return one entity in full detail so the AI can see what it built.
 
-    ``entity_id`` matches the entity's ``name`` field (the same identity the
-    action ops use). Returns a compact summary plus ``behaviour_config`` and the
+    ``entity_id`` is the entity's ``id``, or its ``name`` when only one object has it (the id first: the same
+    rule ``delete_entity`` and ``set_behaviour_params`` use; two objects with that name are refused). Returns a
+    compact summary plus ``behaviour_config`` and the
     full raw ``entity`` dict — closing the build -> inspect -> refine loop.
     """
     loaded = read_scene(scene_path, root)
     if not loaded.get("ok"):
         return {"ok": False, "message": loaded.get("message", "Scene not found")}
-    scene = loaded.get("scene")
-    entities = scene.get("entities") if isinstance(scene, dict) else None
-    for entity in (entities or []):
-        if isinstance(entity, dict) and str(entity.get("name")) == entity_id:
-            summary = _entity_summary(entity)
-            behaviour_config = entity.get("behaviour_config")
-            return {
-                "ok": True,
-                "scene_path": scene_path,
-                **summary,
-                "behaviour_config": behaviour_config if isinstance(behaviour_config, dict) else {},
-                "entity": entity,
-            }
-    return {"ok": False, "message": f"Entity '{entity_id}' not found in {scene_path}"}
+    entity, refused = _entity_in(loaded.get("scene"), entity_id, scene_path)
+    if entity is None:
+        return refused or {"ok": False, "message": f"Entity '{entity_id}' not found in {scene_path}"}
+    behaviour_config = entity.get("behaviour_config")
+    return {
+        "ok": True,
+        "scene_path": scene_path,
+        **_entity_summary(entity),
+        "behaviour_config": behaviour_config if isinstance(behaviour_config, dict) else {},
+        "entity": entity,
+    }
 
 
 def list_prefabs(root: str = ".") -> list[dict[str, str]]:
@@ -353,7 +359,7 @@ def list_lights(scene_path: str, root: str = ".") -> dict[str, Any]:
 def read_dialogue(scene_path: str, entity_id: str, root: str = ".") -> dict[str, Any]:
     """Return an entity's dialogue block (the read counterpart to ``edit_dialogue``).
 
-    ``entity_id`` matches the entity's ``name`` (the same identity
+    ``entity_id`` is the entity's ``id`` or its unique ``name``, the id first (the same rule
     ``inspect_entity`` and ``edit_dialogue`` use). The dialogue dict is returned
     verbatim (no fixed schema assumed). Looks at the entity-level ``dialogue``
     key first, then ``behaviour_config["Dialogue"]["dialogue"]`` (where
@@ -362,27 +368,22 @@ def read_dialogue(scene_path: str, entity_id: str, root: str = ".") -> dict[str,
     loaded = read_scene(scene_path, root)
     if not loaded.get("ok"):
         return {"ok": False, "message": loaded.get("message", f"Scene not found: {scene_path}")}
-    scene = loaded.get("scene")
-    entities = scene.get("entities") if isinstance(scene, dict) else None
-    for entity in (entities or []):
-        if not isinstance(entity, dict) or str(entity.get("name")) != entity_id:
-            continue
-        dialogue = entity.get("dialogue")
-        if not isinstance(dialogue, dict):
-            config = entity.get("behaviour_config")
-            if isinstance(config, dict):
-                inner = config.get("Dialogue")
-                if isinstance(inner, dict) and isinstance(inner.get("dialogue"), dict):
-                    dialogue = inner["dialogue"]
-        has_dialogue = isinstance(dialogue, dict) and bool(dialogue)
-        return {
-            "ok": True,
-            "scene_path": scene_path,
-            "entity_id": entity_id,
-            "has_dialogue": has_dialogue,
-            "dialogue": dialogue if isinstance(dialogue, dict) else None,
-        }
-    return {"ok": False, "message": f"Entity '{entity_id}' not found in {scene_path}"}
+    entity, refused = _entity_in(loaded.get("scene"), entity_id, scene_path)
+    if entity is None:
+        return refused or {"ok": False, "message": f"Entity '{entity_id}' not found in {scene_path}"}
+    config = entity.get("behaviour_config")  # (the behaviour's own setting first, as the game reads it)
+    inner = config.get("Dialogue") if isinstance(config, dict) else None
+    dialogue = inner.get("dialogue") if isinstance(inner, dict) else None
+    if not isinstance(dialogue, dict):
+        dialogue = entity.get("dialogue")  # (a conversation kept on the object itself, which `mesh plan` writes)
+    has_dialogue = isinstance(dialogue, dict) and bool(dialogue)
+    return {
+        "ok": True,
+        "scene_path": scene_path,
+        "entity_id": entity_id,
+        "has_dialogue": has_dialogue,
+        "dialogue": dialogue if isinstance(dialogue, dict) else None,
+    }
 
 
 def read_world(world_path: str | None = None, root: str = ".") -> dict[str, Any]:
@@ -765,10 +766,13 @@ def apply_ops(
 
 # ---------------------------------------------------------------- safety
 def validate_scene(scene_path: str | None = None, root: str = ".") -> dict[str, Any]:
-    """Validate a scene (or the whole world if ``scene_path`` is None)."""
+    """Validate a room of the project at ``root`` (``scene_path``: relative to ``root``, or absolute), or, with no
+    ``scene_path``, every room of its world (``list_scenes``) and its cutscenes. Whatever the working folder is: the
+    project is ``root``, its prefabs and assets included. ``data.checked`` lists the rooms looked at; when none could
+    be, ``ok`` is false and the message says nothing was checked."""
     from engine.ai_ops import AIOps
 
-    return _result_to_dict(AIOps(base_dir=root).run_validation(scene_path))
+    return _result_to_dict(AIOps(base_dir=root).run_validation(scene_path))  # (one check: a listed room whose file is gone fails it)
 
 
 # ----------------------------------------------------------- playability
@@ -1154,7 +1158,9 @@ def debug_play_action(action: str, direction: str = "", frames: int = 30, choice
     ``gameplay_control_off`` until the person allows AI play in Studio's AI panel (separate from starting
     play-tests), and with a reason when it doesn't fit (``not_playing``, ``dialogue_open``, ``no_dialogue``,
     ``choice_needed``, ``no_choices``, ``choice_not_available``, ``game_paused``, ``input_locked``,
-    ``person_using_controls``, ``action_running``, ``invalid_action``). An action the person interrupts
+    ``person_using_controls``, ``action_running``, ``invalid_action``, ``choice_ambiguous`` (two choices have those words:
+    use the index), ``panel_open`` (a panel such as the inventory holds the key: a person closes it), ``room_changing``
+    (a door's fade is running: wait a moment and try again), ``game_over``, ``no_key``, ``action_not_found``). An action the person interrupts
     (taking back the permission, stopping, pausing) comes back ``cancelled``.
     ``request_id`` (optional; 1-64 letters, digits, ``-``, ``_``): starting the action: send the same one again to retry safely, e.g. after
     ``outcome_unknown``: it is done at most once (#462 S3).
@@ -1184,7 +1190,6 @@ def _studio_changes(operations: list[dict[str, Any]], root: str) -> list[dict[st
     if not operations or not all(isinstance(op, dict) and op.get("type") in _ADAPTED_OPS for op in operations):
         return None
     from engine import authoring, authoring_session
-    from engine import project_ops as ops_
 
     try:
         project = authoring_session.open_project(root)
@@ -1203,14 +1208,10 @@ def _studio_changes(operations: list[dict[str, Any]], root: str) -> list[dict[st
         elif kind == "delete_entity":
             changes.append({"op": "remove_entity", "room": room, "entity_id": op.get("entity_id")})
         elif kind == "set_behaviour_params":
-            entity_ref, behaviour = op.get("entity_id"), op.get("behaviour_name")
-            scene = project.scene(room)
-            entity = next((e for e in ops_.entities(scene) if entity_ref in (e.get("id"), e.get("name"))), None)
-            if entity is not None and behaviour not in ops_.entity_behaviours(entity):
-                changes.append({"op": "add_behaviour", "room": room, "entity_id": entity_ref, "behaviour": behaviour})
-            for param, value in (op.get("params") or {}).items():
-                changes.append({"op": "set_behaviour_param", "room": room, "entity_id": entity_ref,
-                                "behaviour": behaviour, "param": param, "value": value})
+            # (one change, decided when it runs against the room as it is then: it adds the behaviour if missing, and
+            # merges objects, as the file path does: `project_ops.set_behaviour_params`)
+            changes.append({"op": "set_behaviour_params", "room": room, "entity_id": op.get("entity_id"),
+                            "behaviour": op.get("behaviour_name"), "params": op.get("params") or {}})
         elif kind == "add_light":
             light = dict(op.get("light") or {})
             changes.append({"op": "add_light", "room": room, "x": light.pop("x", 0.0), "y": light.pop("y", 0.0),

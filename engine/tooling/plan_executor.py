@@ -1064,9 +1064,16 @@ class PlanExecutor:
         dialogue_id = args.get("dialogue_id")
         speaker_alias = args.get("speaker_alias")
 
+        from engine.project_ops_base import OpError, find_by_ref  # noqa: PLC0415
+
         found = False
-        for entity in data.get("entities", []):
-            if entity.get("name") == npc_name:
+        entities = [e for e in data.get("entities", []) if isinstance(e, dict)]
+        try:  # (the one lookup every tool uses: an id or a unique name; two of one name are refused, not the first taken)
+            matches = [find_by_ref(entities, npc_name)] if any(npc_name in (e.get("id"), e.get("name")) for e in entities) else []
+        except OpError as exc:
+            raise ValueError(f"add_npc_dialogue on '{npc_name}': {exc}") from exc
+        for entity in matches:
+            if entity.get("name") == npc_name or entity.get("id") == npc_name:
                 found = True
                 # Ensure Dialogue behaviour is present
                 behaviours = entity.setdefault("behaviours", [])
@@ -1074,7 +1081,11 @@ class PlanExecutor:
                     behaviours.append("Dialogue")
 
                 # Update dialogue block
-                dialogue = entity.setdefault("dialogue", {})
+                inner = (entity.get("behaviour_config") or {}).get("Dialogue") if isinstance(entity.get("behaviour_config"), dict) else None
+                if isinstance(inner, dict) and isinstance(inner.get("dialogue"), dict):
+                    dialogue = inner["dialogue"]  # (the game reads this one first: the lines go where it looks)
+                else:
+                    dialogue = entity.setdefault("dialogue", {})
                 dialogue["lines"] = lines
 
                 if speaker_alias:
