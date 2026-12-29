@@ -785,6 +785,7 @@ class QuestForms:
 
         if self._change("delete", "", delete):
             self._list_again()
+            self.studio._rebuild()  # (no box has the keyboard: Ctrl+Z brings it back)
             self.studio._say(f"Deleted {title}. Undo brings it back.")
 
     def _more(self, rows: Rows, entry: Doc, width: int) -> None:
