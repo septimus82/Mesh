@@ -301,7 +301,7 @@ def test_room_bound_settings_are_not_copied_and_are_said(root: Path) -> None:
     authoring.apply(project, [{"op": "update_template", "template": "person", "entity_id": a}], warnings=warnings)
     assert "require_flags" not in _template(project)["entity"] and "layer" not in _template(project)["entity"]
     assert "require_flags" not in _entity(project, b) and "layer" not in _entity(project, b)
-    assert any("require_flags" in w and "wasn't copied" in w for w in warnings), warnings
+    assert any(w.startswith("Stays with each Person") and "when it shows" in w for w in warnings), warnings
 
 
 def test_the_preview_is_the_result_over_random_projects(root: Path) -> None:
@@ -388,3 +388,373 @@ def test_a_hundred_rooms_are_each_parsed_checked_and_written_once(root: Path, mo
     assert counts["checked"] <= 101  # (each room that changes once, plus the whole-project check apply ends with)
     written = project.save()
     assert len([w for w in written if "extra_" in w]) == 100
+
+
+# --- review r1 of #1113 ----------------------------------------------------------------------------------------------------
+def _notes(project: Project, *changes: dict) -> list[str]:
+    said: list[str] = []
+    authoring.apply(project, list(changes), warnings=said)
+    return said
+
+
+def _put_room(root: Path, project: Project, key: str, edit) -> None:  # noqa: ANN001
+    """Change a room's file as a person editing by hand does (the project is opened again by the caller)."""
+    path = root / project.path(key)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    edit(doc)
+    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+
+
+def test_two_objects_with_one_id_are_refused_and_nothing_else_changes(root: Path) -> None:  # P1-1
+    project = _open(root)
+    a, b, c = _place(project, 3)
+    project.save()
+
+    def twins(doc: dict) -> None:
+        for e in doc["entities"]:
+            if e["id"] in (b, c):
+                e["id"] = a
+        next(e for e in doc["entities"] if e["id"] == a and e["name"] != "Person").pop("placed_from")  # (not a Wolf at all)
+
+    _put_room(root, project, project.current, twins)
+    project = _open(root)
+    start = _bytes(root, project)
+    with pytest.raises(ops.OpError, match="objects have the id"):
+        project.update_template("person", a)
+    assert _bytes(root, project) == start
+
+
+@pytest.mark.parametrize("bad", [{"scale": None}, {"scale": "big"}])
+def test_an_entry_the_game_could_not_load_is_never_written(root: Path, bad: dict) -> None:  # P1-2
+    project = _open(root)
+    (a,) = _place(project, 1)
+    project.save()
+    _put_room(root, project, project.current, lambda d: next(e for e in d["entities"] if e["id"] == a).update(bad))
+    project = _open(root)
+    start = _bytes(root, project)
+    with pytest.raises(ops.OpError):
+        project.update_template("person", a)
+    assert _bytes(root, project) == start and not project.is_dirty
+
+
+def test_a_behaviour_setting_that_is_no_object_is_no_setting(root: Path) -> None:  # P1-2
+    project = _open(root)
+    (a,) = _place(project, 1)
+    project.save()
+    _put_room(root, project, project.current, lambda d: next(e for e in d["entities"] if e["id"] == a)["behaviour_config"].update(
+        DropTable=None))
+    project = _open(root)
+    with pytest.raises(ops.OpError, match="nothing to take"):
+        project.update_template("person", a)
+    assert "DropTable" not in json.dumps(_template(project)["entity"])
+
+
+def _linked_person(project: Project) -> list[str]:
+    a, b = _place(project, 2)
+    _do(project, {"op": "add_choice", "entity_id": a, "node_id": "root", "text": "Ask"},
+        {"op": "add_quest", "title": "Hunt", "steps": ["a"]},
+        {"op": "link_answer", "entity_id": a, "node_id": "root", "index": 0, "quest": "hunt", "step": "start"})
+    return [a, b]
+
+
+def _answer_ids(entity: dict) -> list[object]:
+    return [c.get("id") for c in ops.answers_of(entity)]
+
+
+def test_the_answer_a_quest_listens_to_stays_with_the_original(root: Path) -> None:  # P1-3
+    project = _open(root)
+    a, b = _linked_person(project)
+    assert any(_answer_ids(_entity(project, a)))
+    said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a})
+    assert any("a quest listens to" in w for w in said), said
+    assert not any(_answer_ids({"behaviour_config": _template(project)["entity"]["behaviour_config"],
+                                "behaviours": _template(project)["entity"].get("behaviours")}))
+    assert _answer_ids(_entity(project, b)) == [None]  # (the other copy got the conversation, without the link)
+    assert any(_answer_ids(_entity(project, a)))  # (the original keeps its own)
+
+
+def test_a_template_made_from_a_linked_person_has_no_link(root: Path) -> None:  # P1-3
+    project = _open(root)
+    a, _b = _linked_person(project)
+    project.edit_scene(lambda s: _without_note(s, a))
+    said = _notes(project, {"op": "make_template", "entity_id": a, "name": "Hunter"})
+    assert any("a quest listens to" in w for w in said), said
+    entity = _template(project, "hunter")["entity"]
+    assert not any(c.get("id") for c in ops.answers_of(entity)) and "Dialogue" in json.dumps(entity)
+    assert any(_answer_ids(_entity(project, a)))
+
+
+def test_a_route_a_door_and_somebody_of_the_room_are_not_copied_and_are_named_once(root: Path) -> None:  # P1-4
+    project = _open(root)
+    a, b = _place(project, 2)
+
+    def give(scene: dict) -> dict:
+        out = copy.deepcopy(scene)
+        e = next(x for x in out["entities"] if x["id"] == a)
+        e["behaviours"] = [*e.get("behaviours", []), "Patrol", "SceneTransition", "Health"]
+        e.setdefault("behaviour_config", {}).update(
+            Patrol={"patrol_points": [[1, 2], [3, 4]]}, SceneTransition={"target_scene": "moor", "spawn_id": "west"},
+            FleeFromTarget={"threat_entity_id": "w1", "speed": 3}, Health={"max_hp": 30})
+        return out
+
+    project.edit_scene(give)
+    said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a})
+    stays = [w for w in said if w.startswith("Stays with each Person")]
+    assert len(stays) == 1 and "walking route" in stays[0] and "where its door leads" in stays[0], said
+    entity = _template(project)["entity"]
+    assert entity["behaviour_config"]["Health"] == {"max_hp": 30} and entity["behaviour_config"]["FleeFromTarget"] == {"speed": 3}
+    assert "Patrol" not in entity["behaviour_config"] and "SceneTransition" not in json.dumps(entity)
+    assert "Patrol" in entity.get("behaviours", []) and _entity(project, b).get("behaviour_config", {}).get("FleeFromTarget") == {"speed": 3}
+
+
+def test_the_game_does_not_warn_about_placed_from(root: Path) -> None:  # P2-1
+    from engine.scene_loader import SceneLoader
+
+    project = _open(root)
+    _place(project, 2)
+    project.save()
+    report = SceneLoader().validate_scene_file(str(root / project.path(project.current)))
+    assert not [w for w in report.warnings if "placed_from" in w], report.warnings
+
+
+def test_an_outside_change_to_another_field_of_the_same_template_is_kept(root: Path) -> None:  # P2-2
+    project = _open(root)
+    a, _b = _place(project, 2)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    _do(project, {"op": "update_template", "template": "person", "entity_id": a})
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    next(e for e in entries if e["id"] == "person")["entity"]["sprite"] = "assets/sprites/outside.png"
+    (root / PREFABS).write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    import os
+    later = (root / PREFABS).stat().st_mtime + 2
+    os.utime(root / PREFABS, (later, later))
+    project.save()
+    entity = next(e for e in json.loads((root / PREFABS).read_text(encoding="utf-8")) if e["id"] == "person")["entity"]
+    assert entity["scale"] == 2.0 and entity["sprite"] == "assets/sprites/outside.png"
+
+
+def test_ten_and_ten_point_zero_are_one_value_and_true_is_not_one(root: Path) -> None:  # P2-3
+    from engine.project_ops_templates import _same
+
+    assert _same(10, 10.0) and _same([1, {"a": 2}], [1.0, {"a": 2.0}]) and not _same(True, 1) and not _same(1, True)
+    assert not _same(0, False) and not _same("1", 1) and _same(None, None)
+    project = _open(root)
+    a, b = _place(project, 2)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 10}})
+    _do(project, {"op": "update_template", "template": "person", "entity_id": a})
+    _do(project, {"op": "set_entity_fields", "entity_id": b, "fields": {"scale": 10.0}})  # (what Studio's setting box writes)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 20}})
+    plan = project.template_plan("person", a)
+    assert plan.counts() == {"change": 1, "keep": 0, "follow": 0}  # (b still has the template's value)
+
+
+def test_the_window_uses_the_templates_as_the_game_does(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # P2-4 and the play-test
+    from types import SimpleNamespace
+
+    import engine.studio as studio_module
+
+    class Manager:
+        def __init__(self) -> None:
+            self.held: dict[str, dict] = {}
+
+        def put(self, entry: dict) -> None:
+            self.held[entry["id"]] = entry
+
+        def forget(self, tid: str) -> None:
+            self.held.pop(tid, None)
+
+    manager = Manager()
+    monkeypatch.setattr(studio_module, "get_prefab_manager", lambda: manager)
+    packs = root / "packs" / "extra" / "data"
+    packs.mkdir(parents=True)
+    (packs / "prefabs.json").write_text(json.dumps([{"id": "person", "display_name": "Pack Person", "tags": [], "entity": {"scale": 4}}]),
+                                        encoding="utf-8")
+    project = _open(root)
+    a, _b = _place(project, 2)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}},
+        {"op": "rename_template", "template": "sign", "name": "Notice"})
+    project.edit_scene(lambda s: _without_note(s, a))
+    _do(project, {"op": "make_template", "entity_id": a, "name": "Mine"})
+    window = SimpleNamespace(project=project)
+    studio_module.Studio._install_templates(window)  # type: ignore[arg-type]
+    assert "person" not in manager.held and manager.held["mine"]["entity"]["scale"] == 2.0  # (the pack's wins, as in the game)
+    assert manager.held["sign"]["display_name"] == "Notice"  # (a template as edited, unsaved)
+    project.undo()
+    project.undo()  # (the note is gone with the template)
+    studio_module.Studio._install_templates(window)  # type: ignore[arg-type]
+    assert "mine" not in manager.held
+
+
+def test_remove_template_refuses_tied_objects_encounter_sets_and_variants(root: Path) -> None:  # P2-5
+    project = _open(root)
+    _a, _b = _place(project, 2)
+    project.save()
+    _tie(root, project, _b)
+    project = _open(root)
+    with pytest.raises(ops.OpError, match="still used by"):
+        project.remove_template("person")  # (an object follows it)
+    _put_room(root, project, project.current, lambda d: next(e for e in d["entities"] if e["id"] == _b).update(prefab_id="sign"))
+    sets = root / "packs" / "extra" / "data"
+    sets.mkdir(parents=True)
+    (sets / "encounter_sets.json").write_text(json.dumps({"encounter_sets": [{"id": "set1", "enemy_prefab_ids": [{"prefab_id": "person"}]}]}),
+                                              encoding="utf-8")
+    project = _open(root)
+    with pytest.raises(ops.OpError, match="encounter set 'set1'"):
+        project.remove_template("person")
+    (sets / "encounter_sets.json").unlink()
+    (sets / "variant_patches.json").write_text(json.dumps([{"id": "v1", "base": "person"}]), encoding="utf-8")
+    with pytest.raises(ops.OpError, match="variant 'v1'"):
+        project.remove_template("person")
+    start = _bytes(root, project)
+    assert _bytes(root, project) == start and "person" in [e["id"] for e in json.loads((root / PREFABS).read_text(encoding="utf-8"))]
+
+
+def test_room_files_the_world_does_not_list_are_said(root: Path) -> None:  # P2-5
+    project = _open(root)
+    a, _b = _place(project, 2)
+    project.save()
+    folder = root / project.scenes_dir()
+    (folder / "orphan.json").write_text(json.dumps({"name": "Orphan", "entities": []}), encoding="utf-8")
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a})
+    assert any("doesn't list" in w and "orphan.json" in w for w in said), said
+
+
+def test_ids_a_note_still_names_are_not_given_again(root: Path) -> None:  # P2-6
+    project = _open(root)
+    a, b = _place(project, 2)
+    _do(project, {"op": "remove_template", "template": "person"})
+    project.save()
+    project.edit_scene(lambda s: _without_note(s, a))
+    _do(project, {"op": "make_template", "entity_id": a, "name": "Person"})
+    assert _template(project, "person_2") and "person" not in [e["id"] for e in project.data_document(PREFABS)["prefabs"]]
+    assert _entity(project, b)["placed_from"] == "person"  # (still names the removed one: never joins the new one)
+
+
+def test_two_templates_with_one_id_refuse_only_template_edits(root: Path) -> None:  # P3
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    twin = {"id": "person", "display_name": "Twin", "tags": [], "entity": {"name": "Twin"}}
+    (root / PREFABS).write_text(json.dumps([*entries, twin], indent=2) + "\n", encoding="utf-8")
+    project = _open(root)
+    player = next(e for e in project.scene()["entities"] if e.get("tag") == "player")
+    project.edit_scene(lambda s: ops.set_picture(s, player["id"], "assets/sprites/hero.png"))
+    project.save()  # (the player and rooms still save: as before)
+    saved = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    assert [e["id"] for e in saved].count("person") == 2 and saved[0]["entity"]["sprite"] == "assets/sprites/hero.png"
+    (a,) = _place(project, 1)
+    with pytest.raises(ops.OpError, match="two templates with the id 'person'"):
+        project.rename_template("person", "Other")
+    with pytest.raises(ops.OpError, match="two templates"):
+        project.make_template(a, "Mine")
+
+
+def test_a_template_made_from_an_object_gives_new_objects_its_name(root: Path) -> None:
+    project = _open(root)
+    (a,) = _place(project, 1)
+    project.edit_scene(lambda s: _without_note(s, a))
+    _do(project, {"op": "make_template", "entity_id": a, "name": "Grey Wolf"})
+    out = _do(project, {"op": "place_prefab", "prefab": "grey_wolf", "x": 300, "y": 300})
+    assert _entity(project, out["created"][0])["name"].startswith("Grey Wolf")
+
+
+def test_a_template_that_builds_on_another_is_named(root: Path) -> None:  # P3
+    project = _open(root)
+    a, _b = _place(project, 2)
+    project.save()
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    entries.append({"id": "elder", "display_name": "Elder", "tags": [], "base": "person", "entity": {"name": "Elder"}})
+    (root / PREFABS).write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    _tie(root, project, _b)
+    _put_room(root, project, project.current, lambda d: next(e for e in d["entities"] if e["id"] == _b).update(prefab_id="elder"))
+    project = _open(root)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a})
+    assert any("'elder' builds on 'Person'" in w and "1 object(s)" in w for w in said), said
+
+
+def test_a_tied_object_with_an_empty_picture_takes_the_templates(root: Path) -> None:  # P3
+    assert ops.owns({"sprite": None}, "sprite") is False and ops.owns({"sprite": "x.png"}, "sprite") is True
+    project = _open(root)
+    a, b = _place(project, 2)
+    project.save()
+    _tie(root, project, b, sprite=None)
+    project = _open(root)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"sprite": "assets/sprites/other.png"}})
+    plan = project.template_plan("person", a, settings=["sprite"])
+    assert plan.counts() == {"change": 0, "keep": 0, "follow": 1}
+
+
+def test_making_a_template_with_the_name_of_one_just_removed_is_not_taken_for_an_outside_change(root: Path) -> None:  # P3
+    project = _open(root)
+    (a,) = _place(project, 1)
+    project.edit_scene(lambda s: _without_note(s, a))
+    _do(project, {"op": "remove_template", "template": "sign"})
+    _do(project, {"op": "make_template", "entity_id": a, "name": "Sign"})
+    assert _template(project, "sign")["entity"]
+    project.save()
+
+
+def test_a_template_added_outside_with_the_same_id_is_never_written_over(root: Path) -> None:
+    project = _open(root)
+    (a,) = _place(project, 1)
+    project.edit_scene(lambda s: _without_note(s, a))
+    project.data_document(PREFABS)  # (read now)
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    (root / PREFABS).write_text(json.dumps([*entries, {"id": "fresh", "display_name": "Fresh", "tags": [], "entity": {}}], indent=2) + "\n",
+                                encoding="utf-8")
+    with pytest.raises(ops.OpError, match="added by something else"):
+        project.make_template(a, "Fresh")
+
+
+def test_the_file_is_written_whole_when_it_is_gone_and_the_time_it_was_read_counts(root: Path) -> None:
+    project = _open(root)
+    a, _b = _place(project, 2)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    _do(project, {"op": "update_template", "template": "person", "entity_id": a})
+    (root / PREFABS).unlink()
+    project.save()
+    saved = {e["id"]: e for e in json.loads((root / PREFABS).read_text(encoding="utf-8"))}
+    assert saved["person"]["entity"]["scale"] == 2.0 and "player" in saved
+    # something else adds an entry after the project opened but before the templates were first read: kept, with a backup
+    project = _open(root)
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    (root / PREFABS).write_text(json.dumps([*entries, {"id": "well", "display_name": "Well", "tags": [], "entity": {}}], indent=2) + "\n",
+                                encoding="utf-8")
+    import os
+    later = (root / PREFABS).stat().st_mtime + 2
+    os.utime(root / PREFABS, (later, later))
+    (b,) = _place(project, 1)
+    project.edit_scene(lambda s: _without_note(s, b))
+    _do(project, {"op": "make_template", "entity_id": b, "name": "Fresh Face"})
+    project.save()
+    assert "well" in [e["id"] for e in json.loads((root / PREFABS).read_text(encoding="utf-8"))]
+    assert (root / "assets/prefabs.json.outside-change.bak").is_file()
+
+
+def test_a_damaged_room_stops_studios_own_call_too(root: Path) -> None:
+    project = _open(root)
+    _do(project, {"op": "add_room", "label": "Second"})
+    (a,) = _place(project, 1)
+    project.save()
+    project = _open(root)
+    other = next(p for k, _l, p in project.rooms() if k != project.current)
+    (root / other).write_bytes(b"{not json")
+    start = _bytes(root, project)
+    with pytest.raises(ops.OpError, match="can't be read"):
+        project.update_template("person", a)
+    with pytest.raises(ops.OpError, match="can't be read"):
+        project.template_plan("person", a)
+    assert _bytes(root, project) == start
+
+
+def test_a_variant_is_said_and_the_template_view_lists_dead_notes_and_rows(root: Path) -> None:
+    project = _open(root)
+    a, b = _place(project, 2)
+    _do(project, {"op": "set_entity_fields", "entity_id": b, "fields": {"variant_id": "elite"}},
+        {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    said = _notes(project, {"op": "update_template", "template": "person", "entity_id": a})
+    assert any("use a variant (elite)" in w for w in said), said
+    rows = ops.changed_rows([{"item": "Bone"}, {"item": "Fang"}], [{"item": "Bone"}, {"item": "Wolf Pelt"}])
+    assert rows == ["+ Wolf Pelt", "- Fang"]
+    _do(project, {"op": "remove_template", "template": "person"})
+    assert {u["gone"] for u in project.template_uses() if u["template"] == "person"} == {True}

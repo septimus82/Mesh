@@ -68,6 +68,7 @@ DEFAULT_ENTITY: dict[str, Any] = {
 }
 
 KNOWN_EXTRA_FIELDS = {
+    "placed_from",
     "cast_shadow",
     "shadow_enabled",
     "picture_hidden",

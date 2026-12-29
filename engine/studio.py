@@ -355,9 +355,15 @@ class Studio(InspectorMixin, SoundMixin):
 
         doc = self.project.data.get(PREFABS)
         held = doc.get("prefabs") if isinstance(doc, dict) else None
-        for entry in held if isinstance(held, list) else ():
-            if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"] != "player":
-                get_prefab_manager().put(copy.deepcopy(entry))  # (the shared player has its own way in, above)
+        packs = set(self.project.pack_templates())  # (the game reads a pack's template after the project's: the pack's wins)
+        now = {e["id"]: e for e in held if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"] != "player"
+               and e["id"] not in packs} if isinstance(held, list) else {}
+        manager = get_prefab_manager()
+        for gone in getattr(self, "_installed_templates", set()) - set(now):
+            manager.forget(gone)  # (made here and undone: the window doesn't keep it)
+        for entry in now.values():
+            manager.put(copy.deepcopy(entry))  # (the shared player has its own way in, above)
+        self._installed_templates = set(now)
 
     def _install_quests(self) -> None:
         """The play-test uses the quests as edited, saved or not (the quest manager reads the document Studio holds)."""

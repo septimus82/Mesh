@@ -569,6 +569,11 @@ without a line here.
   is an entry of the same file and is saved with the same rule as any template: only changed entries are written, onto the file as
   it is at that moment, with the order, spacing and unknown fields of the rest kept (the player entry no longer moves to the front
   and nothing is re-sorted). `read_project` lists `templates` (with how many objects are made from each and follow it).
+  What stays with each object is one table by behaviour (`PLACE_KEYS`, `PLACE_WHOLE`: routes, whoever of the room is named,
+  doors whole, lights, unlock events, a daily schedule, "Show when"), named once in plain words ("Stays with each Wolf: walking
+  route, whom it follows"); answers a quest listens to stay with the original; the template is checked as the game loads it
+  before it is written; two objects with one id in a room, and two templates with one id, refuse the change; `remove_template`
+  also refuses while an encounter set or a pack's variant names it. `template_plan` gives the same plan and `notices()`.
   Limits: no form yet; objects placed before this have no note and stay unconnected; a variant (`variant_id`) may set some of
   the settings on top (said); `mesh validate` doesn't read templates.
 - **Items panel** - Studio, Objects tools, **Items...**: the project's items with their pictures and a search; **+ New item**; a

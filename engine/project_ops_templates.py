@@ -23,19 +23,22 @@ A *setting* is one top-level field of the object (``scale``), one setting of one
 behaviour being there at all (``+Loot``). Lists and conversations are compared whole: a copy whose loot differs by one
 row keeps its whole loot. Never copied: who and where an object is (``id``, ``name``, ``x``, ``y``, ``elevation``, its
 walking route, ``layer``), its link to its template and variant. Not copied either, and said: settings that belong to
-the room it stands in (a flag it shows when, whom it follows or hurts, where a door leads).
+the place it stands in (``PLACE_KEYS``, ``PLACE_WHOLE``: routes and anything with coordinates, whoever or whatever of the
+room is named, doors whole, which lights and levers, a flag it shows when, a daily schedule); a test goes through every
+setting of every behaviour and demands each is sorted into one side or the other.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 from engine import project_data
-from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug
-from engine.project_ops_quests import free_id
+from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug, way_out_of_a_shared_id
+from engine.project_ops_quests import answers_of, free_id
 
 SPEC = project_data.DATA_FILES[project_data.PREFABS]
 MISSING: Any = object()  # (a setting the object doesn't have)
@@ -43,7 +46,46 @@ MISSING: Any = object()  # (a setting the object doesn't have)
 NEVER = frozenset({"id", "name", "x", "y", "elevation", "patrol_points", "patrol_speed", "placed_from", "prefab_id",
                    "variant_id", "layer"})
 ROOM_FIELDS = frozenset({"require_flags", "forbid_flags", "follow_target", "spawn_id", "trigger_target"})
-ROOM_KEYS = frozenset({"follow_target", "target_name", "collect_by_name", "target_entity_id", "target_spawn", "target_scene"})
+# What belongs to the place an object stands in, not to the object: it stays with each object and is never copied. By behaviour
+# (the keys of its settings) and whole behaviours (a door: where it leads and where it arrives go together).
+PLACE_WHOLE = frozenset({"NpcSchedule", "SceneExit", "SceneTransition"})
+PLACE_KEYS: dict[str, tuple[str, ...]] = {
+    "ActionListRunner": ("require_flags", "forbid_flags", "actions"),
+    "BreedingShrineZone": ("trigger_target",),
+    "ChaseTarget": ("target_entity_id",),
+    "Collectible": ("collect_by_name",),
+    "ConditionalActivator": ("require_flags", "forbid_flags"),
+    "DamageOnTouch": ("target_name",),
+    "Dialogue": ("require_flags", "forbid_flags"),
+    "DoorLock": ("unlock_event",),
+    "FleeFromTarget": ("threat_entity_id",),
+    "FloorRoute": ("route",),
+    "FollowPath": ("target_name", "goal_x", "goal_y"),
+    "FollowTarget": ("follow_target",),
+    "MessageOnZoneEnter": ("zone_name",),
+    "MonsterEncounterZone": ("trigger_target",),
+    "Patrol": ("patrol_points", "patrol_speed"),
+    "PatrolChase": ("patrol_points", "patrol_speed", "patrol_tag", "target_entity_id"),
+    "PatrolPath": ("waypoints", "waypoint_tag"),
+    "PatternAttacker": ("require_flag",),
+    "SequencePlayer": ("steps",),
+    "SetGameStateOnEvent": ("require_flags", "forbid_flags"),
+    "ToggleSceneLights": ("group", "indices"),
+    "TriggerVolume": ("polygon", "target_name"),
+    "TriggerZone": ("trigger_target",),
+}
+# What each of them is, in the words a notice uses ("Stays with each Wolf: walking route, whom it follows").
+_PLACE_WORDS = {
+    "patrol_points": "walking route", "patrol_speed": "walking route", "waypoints": "walking route", "route": "walking route",
+    "goal_x": "walking route", "goal_y": "walking route", "polygon": "walking route", "steps": "walking route",
+    "waypoint_tag": "walking route", "patrol_tag": "walking route", "follow_target": "whom it follows",
+    "target_name": "whom it targets", "target_entity_id": "whom it targets", "threat_entity_id": "whom it flees from",
+    "collect_by_name": "what it collects", "zone_name": "which place it reports", "trigger_target": "whom it reacts to",
+    "actions": "what it does to others", "require_flags": "when it shows", "forbid_flags": "when it shows",
+    "require_flag": "when it shows", "unlock_event": "what unlocks it", "group": "which lights it switches",
+    "indices": "which lights it switches", "spawn_id": "where its door arrives", "NpcSchedule": "its daily schedule",
+    "SceneExit": "where its door leads", "SceneTransition": "where its door leads",
+}
 _INHERITS = ("base", "base_prefab_id")
 
 
@@ -54,11 +96,34 @@ def templates_of(doc: Doc) -> list[tuple[str, Doc]]:
     return [(i, e) for i, _k, e in project_data.members(doc, SPEC)]
 
 
+def no_twins(doc: Doc) -> None:
+    """A change to the templates is refused while two of them have one id (the game uses one of them; which one an edit would
+    mean isn't known). Saving a player's change and the rooms still works: only an edit of the templates is refused."""
+    ids = [i for i, _e in templates_of(doc)]
+    twice = next((i for i in ids if ids.count(i) > 1), None)
+    if twice is not None:
+        raise OpError(f"{SPEC.rel} has two templates with the id '{twice}', so a template can't be changed until one of them is "
+                      "removed or given another id in that file. Nothing was changed.")
+
+
+def check_entry(entry: Doc) -> None:
+    """The template as it would be written, checked as the game reads the file (``prefab.schema.json``): an entry the game
+    can't load would make the game unable to load any template."""
+    from engine.schema_validation import SchemaValidationError, validate  # noqa: PLC0415
+
+    try:
+        validate([entry], "prefab.schema.json", SPEC.rel)
+    except SchemaValidationError as err:
+        raise OpError(f"The template '{entry.get('id')}' would not load in the game ({err}), so nothing was changed. Take "
+                      "away the setting it names or give it a value of the right kind.") from err
+
+
 def find_template(doc: Doc, ref: Any, packs: Mapping[str, str] | None = None) -> tuple[str, Doc]:
     """The template ``ref`` names: its id, or its name when exactly one has it. One a pack brings is refused, in words (the
     game reads packs after the project's file, so a pack's id wins over an entry of the file that has it too)."""
     text = str(ref if ref is not None else "").strip()
     packs = packs or {}
+    no_twins(doc)
     found = templates_of(doc)
     if text in packs:
         raise OpError(f"The template '{text}' comes from the pack '{packs[text]}', so it can't be changed or removed here: "
@@ -111,9 +176,13 @@ def _taken_names(doc: Doc, skip: str | None = None) -> set[str]:
     return {str(e.get("display_name") or "").strip().lower() for i, e in templates_of(doc) if i != skip}
 
 
-def add_template_to(doc: Doc, name: Any, source: Doc, packs: Mapping[str, str] | None = None) -> tuple[Doc, str]:
+def add_template_to(doc: Doc, name: Any, source: Doc, packs: Mapping[str, str] | None = None,
+                    named: Collection[str] = (), heard: Collection[str] = ()) -> tuple[Doc, str]:
     """``doc`` with a new template (last) made from the object ``source``: its settings but for who and where it is and what
-    belongs to its room. Returns ``(document, id)``; the id is made from the name once and never changes."""
+    belongs to its place. Returns ``(document, id)``; the id is made from the name once and never changes, and isn't one
+    an object's note still names (``named``: a template that was removed leaves copies that name it). ``heard``: answer ids
+    a quest listens to: the template's conversation doesn't take them (that quest stays with the original)."""
+    no_twins(doc)
     title = _name(name)
     if source.get("prefab_id"):
         raise OpError(f"This object already follows the template '{source.get('prefab_id')}': change that one, or place "
@@ -123,15 +192,15 @@ def add_template_to(doc: Doc, name: Any, source: Doc, packs: Mapping[str, str] |
                       "from this object); a new template is made from an object that has none.")
     if title.lower() in _taken_names(doc):
         raise OpError(f"There is a template called '{title}' already: give the new one another name.")
-    taken = {i for i, _e in templates_of(doc)} | set(packs or {})
+    taken = {i for i, _e in templates_of(doc)} | set(packs or {}) | set(named)
     tid = free_id(slug(title), taken)
     out = copy.deepcopy(doc)
-    settings = {label: value for label, value in settings_of(source).items()}
-    entity: Doc = {}
-    apply_settings(entity, settings.items())
+    entity: Doc = {"name": title}  # (an object placed from it is called what the template is)
+    apply_settings(entity, settings_of(without_links(source, heard)[0]).items())
     own_tags = [t for t in (source.get("tags") or []) if isinstance(t, str) and t.strip()] if isinstance(source.get("tags"), list) else []
-    out.setdefault(SPEC.key, []).append({"id": tid, "display_name": title, "tags": own_tags or ["custom"],
-                                         "metadata": {"author": "project"}, "entity": entity})
+    entry = {"id": tid, "display_name": title, "tags": own_tags or ["custom"], "metadata": {"author": "project"}, "entity": entity}
+    check_entry(entry)
+    out.setdefault(SPEC.key, []).append(entry)
     return out, tid
 
 
@@ -156,12 +225,15 @@ def replace_entry(doc: Doc, tid: str, entry: Doc) -> Doc:
     raise OpError(f"There is no template '{tid}'.")
 
 
-def remove_from(doc: Doc, ref: Any, uses: list[Doc], packs: Mapping[str, str] | None = None) -> Doc:
+def remove_from(doc: Doc, ref: Any, uses: list[Doc], packs: Mapping[str, str] | None = None,
+                elsewhere: Iterable[str] = ()) -> Doc:
     """``doc`` without the template ``ref``; refused, with the places, while a tied object (or another template that
-    builds on it) would lose what it takes from it. Copies keep their note, which then names nothing."""
+    builds on it, or a place named in ``elsewhere``: an encounter set, a pack's variant) would lose what it takes from it.
+    Copies keep their note, which then names nothing."""
     tid, _entry = find_template(doc, ref, packs)
     _own_template(tid)
     where = list(dict.fromkeys(u["place"] for u in uses if u["template"] == tid and u["kind"] == "tied"))
+    where += list(elsewhere)
     for other, entry in templates_of(doc):
         if any(entry.get(k) == tid for k in _INHERITS):
             where.append(f"the template '{other}' builds on it")
@@ -173,12 +245,68 @@ def remove_from(doc: Doc, ref: Any, uses: list[Doc], packs: Mapping[str, str] | 
     return out
 
 
+def without_links(entity: Doc, heard: Collection[str]) -> tuple[Doc, int]:
+    """A copy of ``entity`` whose answers don't have the ids a quest listens to (``heard``): that quest stays with the original
+    object. With how many were taken out."""
+    out = copy.deepcopy(entity)
+    n = 0
+    for answer in answers_of(out):
+        if answer.get("id") in heard:
+            answer.pop("id", None)
+            n += 1
+    return out, n
+
+
+def _row(item: Any) -> str:
+    if isinstance(item, dict):
+        for key in ("name", "item", "item_id", "id", "text", "type"):
+            if isinstance(item.get(key), str) and item[key]:
+                return str(item[key])
+    text = item if isinstance(item, str) else json.dumps(item, ensure_ascii=False)
+    return text if len(text) <= 60 else text[:59] + "..."
+
+
+def changed_rows(old: Any, new: Any) -> list[str]:
+    """For a setting that is a list: what the new one has that the old hasn't (``+ Wolf Pelt``) and what it lacks (``- Bone``),
+    as the rows of a table in a form would show. Not a list on both sides: none."""
+    if not isinstance(old, list) or not isinstance(new, list):
+        return []
+    added = [x for x in new if not any(_same(x, y) for y in old)]
+    gone = [x for x in old if not any(_same(x, y) for y in new)]
+    return [f"+ {_row(x)}" for x in added] + [f"- {_row(x)}" for x in gone]
+
+
 # --- settings -----------------------------------------------------------------------------------------------------
 def _same(a: Any, b: Any) -> bool:
-    """Equal as JSON (1 and 1.0 and true are three different values: an object that has its own keeps it)."""
+    """Equal as the game reads them: numbers as numbers (10 and 10.0 are one value, which Studio's setting box turns one
+    into the other), and ``true`` is not 1."""
     if a is MISSING or b is MISSING:
         return a is b
-    return json.dumps(a, sort_keys=True, ensure_ascii=False) == json.dumps(b, sort_keys=True, ensure_ascii=False)
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a == b
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    return type(a) is type(b) and bool(a == b)
+
+
+def _bound(name: str, key: str) -> bool:
+    return name in PLACE_WHOLE or key in PLACE_KEYS.get(name, ())
+
+
+def place_words(labels: Iterable[str]) -> list[str]:
+    """What the settings ``labels`` (as ``settings_of`` spells them) are, in plain words, each once."""
+    found: list[str] = []
+    for label in labels:
+        name = label[1:] if label.startswith("+") else label.split(".", 1)[0]
+        key = label.split(".", 1)[1] if "." in label else label
+        word = _PLACE_WORDS.get(key) or _PLACE_WORDS.get(name) or key.replace("_", " ")
+        if word not in found:
+            found.append(word)
+    return found
 
 
 def _bname(item: Any) -> str | None:
@@ -197,19 +325,16 @@ def settings_of(entity: Doc, *, room_bound: bool = False) -> dict[str, Any]:
         if (key in ROOM_FIELDS) is room_bound:
             out[key] = copy.deepcopy(value)
     behaviours = entity.get("behaviours")
-    if not room_bound:
-        for item in behaviours if isinstance(behaviours, list) else ():
-            name = _bname(item)
-            if name is not None and f"+{name}" not in out:
-                out[f"+{name}"] = copy.deepcopy(item)
+    for item in behaviours if isinstance(behaviours, list) else ():
+        name = _bname(item)
+        if name is not None and f"+{name}" not in out and (name in PLACE_WHOLE) is room_bound:
+            out[f"+{name}"] = copy.deepcopy(item)
     config = entity.get("behaviour_config")
     for name, cfg in config.items() if isinstance(config, dict) else ():
-        if isinstance(cfg, dict):
+        if isinstance(cfg, dict):  # (a behaviour's settings that are no object are no setting: left out)
             for key, value in cfg.items():
-                if (key in ROOM_KEYS) is room_bound:
+                if _bound(str(name), str(key)) is room_bound:
                     out[f"{name}.{key}"] = copy.deepcopy(value)
-        elif not room_bound:
-            out[str(name)] = copy.deepcopy(cfg)
     return out
 
 
@@ -281,7 +406,7 @@ def owns(entity: Doc, label: str) -> bool:
     if "." in label:
         config = entity.get("behaviour_config")
         return isinstance(config, dict) and label.split(".", 1)[0] in config
-    return label in entity
+    return label in entity and not (label == "sprite" and entity[label] is None)  # (an empty picture takes the template's)
 
 
 # --- the plan: one computation for what is said and what is done -----------------------------------------------------
@@ -290,6 +415,7 @@ class Setting:
     label: str
     old: Any
     new: Any
+    rows: list[str] = field(default_factory=list)  # for a list: what was added and taken away (``+ Wolf Pelt``)
 
 
 @dataclass
@@ -314,6 +440,25 @@ class Plan:
     keeps: list[Spot] = field(default_factory=list)  # copies or tied objects with their own value
     follows: list[Spot] = field(default_factory=list)  # tied objects: change by themselves, no room edited
     variants: list[tuple[str, str, str]] = field(default_factory=list)  # (room, object, variant) tied or copied, with a variant
+    unlinked: int = 0  # answers a quest listens to, left out of the conversation the template takes
+    inheritors: list[tuple[str, int]] = field(default_factory=list)  # (template that builds on this one, objects that follow it)
+
+    def notices(self) -> list[str]:
+        """What is said besides the changes, in plain words (the same for a preview and for the change itself)."""
+        out: list[str] = []
+        if self.left_out:
+            out.append(f"Stays with each {self.title}: {', '.join(place_words(s.label for s in self.left_out))}.")
+        if self.unlinked:
+            out.append(f"{self.unlinked} answer(s) a quest listens to stay with the original: the template and the copies get the "
+                       "conversation without that link.")
+        if self.variants:
+            names = ", ".join(sorted({v for _r, _n, v in self.variants}))
+            out.append(f"{len(self.variants)} object(s) use a variant ({names}), which may set some of these on top: they keep "
+                       "what the variant sets.")
+        for other, n in self.inheritors:
+            out.append(f"The template '{other}' builds on '{self.title}', so it changes with it, and so do its {n} object(s) "
+                       "unless they have their own value.")
+        return out
 
     def counts(self) -> Doc:
         """Objects, not settings: ``{"change", "keep", "follow"}`` (an object that keeps one setting and changes another is
@@ -330,15 +475,19 @@ def differences(old: Doc, new: Doc) -> list[Setting]:
     """The settings that differ between two objects' settings, in the order of the old one then the new one's."""
     a, b = settings_of(old), settings_of(new)
     labels = [*a, *(k for k in b if k not in a)]
-    return [Setting(k, a.get(k, MISSING), b.get(k, MISSING)) for k in labels if not _same(a.get(k, MISSING), b.get(k, MISSING))]
+    return [Setting(k, a.get(k, MISSING), b.get(k, MISSING), changed_rows(a.get(k), b.get(k)))
+            for k in labels if not _same(a.get(k, MISSING), b.get(k, MISSING))]
 
 
 def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], rooms: Mapping[str, Doc],
-                chosen: Iterable[str] | None = None) -> Plan:
+                chosen: Iterable[str] | None = None, heard: Collection[str] = (),
+                templates: Iterable[tuple[str, Doc]] = ()) -> Plan:
     """What "use this object's settings for the template" does. ``source``: the object (a copy of the template, or one tied
     to it), at ``source_at`` = ``(room key, object id)``; ``rooms``: every room as the project has it now (the
     template as it is in the open project: a second change compares with the new one). ``chosen``: the labels to take (None:
-    every one that differs)."""
+    every one that differs). ``heard``: answer ids a quest listens to, which the template and copies don't take from the
+    object. ``templates``: every template, to find those that build on this one. A selection that has only settings that
+    belong to the place gives a plan with no ``settings`` and its ``left_out``, to say so before anything is done."""
     _own_template(tid)
     old = _entity(entry, tid)
     if any(entry.get(k) for k in _INHERITS):
@@ -351,6 +500,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
     else:
         raise OpError(f"'{source.get('name') or source.get('id')}' wasn't made from the template '{tid}' and doesn't follow "
                       "it: choose one of its objects.")
+    seen, unlinked = without_links(seen, heard)
     found = differences(old, seen)
     asked = list(chosen) if chosen is not None else None
     if asked is not None:
@@ -360,16 +510,21 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
                           f"object has changed from the template. Settings that differ: {', '.join(s.label for s in found) or 'none'}.")
         found = [s for s in found if s.label in asked]
     left = [Setting(k, a, b) for k, a, b in _room_differences(old, seen)]
-    plan = Plan(tid, str(entry.get("display_name") or tid), found, left)
-    if not found:
-        raise OpError(f"There is nothing to take: this object has the template '{plan.title}'s settings already"
-                      + (" (what differs belongs to its room, which isn't copied)." if left else "."))
+    plan = Plan(tid, str(entry.get("display_name") or tid), found, left, unlinked=unlinked)
+    if not found and not left:
+        raise OpError(f"There is nothing to take: this object has the template '{plan.title}'s settings already.")
+    builds = [i for i, e in templates if any(e.get(k) == tid for k in _INHERITS)]
     for key, scene in rooms.items():
-        for entity in entities(scene):
-            if (key, entity.get("id")) == source_at:
-                continue
+        every = entities(scene) if found else []
+        for entity in every:
             tied = entity.get("prefab_id") == tid
             if not tied and entity.get("placed_from") != tid:
+                continue
+            twins = [n for n, e in enumerate(every) if e.get("id") == entity.get("id")]
+            if len(twins) > 1:  # (a change by that id would reach them all, or the wrong one: refused as any other edit is)
+                who = ", ".join(f"'{every[n].get('name')}' (place {n})" for n in twins)
+                raise OpError(f"{len(twins)} objects have the id '{entity.get('id')}': {who}. " + way_out_of_a_shared_id(twins))
+            if (key, entity.get("id")) == source_at:
                 continue
             name = str(entity.get("name") or entity.get("id"))
             if entity.get("variant_id"):
@@ -388,6 +543,9 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
                 else:
                     spot.own = have.get(s.label, MISSING)
                     plan.keeps.append(spot)
+    for other in builds:
+        n = sum(1 for scene in rooms.values() for e in entities(scene) if e.get("prefab_id") == other)
+        plan.inheritors.append((other, n))
     return plan
 
 
@@ -429,9 +587,9 @@ def _apply_to_scene(scene: Doc, spots: list[Spot]) -> Doc:
 
 
 # --- where templates are used -----------------------------------------------------------------------------------------
-def template_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str]) -> list[Doc]:
-    """Every object made from a template: ``{"template", "kind", "room", "who", "place"}``; ``kind`` is ``copy`` (a note) or
-    ``tied`` (a ``prefab_id``)."""
+def template_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], known: Collection[str] | None = None) -> list[Doc]:
+    """Every object made from a template: ``{"template", "kind", "room", "who", "place", "id", "gone"}``; ``kind`` is ``copy``
+    (a note) or ``tied`` (a ``prefab_id``); ``gone``: the template isn't in ``known`` any more (a note that names nothing)."""
     found: list[Doc] = []
     for key, scene in rooms.items():
         for entity in entities(scene):
@@ -439,8 +597,9 @@ def template_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str]) -> list[D
             for field_, kind in (("prefab_id", "tied"), ("placed_from", "copy")):
                 value = entity.get(field_)
                 if isinstance(value, str) and value:
-                    found.append({"template": value, "kind": kind, "room": key, "who": who,
-                                  "place": f"{labels.get(key) or key}: {who}"})
+                    found.append({"template": value, "kind": kind, "room": key, "who": who, "id": entity.get("id"),
+                                  "place": f"{labels.get(key) or key}: {who}",
+                                  "gone": known is not None and value not in known})
                     break
     return found
 

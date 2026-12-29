@@ -356,7 +356,7 @@ class Project:
         if rel not in self.data:
             spec = project_data.DATA_FILES[rel]
             try:
-                doc, existed = project_data.read(self.root, spec)
+                doc, existed = project_data.read(self.root, spec, twice_ok=spec.bare)
             except project_data.DataError as err:
                 raise ops.OpError(str(err)) from err
             # (when it was read, for ``save`` to notice a change made outside since; 0.0 for a file there was none of:
@@ -627,7 +627,26 @@ class Project:
         (``kind``: ``copy`` for a note, ``tied`` for a ``prefab_id``). ``strict``: refused while a room can't be read."""
         broken = set(self.unreadable_rooms())
         rooms = self._every_room() if strict else {key: self.scene(key) for key, _l, _p in self.rooms() if key not in broken}
-        return ops.template_uses(rooms, {key: label for key, label, _path in self.rooms()})
+        known = {i for i, _e in ops.templates_of(self.data_document(project_data.PREFABS))} | set(self.pack_templates())
+        return ops.template_uses(rooms, {key: label for key, label, _path in self.rooms()}, known)
+
+    def _unlisted_rooms(self) -> list[str]:
+        """Room files in the folder of the world's rooms that the world doesn't list (nothing here reads or changes them)."""
+        listed = {self.path(key) for key, _label, _path in self.rooms()}
+        found = []
+        for path in sorted((self.root / self.scenes_dir()).glob("*.json")):
+            rel = path.relative_to(self.root).as_posix()
+            try:
+                if rel not in listed and '"entities"' in path.read_text(encoding="utf-8"):
+                    found.append(rel)
+            except (OSError, ValueError):
+                continue
+        return found
+
+    def _say_unlisted(self) -> None:
+        if (left := self._unlisted_rooms()):
+            self.notices.append(f"{len(left)} room file(s) the world doesn't list were not looked at ({', '.join(left[:3])}"
+                                f"{', ...' if len(left) > 3 else ''}): objects made from a template there are not changed.")
 
     def template_plan(self, template: Any, entity_id: str, room: str | None = None, settings: Any = None) -> ops.Plan:
         """What ``update_template`` would do, without doing it: the settings it takes, and every object it changes, leaves
@@ -640,7 +659,8 @@ class Project:
         chosen = [settings] if isinstance(settings, str) and settings != "all" else (None if settings in (None, "all") else settings)
         if chosen is not None and (not isinstance(chosen, list) or not all(isinstance(c, str) for c in chosen)):
             raise ops.OpError("'settings' is a list of setting names (as template_plan lists them), or \"all\".")
-        return ops.plan_update(tid, entry, source, (key, str(source.get("id"))), self._every_room(), chosen)
+        return ops.plan_update(tid, entry, source, (key, str(source.get("id"))), self._every_room(), chosen,
+                               self.listened_answers(), ops.templates_of(self.data_document(project_data.PREFABS)))
 
     def make_template(self, entity_id: str, name: str, room: str | None = None) -> str:
         """Make a template from an object (``room``: default the current one; ``entity_id``: its id or unique name), and the
@@ -654,10 +674,15 @@ class Project:
         spec = project_data.DATA_FILES[project_data.PREFABS]
         with self.transaction():
             source = ops.find_entity(self.scene(key), entity_id)
+            self._every_room()  # (a note in a room that can't be read may name an id: refused, as an update is)
+            named = {u["template"] for u in self.template_uses(strict=True)}
+            heard = self.listened_answers()
+            unlinked = ops.without_links(source, heard)[1]
 
             def make(doc: Doc) -> tuple[Doc, str]:
-                out, tid = ops.add_template_to(doc, name, source, packs)
-                clash = [e for e in project_data.outside_entries(self.root, spec, doc) if e["id"] == tid]
+                out, tid = ops.add_template_to(doc, name, source, packs, named, heard)
+                known = {i for i, _e in ops.templates_of(self._data_base.get(project_data.PREFABS) or {})}
+                clash = [e for e in project_data.outside_entries(self.root, spec, doc) if e["id"] == tid and tid not in known]
                 if clash:  # (something else put one with that id on the file since it was read: not written over unseen)
                     raise ops.OpError(f"{spec.rel} already has a template with the id '{tid}', added by something else since "
                                       "Studio read it. Use another name, or reopen the project to see it.")
@@ -671,6 +696,9 @@ class Project:
                 return ops._checked(scene, out)
 
             self.edit_scene(note, key)
+            if unlinked:
+                self.notices.append(f"{unlinked} answer(s) a quest listens to stay with the original: the template's "
+                                    "conversation doesn't have that link.")
         return made
 
     def update_template(self, template: Any, entity_id: str, room: str | None = None, settings: Any = None) -> None:
@@ -682,20 +710,17 @@ class Project:
         are never copied. One undo step over every room."""
         with self.transaction():
             plan = self.template_plan(template, entity_id, room, settings)
+            if not plan.settings:
+                raise ops.OpError(f"There is nothing to take: what differs belongs to the place the object stands in, which "
+                                  f"isn't copied. {' '.join(plan.notices())}")
             tid, entry = ops.find_template(self.data_document(project_data.PREFABS), plan.template, {})
             after = {**entry, "entity": ops.template_entity_after(entry, plan)}
+            ops.check_entry(after)  # (the game must still be able to load it)
             self._edit_data(project_data.PREFABS, lambda doc: (ops.replace_entry(doc, tid, after), None))
             for key in plan.rooms():
                 self.edit_scene(functools.partial(_apply_spots, spots=[s for s in plan.changes if s.room == key]), key)
-            def shown(value: Any) -> str:
-                return "(none)" if value is ops.MISSING else json.dumps(value, ensure_ascii=False)
-
-            for item in plan.left_out:  # (what is said besides the summary: what was left out, and why)
-                self.notices.append(f"'{item.label}' belongs to the room the object stands in, so it wasn't copied "
-                                    f"({shown(item.old)} -> {shown(item.new)}).")
-            if plan.variants:
-                self.notices.append(f"{len(plan.variants)} object(s) use a variant ({', '.join(sorted({v for _r, _n, v in plan.variants}))}) "
-                                    "which may set some of these on top: they keep what the variant sets.")
+            self.notices.extend(plan.notices())  # (what is said besides the summary: what stays, and why)
+            self._say_unlisted()
 
     def rename_template(self, template: Any, name: str) -> None:
         """Show a template under another name. Its id, and every object made from it, are untouched."""
@@ -705,9 +730,38 @@ class Project:
     def remove_template(self, template: Any) -> None:
         """Remove a template (its id or name). Refused, with the places, while an object follows it (it would lose its
         settings) and while a room can't be read; copies keep a note that names nothing. A template a pack brings can't be
-        removed."""
+        removed. Also refused while an encounter set names it, or a pack's variant is made on it."""
         packs = self.pack_templates()
-        self._edit_data(project_data.PREFABS, lambda doc: (ops.remove_from(doc, template, self.template_uses(strict=True), packs), None))
+
+        def remove(doc: Doc) -> tuple[Doc, None]:
+            tid = ops.find_template(doc, template, packs)[0]
+            return ops.remove_from(doc, tid, self.template_uses(strict=True), packs, self._named_elsewhere(tid)), None
+
+        self._edit_data(project_data.PREFABS, remove)
+        self._say_unlisted()
+
+    def _named_elsewhere(self, tid: str) -> list[str]:
+        """Where besides objects the template ``tid`` is named: encounter sets (``enemy_prefab_ids``) and variants made on it
+        (a pack's ``variant_patches.json``), as ``file: id`` for the refusal."""
+        found: list[str] = []
+        for path in sorted((self.root / "packs").glob("*/data/encounter_sets.json")):
+            try:
+                data = read_json(path)
+            except (OSError, ValueError):
+                continue
+            for item in (data.get("encounter_sets") if isinstance(data, dict) else None) or []:
+                names = [e.get("prefab_id") if isinstance(e, dict) else e for e in (item.get("enemy_prefab_ids") or [] if isinstance(item, dict) else [])]
+                if tid in names:
+                    found.append(f"the encounter set '{item.get('id')}' ({path.relative_to(self.root).as_posix()})")
+        for path in sorted((self.root / "packs").glob("*/data/variant_patches.json")):
+            try:
+                data = read_json(path)
+            except (OSError, ValueError):
+                continue
+            for item in data if isinstance(data, list) else ():
+                if isinstance(item, dict) and tid in (item.get("base"), item.get("base_prefab_id")):
+                    found.append(f"the variant '{item.get('id')}' ({path.relative_to(self.root).as_posix()})")
+        return found
 
     def quest_uses(self, doc: Doc | None = None, *, unread: bool = False) -> list[Doc]:
         """Every place that names a quest, as ``{"quest", "place"}``: an object's setting or event filter, a step of

@@ -237,15 +237,21 @@ from engine.project_ops_quests import start_of as start_of
 from engine.project_ops_quests import steps_gone as steps_gone
 from engine.project_ops_quests import unlink_in as unlink_in
 from engine.project_ops_templates import MISSING as MISSING
+from engine.project_ops_templates import PLACE_KEYS as PLACE_KEYS
+from engine.project_ops_templates import PLACE_WHOLE as PLACE_WHOLE
 from engine.project_ops_templates import Plan as Plan
 from engine.project_ops_templates import Setting as Setting
 from engine.project_ops_templates import Spot as Spot
 from engine.project_ops_templates import _apply_to_scene as _apply_to_scene
 from engine.project_ops_templates import add_template_to as add_template_to
 from engine.project_ops_templates import apply_settings as apply_settings
+from engine.project_ops_templates import changed_rows as changed_rows
+from engine.project_ops_templates import check_entry as check_entry
 from engine.project_ops_templates import differences as differences
 from engine.project_ops_templates import find_template as find_template
+from engine.project_ops_templates import no_twins as no_twins
 from engine.project_ops_templates import owns as owns
+from engine.project_ops_templates import place_words as place_words
 from engine.project_ops_templates import plan_update as plan_update
 from engine.project_ops_templates import remove_from as remove_from
 from engine.project_ops_templates import rename_in as rename_in
@@ -257,6 +263,7 @@ from engine.project_ops_templates import template_summary as template_summary
 from engine.project_ops_templates import template_uses as template_uses
 from engine.project_ops_templates import template_view as template_view
 from engine.project_ops_templates import templates_of as templates_of
+from engine.project_ops_templates import without_links as without_links
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
 

@@ -111,9 +111,11 @@ def _unreadable(spec: DataFile, why: str) -> DataError:
                      f"written: it would have been replaced. Fix or restore that file, then try again.")
 
 
-def read(root: Path, spec: DataFile) -> tuple[Doc, bool]:
+def read(root: Path, spec: DataFile, *, twice_ok: bool = False) -> tuple[Doc, bool]:
     """``(document, whether the file exists)``. No file is no entries (it is made on the first save). A file that can't be
-    read, isn't JSON, isn't an object holding a list of entries, or has two entries with one id raises ``DataError``."""
+    read, isn't JSON, isn't an object holding a list of entries, or has two entries with one id raises ``DataError`` (the
+    templates' file passes ``twice_ok``: two with one id are for the template operations to refuse, so that a save of the
+    shared player and the rooms still works)."""
     try:
         doc = read_document(root / spec.rel)
     except FileNotFoundError:
@@ -129,7 +131,7 @@ def read(root: Path, spec: DataFile) -> tuple[Doc, bool]:
         raise _unreadable(spec, f'it isn\'t an object holding a list called "{spec.key}"' + (" (or an object of them)" if spec.keyed else ""))
     ids = [e["id"] for e in entries(doc, spec)]
     twice = next((i for i in ids if ids.count(i) > 1), None)
-    if twice is not None:
+    if twice is not None and not twice_ok:
         raise _unreadable(spec, f"two of its {spec.what} have the id '{twice}'")
     return doc, True
 
@@ -143,6 +145,24 @@ def outside_entries(root: Path, spec: DataFile, doc: Doc) -> list[Doc]:
         return []
     have = {e["id"] for e in entries(doc, spec)}
     return [e for e in entries(current, spec) if e["id"] not in have]
+
+
+def _merge(have: Doc, old: Doc, entry: Doc) -> Doc:
+    """``have`` (the entry on the file now) with what Studio changed from ``old`` to ``entry`` put onto it, field by field; a
+    template's ``entity`` field by field too (another tool changing its picture while Studio changes its health: both stay)."""
+    merged = {k: v for k, v in have.items() if k in entry or k not in old}
+    for k, v in entry.items():
+        if k in old and old[k] == v:
+            continue
+        inner = have.get(k)
+        if k == "entity" and isinstance(v, dict) and isinstance(old.get(k), dict) and isinstance(inner, dict):
+            was = old[k]
+            fields = {f: x for f, x in inner.items() if f in v or f not in was}
+            fields.update({f: x for f, x in v.items() if f not in was or was[f] != x})
+            merged[k] = fields
+        else:
+            merged[k] = v
+    return merged
 
 
 def merged_bytes(root: Path, spec: DataFile, base: Doc, doc: Doc) -> bytes | None:
@@ -162,7 +182,7 @@ def merged_bytes(root: Path, spec: DataFile, base: Doc, doc: Doc) -> bytes | Non
         return (json.dumps(doc[spec.key] if spec.bare else doc, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     except OSError as err:
         raise _unreadable(spec, str(err)) from err
-    current, _existed = read(root, spec)  # (as it is now: damaged by someone since it was read, it is refused)
+    current, _existed = read(root, spec, twice_ok=spec.bare)  # (as it is now: damaged by someone since it was read, it is refused)
     have = {e["id"]: e for e in entries(current, spec)}
     put: dict[str, Doc] = {}
     for i, entry in changed.items():
@@ -177,8 +197,7 @@ def merged_bytes(root: Path, spec: DataFile, base: Doc, doc: Doc) -> bytes | Non
                                  "another name, or reopen the project.")
             continue
         old = was.get(i, {})
-        merged = {k: v for k, v in have[i].items() if k in entry or k not in old}
-        merged.update({k: v for k, v in entry.items() if k not in old or old[k] != v})
+        merged = _merge(have[i], old, entry)
         if merged != have[i]:
             put[i] = merged
     drop = {i for i in gone if i in have}
