@@ -1787,7 +1787,7 @@ class Studio(InspectorMixin, SoundMixin):
             box.add(self._button("Items...", self.item_forms.open_items, width=width,
                                  style=S_ACTIVE if self.panel == "item" or self.item_forms.listing() else S_BUTTON))
             box.add(self._button("Quests...", self.quest_forms.open_quests, width=width,
-                                 style=S_ACTIVE if self.panel == "quest" or self.quest_forms.listing() else S_BUTTON))
+                                 style=S_ACTIVE if self.panel in ("quest", "errand") or self.quest_forms.listing() else S_BUTTON))
             box.add(gui.UISpace(height=10))
             box.add(self._label("Objects", bold=True, size=12))
             if not self.prefabs:
@@ -1974,6 +1974,8 @@ class Studio(InspectorMixin, SoundMixin):
             self.quest_forms.picker(rows, width)
         elif self.panel == "quest":
             self.quest_forms.form(rows, width)
+        elif self.panel == "errand":
+            self.quest_forms.errand_form(rows, width)
         elif self.panel == "pick_sound":
             self._sound_picker(rows, width)
         elif self.panel == "sound":
@@ -2994,7 +2996,7 @@ class Studio(InspectorMixin, SoundMixin):
             self._say("Not placed.")
         elif symbol == k.ESCAPE and self.panel in ("pick_item", "item"):
             self.item_forms.leave()
-        elif symbol == k.ESCAPE and self.panel in ("quest_pick", "quest"):
+        elif symbol == k.ESCAPE and self.panel in ("quest_pick", "quest", "errand"):
             self.quest_forms.leave()
         elif symbol == k.ESCAPE and self.panel == "pick_image":
             self._leave_pictures()

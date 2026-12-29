@@ -637,7 +637,7 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     if dialogue is None:
         dialogue = config["dialogue"] = {"speaker": entity.get("name") or "", "start": "root", "nodes": {}}
     start = str(dialogue.setdefault("start", "root"))
-    nodes = dialogue.setdefault("nodes", {})
+    nodes = dialogue["nodes"] = dialogue.get("nodes") or {}  # (an empty list is no lines; anything else was refused above)
     if start not in nodes and start in _lines_had(str(entity_id)):  # (#462 R3: a line made, not one back)
         start = dialogue["start"] = _new_line_id(nodes, str(entity_id))
     if start in nodes:

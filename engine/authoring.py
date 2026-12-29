@@ -67,10 +67,11 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "remove_quest": Project.remove_quest,
     "link_answer": Project.link_answer,
     "set_step_done": Project.set_step_done,
+    "add_errand": Project.add_errand,
 }
 ITEM_OPS = ("add_item", "set_item", "remove_item")  # the items file's operations (``engine.project_ops_data``)
-QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done")  # the quests file's (``engine.project_ops_quests``)
-ROOM_DATA_OPS = ("link_answer",)  # a project operation that also edits one room (named by ``room``) and its person (``entity_id``)
+QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done", "add_errand")  # the quests file's (``engine.project_ops_quests``)
+ROOM_DATA_OPS = ("link_answer", "add_errand")  # a project operation that also edits one room (named by ``room``) and its person (``entity_id``)
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self", "listened"}
 # The room edits: the ONLY ``project_ops`` functions an authoring change can name (A-03). Each is

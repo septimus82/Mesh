@@ -51,7 +51,7 @@ REPORT = "legacy: report/artifact/doc/export output, writes no project document"
 # Public ``Project`` methods (engine/studio_project.py).
 _PROJECT = {
     **dict.fromkeys(["add_room", "add_map", "link_rooms", "set_start_room", "share_player", "add_hd2d_room", "add_item",
-                     "set_item", "remove_item", "add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done"], APPLY),
+                     "set_item", "remove_item", "add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done", "add_errand"], APPLY),
     "edit_scene": STUDIO,
     **dict.fromkeys(["import_tileset", "import_sprite", "import_sound", "import_model", "reimport_model",
                      "set_model_properties", "ensure_hd2d_kit"], IMPORT),

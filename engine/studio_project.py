@@ -22,6 +22,7 @@ import secrets
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
@@ -29,7 +30,7 @@ from engine import project_data
 from engine import project_ops as ops
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
-from engine.player_identity import primary_player_payload
+from engine.player_identity import is_player_payload, primary_player_payload
 from engine.project_save import SaveError, refused, save_documents
 from engine.project_scaffold import ensure_starter_files
 
@@ -577,6 +578,76 @@ class Project:
         refused, never replaced."""
         packs = self._pack_quest_ids()
         self._edit_data(project_data.QUESTS, lambda doc: (ops.set_step_done_in(doc, quest, step, defeated, flags, packs), None))
+
+    def add_errand(self, entity_id: str, item: str, count: Any = 1, give: Any = None, give_count: Any = 1, gold: Any = 0,
+                   title: Any = None, room: str | None = None) -> str:
+        """Somebody (``room``: default the current one; ``entity_id``) asks the player to bring ``count`` of an ``item`` (an
+        id or name) and pays with an item (``give``, ``give_count``), ``gold`` or thanks: the quest (its id is returned; one step, ``title``
+        default "Bring <item>") and the conversation, as ordinary lines to rewrite: one that asks ("I'll do it" starts the
+        quest), one while the player is at it ("Here you are" needs and takes the items, gives the pay and ends the quest), one
+        of thanks. What the person said already stays: "Not now" and "Not yet" lead to it, and after the quest it is what they say. All of it is
+        one undo step, or nothing. More than can be carried is refused. ``Only once`` of the conversation goes off, said when it was on."""
+        key = room or self.current
+        if key not in {k for k, _label, _path in self.rooms()}:
+            raise ops.OpError(f"There is no room '{key}'.")
+        person = ops.find_entity(self.scene(key), entity_id)
+        if is_player_payload(person):
+            raise ops.OpError("The player can't be asked by the player: choose somebody else.")
+        items = self.data_document(project_data.ITEMS)
+
+        def named(ref: Any, many: Any) -> tuple[str, str]:
+            entry = ops.find_item(items, ref)
+            name = str(entry.get("name") or entry["id"])
+            if isinstance(many, bool) or not isinstance(many, int) or many < 1:
+                raise ops.OpError(f"How many {name} must be a whole number from 1, not {many!r}.")
+            if many > ops.carry_of(entry):
+                raise ops.OpError(f"Only {ops.carry_of(entry)} {name} can be carried, not {many}. Ask for fewer, or change how many can be carried.")
+            return str(entry["id"]), name if many == 1 else f"{name} x{many}"
+
+        (wanted, what), who = named(item, count), str(person.get("name") or "somebody")
+        pay, paid = named(give, give_count) if give else ("", "")
+        reward = " and ".join(text for text in (paid, f"{gold} gold" if gold else "") if text)
+        with self.transaction():
+            talk = ops.conversation(person)
+            fresh, was_once = not talk["nodes"] and not talk["legacy_lines"], bool(talk["nodes"] or talk["legacy_lines"]) and talk["once"]
+
+            def line(text: str) -> str:
+                made: list[str] = []
+
+                def add(scene: Doc) -> Doc:
+                    out, new = ops.add_line(scene, entity_id, text=text, link=False)
+                    made.append(new)
+                    return out
+
+                self.edit_scene(add, key)
+                return made[0]
+
+            asks = f"Can you bring me {what}?" + (f" I'll give you {reward}." if reward else "")
+            if fresh:
+                self.edit_scene(lambda s: ops.set_dialogue_text(s, entity_id, asks), key)
+            ask = line(asks) if not fresh else str(ops.conversation(ops.find_entity(self.scene(key), entity_id))["start"])
+            now = ops.conversation(ops.find_entity(self.scene(key), entity_id))
+            before = None if fresh else now["start"]
+            waits = line(f"Do you have {what}?")
+            thanks = line("Thank you!")
+            for node, words in ((ask, "I'll do it"), (ask, "Not now"), (waits, "Here you are"), (waits, "Not yet")):
+                self.edit_scene(partial(ops.add_choice, entity_id=entity_id, node_id=node, text=words), key)
+            if before is not None:
+                for node in (ask, waits):
+                    self.edit_scene(partial(ops.set_choice, entity_id=entity_id, node_id=node, index=1, next_line=before), key)
+            self.edit_scene(partial(ops.set_choice, entity_id=entity_id, node_id=waits, index=0, next_line=thanks, take_item={"id": wanted, "count": count},
+                                    **({"give_item": {"id": pay, "count": give_count}} if pay else {})), key)
+            quest = self.add_quest(title or f"Bring {what}", steps=[{"title": f"Bring {what}", "text": f"Bring {what} to {who}."}], gold=gold or 0)
+            self.link_answer(entity_id, ask, 0, quest, "start", key)
+            view = ops.quest_view(quest, ops.find_quest(self.data_document(project_data.QUESTS), quest)[2])
+            self.link_answer(entity_id, waits, 0, quest, view["steps"][0]["id"], key)
+            started, done = view["start_flags"], view["flags"]
+            rules = [{"node": thanks, "require_flags": done}, {"node": waits, "require_flags": started}] if fresh else [
+                {"node": waits, "require_flags": started, "forbid_flags": done}, {"node": ask, "forbid_flags": started}]
+            self.edit_scene(lambda s: ops.set_conversation(ops.set_start_rules(s, entity_id, [*rules, *now["starts"]]), entity_id, once=False), key)
+            if was_once:
+                self.notices.append(f"{who} can be talked to again and again now (Only once is off): else the player couldn't come back with {what}.")
+        return quest
 
     def conversation_answers(self) -> list[Doc]:
         """Every answer of every person's conversation in the rooms that can be read: ``{"room", "where" (the room's name),
