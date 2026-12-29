@@ -347,3 +347,26 @@ def test_studio_says_a_river_plays_at_its_limit() -> None:
     for _ in range(3):
         Studio._weather_message(studio)  # type: ignore[arg-type]
     assert said == ["Saved outside its limits: river 'brook': flow 12 is outside 0 to 8: played as 8"]
+
+
+def test_studios_chimney_boxes_set_the_offsets_and_refuse_what_is_past_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import studio_inspector
+
+    monkeypatch.setattr(studio_inspector, "gui", MagicMock())
+    room = _room(fire_settings={"offset_up": 6})
+    studio, edits, said = MagicMock(), list[dict[str, Any]](), list[str]()
+    studio._entity.side_effect = lambda _id: room["entities"][0]
+    studio._edit.side_effect = lambda edit, _said: edits.append(edit(room))
+    studio._say.side_effect = lambda text, **_kw: said.append(text)
+    studio_inspector.InspectorMixin._campfire_look(studio, MagicMock(), "f1", ops.campfire_of(room["entities"][0]) or {}, 300)
+    fields = {c.kwargs.get("key"): c.args for c in studio._field.call_args_list}
+    assert fields["fire_offset_up"][0] == "6" and fields["fire_offset_x"][0] == "0"
+    fields["fire_offset_up"][1]("7.5")
+    fields["fire_offset_x"][1]("-3")
+    assert [e["entities"][0]["behaviour_config"]["Campfire"] for e in edits] == [{"offset_up": 7.5}, {"offset_up": 6, "offset_x": -3.0}]
+    fields["fire_offset_up"][1]("101")
+    assert len(edits) == 2 and said and "from -10 to 100" in said[-1]
+    toggles = {c.args[0]: c.args for c in studio._toggle.call_args_list}
+    assert toggles["Sparks and embers"][1] is True
+    toggles["Sparks and embers"][2](False)
+    assert edits[-1]["entities"][0]["behaviour_config"]["Campfire"]["sparks"] is False

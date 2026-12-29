@@ -512,14 +512,11 @@ class FireParticles:
             self.release()
             raise
 
-    def draw(self, vp: tuple[float, ...], camera: Any, anchors: list[tuple[float, float, float, float]], time: float,
+    def draw(self, vp: tuple[float, ...], camera: Any, anchors: list[tuple[float, ...]], time: float,
              wind: tuple[float, float], gust: float, light: tuple[float, float, float], fbo: Any) -> None:
-        """``anchors``: per lit fire, (x, y, z m, the flames' size; negative: no smoke). ``light``: the room's light
+        """``anchors``: per lit fire, (x, y, z m, the flames' size; negative: no smoke[, sparks: false: no embers]). ``light``: the room's light
         on the smoke (the embers glow)."""
         self.draw_calls = 0
-        n = min(len(anchors), self.max_fires)
-        if not n:
-            return
         ctx, prog = self.ctx, self.program
         eye, target = camera.eye(), camera.target
         f = [target[i] - eye[i] for i in range(3)]
@@ -531,7 +528,6 @@ class FireParticles:
         prog["u_vp"], prog["u_time"], prog["u_right"], prog["u_up"] = vp, time, right, up
         prog["u_flat"], prog["u_atlas"], prog["u_tex"], prog["u_probe"] = 0, (32.0, 24.0), 0, 0
         prog["u_wind"], prog["u_gust"] = wind, gust
-        prog["u_anchor"] = tuple(v for a in anchors[:n] for v in a) + (0.0,) * (4 * (16 - n))
         self.texture.use(0)
         fbo.depth_mask = False
         try:
@@ -539,8 +535,12 @@ class FireParticles:
                 for kind, per, variants, glow, opacity in (
                         (3, EMBERS_PER_FIRE, EMBERS, (1.0, 1.0, 1.0), 1.0),
                         (4, SMOKE_PER_FIRE, SMOKE + ((0, 0, 1, 1),), light, SMOKE_OPACITY)):
-                    if kind == 4 and all(a[3] < 0 for a in anchors[:n]):
-                        continue  # (no fire smokes)
+                    # (a fire is in a draw only if it has what it draws: sparks or smoke; the nearest max_fires)
+                    mine = [a for a in anchors if (a[3] >= 0 if kind == 4 else (len(a) < 5 or bool(a[4])))][:self.max_fires]
+                    n = len(mine)
+                    if not n:
+                        continue  # (no fire sparks, or none smokes)
+                    prog["u_anchor"] = tuple(v for a in mine for v in a[:4]) + (0.0,) * (4 * (16 - n))
                     prog["u_kind"], prog["u_light"], prog["u_opacity"], prog["u_per"] = kind, glow, opacity, per
                     prog["u_emit"] = 1.0 if kind == 3 else 0.0  # (embers glow: engine.hd2d.bloom)
                     prog["u_variants"] = tuple(float(v) for vr in variants for v in vr)

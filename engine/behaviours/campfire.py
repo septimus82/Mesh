@@ -28,6 +28,10 @@ if TYPE_CHECKING:
         {"name": "light", "description": "Its light's strength (0-3)", "type": "float", "default": 1.0},
         {"name": "light_radius", "description": "How far its light reaches (px, 32-1280)", "type": "float", "default": 192.0},
         {"name": "logs", "description": "Logs drawn (off: a fire in a brazier's bowl)", "type": "bool", "default": True},
+        {"name": "sparks", "description": "Embers and sparks rise (off: smoke only, a chimney)", "type": "bool", "default": True},
+        {"name": "offset_x", "description": "Its light, sparks and smoke start this far along x (m, -50 to 50)", "type": "float", "default": 0.0},
+        {"name": "offset_y", "description": "... and this far along y (m, -50 to 50)", "type": "float", "default": 0.0},
+        {"name": "offset_up", "description": "... and this high above it (m, -10 to 100: a chimney's top)", "type": "float", "default": 0.0},
     ],
 )
 class Campfire(Behaviour):
@@ -39,6 +43,10 @@ class Campfire(Behaviour):
         "light": ParamDef(float, default=1.0, description="Its light's strength (0-3)"),
         "light_radius": ParamDef(float, default=192.0, description="How far its light reaches (px, 32-1280)"),
         "logs": ParamDef(bool, default=True, description="Logs drawn (off: a fire in a brazier's bowl)"),
+        "sparks": ParamDef(bool, default=True, description="Embers and sparks rise (off: smoke only, a chimney)"),
+        "offset_x": ParamDef(float, default=0.0, description="Its light, sparks and smoke start this far along x (m, -50 to 50)"),
+        "offset_y": ParamDef(float, default=0.0, description="... and this far along y (m, -50 to 50)"),
+        "offset_up": ParamDef(float, default=0.0, description="... and this high above it (m, -10 to 100: a chimney's top)"),
     }
 
     def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:

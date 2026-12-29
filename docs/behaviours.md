@@ -192,6 +192,10 @@ A campfire in an HD-2D room: flames, embers, smoke and a warm light (Studio: the
 | light | Its light's strength (0-3) | float | 1.0 |
 | light_radius | How far its light reaches (px, 32-1280) | float | 192.0 |
 | logs | Logs drawn (off: a fire in a brazier's bowl) | bool | True |
+| sparks | Embers and sparks rise (off: smoke only, a chimney) | bool | True |
+| offset_x | Its light, sparks and smoke start this far along x (m, -50 to 50) | float | 0.0 |
+| offset_y | ... and this far along y (m, -50 to 50) | float | 0.0 |
+| offset_up | ... and this high above it (m, -10 to 100: a chimney's top) | float | 0.0 |
 
 Example configuration snippet:
 ```json
