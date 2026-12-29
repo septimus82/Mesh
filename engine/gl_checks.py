@@ -7,7 +7,8 @@ in a game's own code too, so what catches it (water off in this room, the room i
 
 An error left by a call nobody asked about is not blamed on the next one that is: it is taken away first and logged
 (``earlier_calls``); a game asks about once a second as well (``frame``). A wrong call does nothing, by OpenGL's rules, and the game plays
-on. Out of memory outside the checked calls is told to the player once.
+on. Out of memory outside the checked calls is told to the player once. What draws the whole picture, and can draw it a
+plainer way, asks after its drawing too (``Drawing``): a refused draw there would leave the screen black.
 
 ``MESH_GL_CHECK=1`` keeps every check (tests, tooling, and to find the call behind a logged error). It holds whatever the
 process did before: a game that turns ``debug_gl`` off itself, ``python -O`` and a frozen program have no checks from
@@ -129,6 +130,40 @@ def earlier_calls() -> None:
             context.mesh_short_of_memory = True  # (for ``frame``: the player is to be told)
         log_once(f"engine.gl_checks.{error:#06x}", f"[Mesh][OpenGL] an earlier OpenGL call was refused (error {error:#06x}). "
                  f"The game goes on. To find the call, start it with {SWITCH}=1", logger=logger, level=logging.ERROR)
+
+
+class Drawing:
+    """``with drawing:`` round the draws that make a whole picture: raises GLException after them if the driver refused one.
+    Asked in the first frame, then every ``every`` frames, and in each one while it is refused (each needs its fallback)."""
+
+    def __init__(self, every: int = 1) -> None:
+        self._every = every
+        self._wait = 0  # frames until it asks again
+
+    def __enter__(self) -> None:
+        if self._wait <= 0:
+            earlier_calls()
+
+    def __exit__(self, kind: Any, _error: Any, _trace: Any) -> None:
+        if kind is not None:
+            self._wait = 0
+        elif self._wait > 0:
+            self._wait -= 1
+        else:
+            _refused_draw()
+            self._wait = self._every - 1
+
+
+def _refused_draw() -> None:
+    gl = sys.modules.get("pyglet.gl")
+    context = gl.current_context if gl is not None else None
+    if gl is None or context is None:
+        return
+    error = gl.glGetError()
+    if error:
+        if error == OUT_OF_MEMORY and not hasattr(context, "mesh_short_of_memory"):
+            context.mesh_short_of_memory = True
+        raise gl.GLException(f"the graphics driver refused to draw it (error {error:#06x}; {SWITCH}=1 finds the call)")
 
 
 def frame(hud: Any) -> None:

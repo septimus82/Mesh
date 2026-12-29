@@ -86,6 +86,7 @@ def test_with_the_switch_the_wrong_call_itself_raises() -> None:
 
 def test_effects_a_driver_refuses_go_off_alone_without_the_other_checks_too(tmp_path: Path) -> None:
     done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--basetemp={tmp_path / 't'}", "-o", "addopts=",
-                           "tests/test_hd2d_backdrop_gpu.py", "tests/test_env_robustness_gpu.py"],
+                           "tests/test_gl_refused_draws_gpu.py", "tests/test_hd2d_backdrop_gpu.py", "tests/test_env_robustness_gpu.py",
+                           "tests/test_shadow_corners_gpu.py"],
                           cwd=REPO, env=_env("0"), capture_output=True, text=True, timeout=600)
     assert done.returncode == 0 and " passed" in done.stdout and "failed" not in done.stdout, done.stdout[-3000:]
