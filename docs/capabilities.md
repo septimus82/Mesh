@@ -194,7 +194,8 @@ without a line here.
   `set_campfire`. HD-2D rooms draw it. `flame: false` hides the logs and flames and
   keeps the embers, smoke and light (smoke or glow with no fire to see); `logs: false` hides only the logs (a fire in a
   brazier's bowl); `smoke_amount` (0 to 4, default 1) is how much smoke (1 is a campfire's wisp: puffs a hand wide, rising a metre or
-  two, thin; 3 to 4 is a chimney's column: higher, in bigger, thicker puffs, more of them; `smoke: false` is none); `sparks: false` takes away the embers and sparks. `offset_x`, `offset_y` (-50 to 50) and
+  two, thin; 2 is a thin wisp over a roof, 3 a cottage's chimney, 4 a factory's: higher, in bigger, thicker puffs, more of
+  them; `smoke: false` is none); `sparks: false` takes away the embers and sparks. `offset_x`, `offset_y` (-50 to 50) and
   `offset_up` (-10 to 100), in metres, say where its light, sparks and smoke start, measured from where the object stands
   (the logs and flames, the object's own sprites, stay put); default 0 changes nothing. A chimney: an object on the
   roof with `{"flame": false, "sparks": false, "light": 0, "smoke_amount": 3, "offset_up": 4.5}` is smoke alone, from 4.5 m up (behind roofs,

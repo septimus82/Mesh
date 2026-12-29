@@ -713,15 +713,15 @@ def _flames_png(path: Path) -> None:
 
 def column(out: Path) -> dict[str, Any]:
     """The pictures the owner reads (E12, E35): a house with a crate on its roof standing for a chimney, its smoke (amount
-    3) clearly from the top, by day and at dusk, three seconds in; and a painted fire (an object with a picture of flames)
+    2 and 3) clearly from the top, by day and at dusk, three seconds in; and a painted fire (an object with a picture of flames)
     with light, sparks and smoke around it at dusk. Each is a fresh room."""
     from engine import project_ops as ops
 
     out.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {}
-    flue = dict(CHIMNEY, smoke_amount=4.0, offset_up=3.9)
-    for sun in ("noon", "evening"):
-        project = make_project(out, f"column_{sun}", wind=BREEZE, fires=[(ROOF, flue)])
+    for sun, amount in ((s, a) for s in ("noon", "evening") for a in (2.0, 3.0)):
+        flue = dict(CHIMNEY, smoke_amount=amount, offset_up=3.9)
+        project = make_project(out, f"column_{sun}_{amount:g}", wind=BREEZE, fires=[(ROOF, flue)])
         path = project / ROOM
         scene = json.loads(path.read_text(encoding="utf-8"))
         scene = ops.set_hd2d_sun(scene, preset=sun)
@@ -732,7 +732,7 @@ def column(out: Path) -> dict[str, Any]:
         try:
             game.load(ROOM)
             game.step(30)
-            m20e.at(game, 3.0, ROOF[0], ROOF[1] + 2.5, z=3.5, distance=34.0).save(out / f"chimney_{sun}_3s.png")
+            m20e.at(game, 3.0, ROOF[0], ROOF[1] + 2.5, z=3.5, distance=34.0).save(out / f"chimney_{sun}_amount{amount:g}_3s.png")
         finally:
             game.close()
     project = make_project(out, "painted", wind=BREEZE, fires=[(FIRE, {"logs": False, "flame": False, "light": 1.5,
