@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from engine.studio_ai import Proposal, StudioAIHost
     from engine.studio_items import ItemForms
     from engine.studio_project import Project
+    from engine.studio_quests import QuestForms
 
 TABS = (("look", "Look"), ("animation", "Animation"), ("collision", "Collision"),
         ("dialogue", "Dialogue"), ("conditions", "Conditions"), ("behaviours", "Behaviours"))
@@ -166,6 +167,7 @@ class InspectorMixin:
         project: Project
         ai: StudioAIHost
         item_forms: ItemForms
+        quest_forms: QuestForms
         expanded: str | None
         mouse: tuple[float, float]
         _images: dict[str, Any]
@@ -240,22 +242,7 @@ class InspectorMixin:
         rows.add(row)
 
     def _pick_flag(self, field: Any, commit: Callable[[str], object]) -> None:
-        known = list(self._flag_uses())
-        current = [n.strip() for n in field.text.split(",") if n.strip()]
-        items: list[tuple[str, Callable[[], object]]] = []
-        for name in known:
-            if name not in current:
-                items.append((name, partial(commit, ", ".join(current + [name]))))
-        items.append(("New flag... (type it in the box)", lambda: self._activate(field)))
-        x, y = self.mouse
-        self.menu = (x - 220, y, items)
-        self._rebuild()
-
-    def _activate(self, field: Any) -> None:
-        for key, widget in self._focusable.items():
-            if widget is field:
-                self._focus_after_build = key
-        self._rebuild()
+        self.quest_forms.pick_flag(field.text, commit, next((key for key, widget in self._focusable.items() if widget is field), None))
 
     def _flag_uses(self) -> dict[str, list[str]]:
         unread = self.project.unreadable_rooms()
@@ -1062,7 +1049,7 @@ class InspectorMixin:
         rows.add(self._label("Lines", bold=True, size=11))
         for node_id in order:
             node = nodes[node_id]
-            flow = " ?" if node.get("choices") else (f" > {number[node['next']]}" if node.get("next") in number else " (end)")
+            flow = " (asks)" if node.get("choices") else (f" > {number[node['next']]}" if node.get("next") in number else " (end)")
             text = f"{number[node_id]}. {_short(node.get('text', ''), 30)}{flow}"
             rows.add(self._button(text, partial(self._select_line, node_id), width=width,
                                   style=S_ACTIVE if node_id == self.dlg_line else S_BUTTON))
@@ -1214,8 +1201,10 @@ class InspectorMixin:
         self._labeled(rows, "    Goes to line", self._field(str(number.get(str(choice.get("next")), "")), lambda v: self._line_ref(
             v, order, lambda nxt: save(next_line=nxt)), width=width - 122, key="choice_next"), width)
         self.item_forms.answer_rows(rows, target, node_id, index, choice, width)
+        self.quest_forms.answer_row(rows, target, node_id, index, choice, width)
         self._flag_field(rows, "    Requires flags", choice.get("require_flags"), lambda v: save(require_flags=v), width, "choice_req")
         self._flag_field(rows, "    Not if flags", choice.get("forbid_flags"), lambda v: save(forbid_flags=v), width, "choice_forbid")
+        self.quest_forms.late_row(rows, target, node_id, choice, width)
         self._flag_field(rows, "    Sets flags", list((choice.get("set_flags") or {}).keys()), lambda v: save(set_flags=v), width,
                          "choice_sets")
         self._flag_field(rows, "    Clears flags", choice.get("clear_flags"), lambda v: save(clear_flags=v), width, "choice_clears")
