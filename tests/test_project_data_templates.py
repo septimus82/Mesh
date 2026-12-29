@@ -772,40 +772,71 @@ def test_two_objects_with_one_id_in_another_room_refuse_the_change(root: Path) -
     project = _open(root)
     _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
     before = _bytes(root, project)
-    with pytest.raises(ops.OpError, match="one and the same to Mesh"):
+    with pytest.raises(ops.OpError, match="one and the same to Mesh") as err:
         project.update_template("person", a)
+    assert "(in Second)" in str(err.value)  # (the room's name, not its key)
     assert _bytes(root, project) == before and _template(project)["entity"].get("scale") is None
 
 
-def test_two_player_entries_refuse_the_save_in_words(root: Path) -> None:  # r2 P1
+def test_two_player_entries_both_get_the_players_change_and_it_is_said_once(root: Path) -> None:  # r2 P1, r3 P2-1
     entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
-    (root / PREFABS).write_text(json.dumps([*entries, copy.deepcopy(entries[0])], indent=2) + "\n", encoding="utf-8")
-    before = (root / PREFABS).read_bytes()
+    twin = copy.deepcopy(entries[0])
+    twin["metadata"] = {"note": "the second one keeps its own fields"}
+    (root / PREFABS).write_text(json.dumps([*entries, twin], indent=2) + "\n", encoding="utf-8")
     project = _open(root)
     player = next(e for e in project.scene()["entities"] if e.get("tag") == "player")
     project.edit_scene(lambda s: ops.set_picture(s, player["id"], "assets/sprites/hero.png"))
-    from engine.studio_project import SaveError
-
-    with pytest.raises(SaveError, match="two entries for the player"):
-        project.save()
-    assert (root / PREFABS).read_bytes() == before and project.is_dirty  # (nothing said to be saved that isn't)
+    project.save()
+    assert any("two entries for the player" in n for n in project.notices) and not project.is_dirty
+    saved = [e for e in json.loads((root / PREFABS).read_text(encoding="utf-8")) if e["id"] == "player"]
+    assert len(saved) == 2 and all(e["entity"]["sprite"] == "assets/sprites/hero.png" for e in saved)
+    assert saved[1]["metadata"] == {"note": "the second one keeps its own fields"}  # (each keeps its other fields)
+    reopened = _open(root)  # (the way out is simply to repair the file: saving works again after it)
+    assert next(e for e in reopened.scene()["entities"] if e.get("tag") == "player")["sprite"] == "assets/sprites/hero.png"
+    (root / PREFABS).write_text(json.dumps([e for e in json.loads((root / PREFABS).read_text(encoding="utf-8"))
+                                            if e is not saved[1] and e != saved[1]], indent=2) + "\n", encoding="utf-8")
+    project.edit_scene(lambda s: ops.set_picture(s, player["id"], "assets/sprites/other.png"))
+    project.save()
+    assert [e["entity"]["sprite"] for e in json.loads((root / PREFABS).read_text(encoding="utf-8")) if e["id"] == "player"] == [
+        "assets/sprites/other.png"]
 
 
 def test_a_behaviour_with_its_settings_beside_its_name_is_refused_in_words(root: Path) -> None:  # r2 P2-1
     project = _open(root)
     a, _b = _place(project, 2)
     project.edit_scene(lambda s: _with_params(s, a))
-    with pytest.raises(ops.OpError, match="params"):
+    with pytest.raises(ops.OpError, match="beside its name"):
         project.update_template("person", a)
     project.edit_scene(lambda s: _without_note(s, a))
-    with pytest.raises(ops.OpError, match="params"):
+    with pytest.raises(ops.OpError, match="beside its name"):
         project.make_template(a, "Guard")
+    project.edit_scene(lambda s: _with_params(s, a, plain=True))  # (the other way of writing it)
+    with pytest.raises(ops.OpError, match="beside its name"):
+        project.make_template(a, "Guard")
+    project.edit_scene(lambda s: _with_params(s, a, empty=True))  # (nothing beside the name: nothing to sort, as the world's doors are)
+    assert project.make_template(a, "Guard")
 
 
-def _with_params(scene: dict, eid: str) -> dict:
+def test_an_empty_params_is_accepted(root: Path) -> None:  # r3 P2-2
+    project = _open(root)
+    (a,) = _place(project, 1)
+    project.edit_scene(lambda s: _without_note(s, a))
+    project.edit_scene(lambda s: _with_params(s, a, empty=True))
+    assert project.make_template(a, "Door")
+
+
+def _with_params(scene: dict, eid: str, *, plain: bool = False, empty: bool = False) -> dict:
     out = copy.deepcopy(scene)
     e = next(x for x in out["entities"] if x["id"] == eid)
-    e["behaviours"] = [*e.get("behaviours", []), {"type": "Patrol", "params": {"patrol_points": [[1, 2], [3, 4]]}}]
+    e["behaviours"] = [i for i in e.get("behaviours", []) if not isinstance(i, dict)]
+    item: dict = {"type": "Patrol"}
+    if empty:
+        item["params"] = {}
+    elif plain:
+        item["patrol_points"] = [[1, 2], [3, 4]]
+    else:
+        item["params"] = {"patrol_points": [[1, 2], [3, 4]]}
+    e["behaviours"].append(item)
     return out
 
 
@@ -842,6 +873,7 @@ def test_an_outside_change_to_loot_and_a_new_behaviour_is_kept_while_studio_chan
     entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
     me = next(e for e in entries if e["id"] == "person")["entity"]
     me["behaviour_config"]["DropTable"] = {"drops": [{"item_id": "fang"}]}  # (another tool: loot, a behaviour, a picture)
+    me["behaviour_config"]["Dialogue"]["speaker_outside"] = "Anna"  # (and another setting of the very behaviour Studio changes)
     me["behaviours"] = [*me["behaviours"], "Combat"]
     me["sprite"] = "assets/sprites/outside.png"
     (root / PREFABS).write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
@@ -853,6 +885,7 @@ def test_an_outside_change_to_loot_and_a_new_behaviour_is_kept_while_studio_chan
     assert entity["sprite"] == "assets/sprites/outside.png" and "Combat" in entity["behaviours"]
     assert entity["behaviour_config"]["DropTable"] == {"drops": [{"item_id": "fang"}]}  # (their loot stays)
     assert entity["behaviour_config"]["Dialogue"]["once"] is True  # (and Studio's own setting of the same behaviour)
+    assert entity["behaviour_config"]["Dialogue"]["speaker_outside"] == "Anna"  # (inside one behaviour, both stay)
 
 
 def test_more_settings_that_stay_with_the_place() -> None:  # r2 P2-4

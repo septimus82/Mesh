@@ -261,10 +261,10 @@ def no_params(entity: Doc) -> None:
     place: refused in words, as an object to make a template from or to take settings from."""
     held = entity.get("behaviours")
     for item in held if isinstance(held, list) else ():
-        if isinstance(item, dict) and isinstance(item.get("params"), dict):
-            raise OpError(f"The behaviour '{item.get('type')}' of this object has its settings written beside its name "
-                          "('params'), which Mesh can't sort into what travels and what stays with the place. Write them under "
-                          "'behaviour_config' (the way Studio does), then try again.")
+        if isinstance(item, dict) and any(v for k, v in item.items() if k != "type"):  # (an empty 'params' holds nothing to sort)
+            raise OpError(f"The behaviour '{item.get('type')}' of this object has its settings written beside its name, which "
+                          "Mesh can't sort into what travels and what stays with the place. Write them under 'behaviour_config' "
+                          "(the way Studio does), then try again.")
 
 
 def without_links(entity: Doc, heard: Collection[str]) -> tuple[Doc, int]:
@@ -509,7 +509,7 @@ def differences(old: Doc, new: Doc) -> list[Setting]:
 
 def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], rooms: Mapping[str, Doc],
                 chosen: Iterable[str] | None = None, heard: Collection[str] = (),
-                templates: Iterable[tuple[str, Doc]] = ()) -> Plan:
+                templates: Iterable[tuple[str, Doc]] = (), labels: Mapping[str, str] | None = None) -> Plan:
     """What "use this object's settings for the template" does. ``source``: the object (a copy of the template, or one tied
     to it), at ``source_at`` = ``(room key, object id)``; ``rooms``: every room as the project has it now (the
     template as it is in the open project: a second change compares with the new one). ``chosen``: the labels to take (None:
@@ -555,7 +555,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
             twins = [n for n, e in enumerate(every) if e.get("id") == entity.get("id")]
             if len(twins) > 1:  # (a change by that id would reach them all, or the wrong one: refused as any other edit is)
                 who = ", ".join(f"'{every[n].get('name')}'" for n in twins)
-                raise OpError(f"{who} are one and the same to Mesh: they have the id '{entity.get('id')}' (in {key}). A change "
+                raise OpError(f"{who} are one and the same to Mesh: they have the id '{entity.get('id')}' (in {(labels or {}).get(key) or key}). A change "
                               "could reach the wrong one, so nothing was changed. Give each of them an id of its own, then try again.")
             if (key, entity.get("id")) == source_at:
                 continue

@@ -386,13 +386,15 @@ class Project:
         if rel != project_data.PREFABS or self.player is None:
             return doc
         held = doc.get("prefabs")
-        for n, entry in enumerate(held if isinstance(held, list) else []):
-            if isinstance(entry, dict) and entry.get("id") == ops.PLAYER_PREFAB:
-                if entry.get("entity") == self.player:
-                    return doc
-                out = copy_json(doc)
-                out["prefabs"][n] = {**entry, "entity": copy_json(self.player)}
-                return out
+        mine = [n for n, entry in enumerate(held if isinstance(held, list) else [])
+                if isinstance(entry, dict) and entry.get("id") == ops.PLAYER_PREFAB]
+        if mine:  # (an entry of the player twice, by hand: the change goes into each, each keeping its other fields)
+            if all(held[n].get("entity") == self.player for n in mine):
+                return doc
+            out = copy_json(doc)
+            for n in mine:
+                out["prefabs"][n] = {**held[n], "entity": copy_json(self.player)}
+            return out
         if not self.player_dirty:
             return doc
         return {**doc, "prefabs": [*(held if isinstance(held, list) else []), ops.player_prefab_entry(self.player)]}
@@ -662,7 +664,8 @@ class Project:
         if chosen is not None and (not isinstance(chosen, list) or not all(isinstance(c, str) for c in chosen)):
             raise ops.OpError("'settings' is a list of setting names (as template_plan lists them), or \"all\".")
         return ops.plan_update(tid, entry, source, (key, str(source.get("id"))), self._every_room(), chosen,
-                               self.listened_answers(), ops.templates_of(self.data_document(project_data.PREFABS)))
+                               self.listened_answers(), ops.templates_of(self.data_document(project_data.PREFABS)),
+                               {k: label for k, label, _p in self.rooms()})
 
     def make_template(self, entity_id: str, name: str, room: str | None = None) -> str:
         """Make a template from an object (``room``: default the current one; ``entity_id``: its id or unique name), and the
@@ -1645,11 +1648,7 @@ class Project:
                 message = str(err) if "isn't a prefab list" in str(err) else self._unreadable_prefabs(str(err))
                 raise self._refused(refused("prefab_catalogue_unreadable", message, [*planned, (self.PREFABS, "prefabs")], self.root)) from err
             if sum(1 for i, _e in ops.templates_of(self.data[project_data.PREFABS]) if i == ops.PLAYER_PREFAB) > 1:
-                raise self._refused(refused(  # (nothing is said to be saved that isn't: which of the two would be the player?)
-                    "prefab_catalogue_unreadable",
-                    f"{self.PREFABS} has two entries for the player, so the player wasn't saved and nothing was written: Mesh can't "
-                    "tell which of them to change. Remove one of them in that file, then save again; your changes are kept until "
-                    "then.", [*planned, (self.PREFABS, "prefabs")], self.root))
+                self.notices.append(f"{self.PREFABS} has two entries for the player: the change was written into both.")
         changed_data = self._data_changed()
         planned += [(rel, "data") for rel in changed_data]
         try:  # an HD-2D room's map file at the room's size first: checked before anything is written
