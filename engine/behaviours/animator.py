@@ -514,11 +514,12 @@ class SpriteAnimatorBehaviour(Behaviour):
 
         idx = max(0, min(self.frame_index, len(textures) - 1))
         texture = textures[idx]
-        data = getattr(self.entity, "mesh_entity_data", None)
+        sprite: Any = self.entity
+        data = getattr(sprite, "mesh_entity_data", None)
         if isinstance(data, dict) and data.get("feet_up") is not None:  # (engine.physics_model.feet_line)
             clip = self._clip_defs.get(self.current_state)
-            self.entity.mesh_clip_feet = (float(self._rest.width), float(self._rest.height),
-                                          clip.get("feet_up") if isinstance(clip, dict) else None)
+            sprite.mesh_clip_feet = (float(self._rest.width), float(self._rest.height),
+                                     clip.get("feet_up") if isinstance(clip, dict) else None)
         # (every frame, every animated sprite: with no layered item worn, nothing more is asked and nothing allocated;
         # only then, whether this sprite is the player: the finder's per-tick memo)
         if self._worn_layers() and is_player(self.entity, getattr(self.window, "scene_controller", None)):
