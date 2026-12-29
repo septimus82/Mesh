@@ -209,9 +209,9 @@ def test_the_table_says_who_changes_and_who_keeps_their_own_and_does_just_that(p
     _click(panel, "Use this one's settings for every Wolf...")
     assert project.all_documents() == before, "looked at, not changed"
     words = panel.words
-    assert words[words.index("[x] Health") + 1] == "10 -> 20. 1 changes, 1 keeps its own."
-    assert words[words.index("[x] Size") + 1] == "1 -> 2. 2 change."
-    assert words[words.index("[  ] What it says") + 1] == "Other words. 2 change."
+    assert words[words.index("[x] Health") + 1] == "10 -> 20 (1 changes, 1 keeps its own)"
+    assert words[words.index("[x] Size") + 1] == "1 -> 2 (2 change)"
+    assert words[words.index("[  ] What it says") + 1] == "Other words (2 change)"
     assert {"Start: Old, Health: 14", "Stays with each Wolf: whom it follows.", "1 follows Wolf and changes by itself."} <= set(words)
     _click(panel, "[x] Health")
     assert "Start: Old, Health: 14" not in panel.words and "[  ] Health" in panel.words

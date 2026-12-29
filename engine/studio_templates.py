@@ -470,7 +470,8 @@ class TemplateForms(SearchList):
             rows.add(row)
         change, keep = _objects(plan.changes, _labels(thing)), _objects(plan.keeps, _labels(thing))
         words = _was_is(thing)
-        rows.add(studio._label(f"{words}. {_counts(change, keep)}." if words else f"{_counts(change, keep)}.", color=C_MUTED, size=9, width=width))
+        # (the count in brackets: "1.5 -> 2. 3 change" reads as 2.3)
+        rows.add(studio._label(f"{words} ({_counts(change, keep)})" if words else _counts(change, keep), color=C_MUTED, size=9, width=width))
 
     def _keep_rows(self, rows: Rows, plan: ops.Plan, things: list[Thing], ticked: set[str]) -> None:
         """Everybody who keeps something of their own, by name."""

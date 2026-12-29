@@ -66,7 +66,7 @@ def test_a_villager_made_into_a_wolf_is_a_template_and_one_changed_changes_them_
     before = copy.deepcopy(s.project.all_documents())
     d.button("Made from Wolf (4 in 2 rooms)")
     d.button("Use this one's settings for every Wolf...")
-    assert {"10 -> 2. 2 change, 1 keeps its own.", "Keep their own", "Forest: Old, Health: 30"} <= set(panel(d))
+    assert {"10 -> 2 (2 change, 1 keeps its own)", "Keep their own", "Forest: Old, Health: 30"} <= set(panel(d))
     d.button("Change them")
     assert s.message == "Wolf: Health. 2 changed in 2 rooms, 1 keeps its own." and "This one is just like the template." in panel(d)
     changed = copy.deepcopy(s.project.all_documents())
