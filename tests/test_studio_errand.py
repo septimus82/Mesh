@@ -5,6 +5,7 @@ real clicks: tests/test_studio_quests_panel_gpu.py."""
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,6 @@ from engine.studio_project import Project
 from tests import _studio_rows as rows
 from tests.test_studio_quests import _click, needs_gui
 
-pytestmark = pytest.mark.fast
 PEOPLE: list[dict[str, Any]] = [
     {"id": "new", "name": "Hunter", "x": 90, "y": 90, "tag": "npc"},
     {"id": "old", "name": "Smith", "x": 190, "y": 90, "tag": "npc", "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": {
@@ -52,6 +52,7 @@ def _all(project: Project) -> Any:
     return copy.deepcopy((project.scene(), project.data_document(QUESTS), project.data_document(ITEMS)))
 
 
+@pytest.mark.fast
 def test_somebody_with_nothing_to_say_asks_waits_and_thanks(project: Project) -> None:
     before, steps = _all(project), len(project._undo)
     quest = project.add_errand("new", "Wolf Pelt", 5, "rusty_sword", gold=20)
@@ -62,8 +63,8 @@ def test_somebody_with_nothing_to_say_asks_waits_and_thanks(project: Project) ->
                      ("Do you have 5 x Wolf Pelt?", ["Here you are", "Not yet"]), ("Thank you!", [])]
     gives = talk["nodes"]["line_2"]["choices"][0]
     assert (gives["take_item"], gives["give_item"], gives["next"]) == ([{"id": "wolf_pelt", "count": 5}], ["rusty_sword"], "line_3")
-    assert talk["starts"] == [{"node": "line_3", "require_flags": [f"{quest}_done"], "forbid_flags": []},
-                              {"node": "line_2", "require_flags": [f"{quest}_started"], "forbid_flags": []}] and talk["start"] == "root"
+    assert talk["starts"] == [{"node": "line_2", "require_flags": [f"{quest}_started"], "forbid_flags": [f"{quest}_done"]},
+                              {"node": "line_3", "require_flags": [f"{quest}_done"], "forbid_flags": []}] and talk["start"] == "root"
     entry = ops.find_quest(project.data_document(QUESTS), quest)[2]
     assert entry["title"] == "Bring 5 x Wolf Pelt" and entry["reward"]["gold"] == 20 and entry["stages"][0]["text"] == "Bring 5 x Wolf Pelt to Hunter."
     assert [starts for _step, starts, _cid in ops.linked_answers(entry)] == [True, False]
@@ -72,6 +73,7 @@ def test_somebody_with_nothing_to_say_asks_waits_and_thanks(project: Project) ->
     assert _all(project) == before
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("who, first", [("old", "root"), ("lines", "line_1")])
 def test_what_somebody_said_before_stays_and_is_led_to(project: Project, who: str, first: str) -> None:
     before = _talk(project, who)
@@ -84,9 +86,12 @@ def test_what_somebody_said_before_stays_and_is_led_to(project: Project, who: st
     assert asks["choices"][1] == {"text": "Not now", "next": first} and waiting["choices"][1] == {"text": "Not yet", "next": first}
     assert [rule["node"] for rule in talk["starts"]] == [waits, ask, *(r["node"] for r in before["starts"])]
     assert "give_item" not in waiting["choices"][0] and "reward" in ops.find_quest(project.data_document(QUESTS), "bring_old_key")[2]
-    assert len(project.take_notices()) == 1, "that they can be talked to again is said"
+    said = project.take_notices()
+    assert ("Until this is done, Smith doesn't open with 'I sleep.'." in said) == (who == "old")
+    assert said[-1].startswith(f"{ops.find_entity(project.scene(), who)['name']} can be talked to again and again now")
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("who", ["new", "old"])
 def test_a_second_errand_of_one_person_comes_after_the_first(project: Project, who: str) -> None:
     from engine.studio_inspector import InspectorMixin
@@ -106,6 +111,172 @@ def test_a_second_errand_of_one_person_comes_after_the_first(project: Project, w
     assert says(began, ended, began2, ended2)[0] == ("Hot work." if who == "old" else "Thank you!")
 
 
+PARCEL = {"id": "parcel", "title": "Parcel", "auto_start": True, "start_flags": {"parcel_on": True}, "stages": [
+    {"id": "go", "title": "To the smith", "complete_on": {"type": "dialogue_choice", "payload": {"choice_id": "from_hunter"}}}]}
+
+
+def _smith(**rule: Any) -> dict[str, Any]:
+    return {"id": "smith", "name": "Smith", "x": 90, "y": 190, "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": {
+        "start": "root", "starts": [{"node": "late", "require_flags": ["night"]}, {"node": "came", **rule}, {"node": "fire", "require_flags": ["fire"]}],
+        "nodes": {
+            "root": {"text": "Hot work.", "choices": [{"text": "Thirsty", "give_item": "healing_potion", "inc_counters": {"gold": 50}}, {"text": "Bye"},
+                                                      {"text": "Shout", "event": "shout", "once": True}]},
+            "came": {"text": "You come from the hunter?", "choices": [{"text": "Yes", "id": "from_hunter", "give_item": "rusty_sword"}]},
+            "late": {"text": "I sleep."}, "fire": {"text": "The mill burns!"}}}}}}
+
+
+@pytest.mark.fast
+def test_an_opening_a_quest_waits_for_stays_before_the_errand_and_the_others_are_named(project: Project) -> None:
+    project.data[QUESTS] = {"quests": [copy.deepcopy(PARCEL)]}
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith(require_flags=["parcel_on"])]})
+    project.add_errand("smith", "rusty_sword")
+    talk = _talk(project, "smith")
+    texts = [talk["nodes"][rule["node"]]["text"] for rule in talk["starts"]]
+    assert texts == ["I sleep.", "You come from the hunter?", "Do you have Rusty Sword?", "Can you bring me Rusty Sword?", "The mill burns!"]
+    said = project.take_notices()
+    assert said[:2] == ["Smith opens with 'I sleep.' or 'You come from the hunter?' first, where that applies: a quest waits for an answer there.",
+                        "Until this is done, Smith doesn't open with 'The mill burns!'."]
+
+
+@pytest.mark.fast
+def test_an_opening_that_always_applies_would_hide_the_errand_and_is_refused(project: Project) -> None:
+    project.data[QUESTS] = {"quests": [copy.deepcopy(PARCEL)]}
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith()]})
+    before = _all(project)
+    with pytest.raises(ops.OpError, match="Smith always opens with 'You come from the hunter.', so this would never be asked"):
+        project.add_errand("smith", "rusty_sword")
+    assert _all(project) == before
+
+
+@pytest.mark.fast
+def test_what_was_given_once_is_still_given_once(project: Project) -> None:
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith(require_flags=["parcel_on"])]})
+    project.add_errand("smith", "Wolf Pelt")
+    root, talk = _talk(project, "smith")["nodes"]["root"]["choices"], _talk(project, "smith")
+    assert [bool(c.get("once")) for c in root] == [True, False, True] and not talk["once"]
+    waits = next(node for node in talk["nodes"].values() if node["text"] == "Do you have Wolf Pelt?")
+    assert not waits["choices"][0].get("once"), "the errand's own answers are asked for as often as they come"
+    assert "What Smith gave once is still given once: 'Thirsty', 'Yes' are \"Choice once\" now." in project.take_notices()[-1]
+
+
+@pytest.mark.fast
+def test_only_once_kept_with_the_lines_goes_off_too(project: Project) -> None:
+    from engine.behaviours.dialogue import Dialogue
+
+    smith = _smith(require_flags=["x"])
+    smith["behaviour_config"]["Dialogue"]["dialogue"]["once"] = True
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], smith]})
+    project.add_errand("smith", "Wolf Pelt")
+    assert Dialogue.heard(ops.find_entity(project.scene(), "smith")["behaviour_config"]["Dialogue"], "Smith") == (True, False)
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("form", [
+    {"behaviours": [{"type": "Dialogue", "params": {"dialogue_lines": ["From params."]}}]},
+    {"behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue_text": "Hot work."}}},
+    {"behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": {"lines": ["One.", "Two."]}}}},
+    {"behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": ["One.", "Two."]}}},
+    {"behaviours": ["Dialogue"], "dialogue_text": "On the object."},
+    {"behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": {"nodes": [{"id": "a", "text": "Listed."}]}}}}])
+def test_words_mesh_cant_change_are_never_lost(project: Project, form: dict[str, Any]) -> None:
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], {"id": "odd", "name": "Al", "x": 1, "y": 1, "tag": "npc", **form}]})
+    before = _all(project)
+    with pytest.raises(ops.OpError, match="made in the file in a way Mesh can't change without losing it"):
+        project.add_errand("odd", "Wolf Pelt")
+    assert _all(project) == before
+
+
+@pytest.mark.fast
+def test_somebody_made_from_a_template_keeps_what_the_template_says(project: Project) -> None:
+    from engine.paths import project_content_roots, using_content_roots
+    from engine.prefabs import get_prefab_manager, with_prefab
+
+    file = project.root / "assets" / "prefabs.json"
+    held = file.read_bytes()
+    talks = {"id": "smith_kind", "display_name": "Smith", "tags": [], "entity": {
+        "name": "Smith", "tag": "npc", "behaviours": ["Dialogue", "Health"], "behaviour_config": {
+        "Health": {"max_hp": 7}, "Dialogue": {"once": False, "dialogue": {"start": "root", "nodes": {"root": {"text": "Hot work."}}}}}}}
+    try:
+        file.write_text(json.dumps([*json.loads(held), talks]), encoding="utf-8")
+        with using_content_roots(project_content_roots(project.root)):
+            get_prefab_manager().load(force=True)
+            project.edit_scene(lambda s: {**s, "entities": [*s["entities"], {"id": "made", "prefab_id": "smith_kind", "x": 1, "y": 1}]})
+            quest = project.add_errand("made", "Wolf Pelt")
+            seen, errand = with_prefab(ops.find_entity(project.scene(), "made")), project.errand_of(quest)
+        nodes = seen["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]
+        assert nodes["root"] == {"text": "Hot work."} and {n["text"] for n in nodes.values()} >= {"Can you bring me Wolf Pelt?", "Thank you!"}
+        assert seen["behaviour_config"]["Health"] == {"max_hp": 7} and errand.who == "Smith"
+    finally:
+        file.write_bytes(held)
+        get_prefab_manager().load(force=True)
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("who", ["new", "old"])
+def test_deleting_an_errand_takes_its_lines_and_the_next_one_goes_on(project: Project, who: str) -> None:
+    from engine.studio_inspector import InspectorMixin
+
+    was = _talk(project, who)
+    first = project.add_errand(who, "Wolf Pelt", 2)
+    project.take_notices()
+    second = project.add_errand(who, "old_key", gold=5)
+    third = project.add_errand(who, "rusty_sword")
+    name = ops.find_entity(project.scene(), who)["name"]
+    assert project.take_notices()[0] == f"{name} asks for this once 'Bring 2 x Wolf Pelt' is done."
+    steps, before = len(project._undo), _all(project)
+    with pytest.raises(ops.OpError, match="still used in"):
+        project.remove_quest(second)
+    project.remove_quest(second, unlink=True)
+    talk = _talk(project, who)
+
+    def says(*done: str) -> str:
+        text: str = talk["nodes"][InspectorMixin._preview_opening(talk, {f for q in done for f in (f"{q}_started", f"{q}_done")})]["text"]
+        return text
+
+    assert not any("Old Key" in node["text"] for node in talk["nodes"].values())
+    assert (says(), says(first)) == ("Can you bring me 2 x Wolf Pelt?", "Can you bring me Rusty Sword?")
+    project.undo()
+    assert _all(project) == before and len(project._undo) == steps
+    project.remove_quest(first, unlink=True)
+    talk = _talk(project, who)
+    assert (says(), says(second)) == ("Can you bring me Old Key? I'll give you 5 gold.", "Can you bring me Rusty Sword?")
+    assert says(second, third) == ("Thank you!" if who == "new" else "Hot work.")
+    project.remove_quest(third, unlink=True)
+    project.remove_quest(second, unlink=True)
+    assert _talk(project, who)["nodes"] == was["nodes"] and _talk(project, who)["starts"] == was["starts"]
+    assert ("Dialogue" in ops.entity_behaviours(ops.find_entity(project.scene(), who))) == (who == "old"), "nothing to say, as before"
+
+
+@pytest.mark.fast
+def test_a_line_given_another_answer_and_an_errand_made_by_hand_stay(project: Project) -> None:
+    quest = project.add_errand("new", "Wolf Pelt")
+    project.edit_scene(lambda s: ops.add_choice(s, "new", "root", "Why?"))
+    project.remove_quest(quest, unlink=True)
+    talk = _talk(project, "new")
+    assert [node["text"] for node in talk["nodes"].values()] == ["Can you bring me Wolf Pelt?"] and talk["starts"] == []
+    project.undo()
+    project.edit_scene(lambda s: ops.set_start_rules(s, "new", [{"node": "line_2", "require_flags": ["mine"]}]))
+    before = _talk(project, "new")
+    assert project.errand_of(quest).made == {}
+    project.remove_quest(quest, unlink=True)
+    assert _talk(project, "new") == before
+
+
+@pytest.mark.fast
+def test_a_proposal_says_who_asks_for_what_and_gives_what(project: Project) -> None:
+    before = copy.deepcopy(project.all_documents())
+    quest = project.add_errand("new", "Wolf Pelt", 2, "rusty_sword", gold=5)
+    said = authoring.summarize(before, project.all_documents())
+    assert f"'{quest}': Hunter asks for 2 x Wolf Pelt and gives Rusty Sword and 5 gold" in said
+    middle = copy.deepcopy(project.all_documents())
+    project.set_quest(quest, gold=1000)
+    assert f"'{quest}': Hunter asks for 2 x Wolf Pelt and gives Rusty Sword and 1000 gold" in authoring.summarize(middle, project.all_documents())
+    middle = copy.deepcopy(project.all_documents())
+    project.set_quest(quest, title="Pelts!")
+    assert not any("asks for" in line for line in authoring.summarize(middle, project.all_documents()))
+
+
+@pytest.mark.fast
 @pytest.mark.parametrize("how, words", [
     ({"entity_id": "nobody"}, "nobody"), ({"item": "gone"}, "no item 'gone'"), ({"give": "gone"}, "no item 'gone'"),
     ({"count": 0}, "whole number from 1"), ({"count": 2.5}, "whole number from 1"), ({"count": True}, "whole number from 1"),
@@ -118,12 +289,14 @@ def test_what_cant_work_is_refused_and_nothing_is_changed(project: Project, how:
     assert _all(project) == before and len(project._undo) == steps and project.notices == []
 
 
+@pytest.mark.fast
 def test_the_player_isnt_asked_by_the_player(project: Project) -> None:
     hero = next(e["id"] for e in project.scene()["entities"] if e.get("tag") == "player")
     with pytest.raises(ops.OpError, match="choose somebody else"):
         project.add_errand(hero, "Wolf Pelt")
 
 
+@pytest.mark.fast
 def test_an_ai_makes_one_with_a_name_and_a_new_item(project: Project) -> None:
     done = authoring.apply(project, [{"op": "add_item", "name": "Berry"}, {"op": "add_errand", "entity_id": "new", "item": "@0", "count": 3}])
     assert done["created"] == {0: "berry", 1: "bring_3_x_berry"} and "warnings" not in done
@@ -144,6 +317,7 @@ def _open(panel: rows.Panel) -> None:
     _click(panel, "Bring me something...")
 
 
+@pytest.mark.fast
 @needs_gui
 def test_the_form_says_what_is_missing_and_makes_it_in_one_undo_step(panel: rows.Panel) -> None:
     project, studio = panel.project, panel.studio
@@ -177,11 +351,13 @@ def test_the_form_says_what_is_missing_and_makes_it_in_one_undo_step(panel: rows
     studio.item_forms.take_first()
     _click(panel, "Make it")
     assert studio.panel == "quest" and studio.quest_forms.quest == "bring_5_x_wolf_pelt" and len(project._undo) == steps + 1
+    assert studio.message == "Hunter asks for 5 x Wolf Pelt and gives Rusty Sword and 20 gold. Go to this answer: there the words are yours to change."
     assert "Can you bring me 5 x Wolf Pelt? I'll give you Rusty Sword and 20 gold." in str(project.scene())
     project.undo()
     assert _all(project) == before
 
 
+@pytest.mark.fast
 @needs_gui
 def test_the_person_selected_is_the_one_who_asks_and_leaving_makes_nothing(panel: rows.Panel) -> None:
     panel.select("old", "dialogue")
@@ -193,19 +369,40 @@ def test_the_person_selected_is_the_one_who_asks_and_leaving_makes_nothing(panel
 
 
 @needs_gui
-def test_odd_people_and_items_end_nothing(panel: rows.Panel) -> None:
+@pytest.mark.parametrize("values", [pytest.param(slice(12, 14), marks=pytest.mark.fast), pytest.param(slice(None), marks=pytest.mark.integration)],
+                         ids=["two", "every one"])  # (every odd value: 40 s)
+def test_odd_people_and_items_end_nothing(panel: rows.Panel, values: slice) -> None:
     from tests.test_studio_odd_files import ODD, _talks
 
     project = panel.project
     room = project.scene()
-    for value in ODD:
+    for value in ODD[values]:
         for what, entity in {**_talks(value), "name": {"name": value}, "tag": {"tag": value}}.items():
             whole = {"id": "odd", "name": "Odd", "x": 1, "y": 1, "tag": "npc", **copy.deepcopy(entity)}
             project.scenes[project.current] = {**room, "entities": [*room["entities"], whole]}
             before = copy.deepcopy(whole)
+            project.data[QUESTS] = {"quests": []}
+            project._undo.clear()
             panel.studio.panel = "inspect"
             _open(panel)
             try:
                 project.add_errand("odd", "Wolf Pelt")
             except ops.OpError:
                 assert ops.find_entity(project.scene(), "odd") == before, f"{what} = {value!r}: refused, and changed all the same"
+
+
+@pytest.mark.fast
+@needs_gui
+def test_deleting_an_errand_in_the_panel_names_what_goes_first(panel: rows.Panel) -> None:
+    project, forms = panel.project, panel.studio.quest_forms
+    before = _all(project)
+    forms.open_quest(project.add_errand("old", "Wolf Pelt"))
+    held = _all(project)
+    _click(panel, "Delete")
+    assert ('Smith asks for it. The quest goes, and what Smith says for it, with the words you gave it: "Can you bring me Wolf Pelt?", '
+            '"Do you have Wolf Pelt?", "Thank you!".') in panel.words and _all(project) == held
+    _click(panel, "Delete it")
+    room, quests, _items = _all(project)
+    assert quests == before[1] and ops.conversation(ops.find_entity(room, "old"))["nodes"] == ops.conversation(ops.find_entity(before[0], "old"))["nodes"]
+    project.undo()
+    assert _all(project) == held

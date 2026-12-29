@@ -226,7 +226,8 @@ lives and who owns each decision.
     (2026-12-28): the items file's `add_item`, `set_item`, `remove_item` (`engine.project_ops_data`; the file's text is
     written by `engine.project_data`, through `Project.data` and the same all-or-none save) and the quests file's
     `add_quest`, `set_quest`, `remove_quest`, `link_answer`, `set_step_done` (`engine.project_ops_quests`, likewise), and
-    `add_errand` (`Project.add_errand`: a quest and a conversation out of the operations above, in one transaction).
+    `add_errand` (`engine.project_errands`: a quest and a conversation out of the operations above, in one transaction; it finds errands too, and
+    takes one's lines away with its quest).
     What such an operation says about what it did waits in `Project.notices`; `Project.take_notices` hands it over, once.
 - **Do not:** believe the old claim that every surface edits through `engine.authoring` (its docstring now says what
   does and doesn't). A new

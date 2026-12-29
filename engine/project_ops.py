@@ -2129,6 +2129,7 @@ def set_conversation(scene: Doc, entity_id: str, *, speaker: Any = _UNSET, start
         graph["start"] = target
     if once is not _UNSET:
         config["once"] = bool(once)
+        graph.pop("once", None)  # (the game would read that one first)
     if auto_start is not _UNSET:
         config["auto_start"] = bool(auto_start)
     for key, value in (("require_flags", require_flags), ("forbid_flags", forbid_flags)):

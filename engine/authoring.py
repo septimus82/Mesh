@@ -34,7 +34,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
-from engine import project_data
+from engine import project_data, project_errands
 from engine import project_ops as ops
 from engine.paths import project_content_roots, using_content_roots
 from engine.schema_validation import SchemaValidationError
@@ -643,6 +643,7 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
     if isinstance(player_b, dict) and isinstance(player_a, dict):  # (as an object's changes read, a room's above)
         lines += [f"The player (every room): {_friendly(path)}: {_short(was)} -> {_short(now)}"
                   for path, (was, now) in changes_between(player_b, player_a).items()]
+    lines += _errand_lines(before, after)
     return lines + _item_lines(before.get("data") or {}, after.get("data") or {}) + _quest_lines(
         before.get("data") or {}, after.get("data") or {})
 
@@ -684,6 +685,17 @@ def _quest_lines(before: Doc, after: Doc) -> list[str]:
             title = e.get("title") or i
             lines += [f"New quest: {title}", *(f"'{title}': {what}" for what in _quest_made(e))]
     return lines
+
+
+def _errand_lines(before: Doc, after: Doc) -> list[str]:
+    """A new quest that is an errand (``engine.project_errands``), or one whose terms changed: who asks for what and gives what."""
+    def told(view: Doc) -> dict[str, str]:
+        data = view.get("data") or {}
+        items = project_data.entries(data.get(project_data.ITEMS), project_data.DATA_FILES[project_data.ITEMS])
+        return {e.quest: e.words(items) for e in project_errands.errands_in(view.get("rooms") or {}, data.get(project_data.QUESTS) or {})}
+
+    had = told(before)
+    return [f"'{quest}': {words}" for quest, words in told(after).items() if had.get(quest) != words]
 
 
 def _quest_made(quest: Doc) -> list[str]:

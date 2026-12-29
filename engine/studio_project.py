@@ -22,7 +22,6 @@ import secrets
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
@@ -600,79 +599,26 @@ class Project:
         returned; one step, ``title`` default "Bring <item>") and the conversation, as ordinary lines to rewrite: one
         that asks ("I'll do it" starts the quest), one while the player is at it ("Here you are" needs and takes the
         items, gives the pay and ends the quest), one of thanks. What the person said already stays: "Not now" and "Not
-        yet" lead to it, and after the quest it is what they say. All of it is one undo step, or nothing. An errand of
-        theirs that is there already comes first: this one is asked once that is done. More than can be carried is
-        refused. ``Only once`` of the conversation goes off, said when it was on."""
+        yet" lead to it. An opening with an answer a quest listens to stays before the errand's; their other openings
+        wait until it is done, and an errand of theirs that is there already comes first: said. "Only once" of the
+        conversation goes off, and an answer that gave something once becomes "Choice once": said. Refused: more than
+        can be carried, the player, words made in the file in a way Mesh can't change. One undo step, or nothing. See
+        ``engine.project_errands``."""
         key = room or self.current
         if key not in {k for k, _label, _path in self.rooms()}:
             raise ops.OpError(f"There is no room '{key}'.")
-        person = ops.find_entity(self.scene(key), entity_id)
-        if is_player_payload(person):
-            raise ops.OpError("The player can't be asked by the player: choose somebody else.")
-        items = self.data_document(project_data.ITEMS)
+        from engine import project_errands  # noqa: PLC0415  (it is built from this class's own operations)
 
-        def named(ref: Any, many: Any) -> tuple[str, str]:
-            entry = ops.find_item(items, ref)
-            name = str(entry.get("name") or entry["id"])
-            if isinstance(many, bool) or not isinstance(many, int) or many < 1:
-                raise ops.OpError(f"How many {name} must be a whole number from 1, not {many!r}.")
-            if many > ops.carry_of(entry):
-                raise ops.OpError(f"Only {ops.carry_of(entry)} {name} can be carried, not {many}. Ask for fewer, or change how many can be carried.")
-            return str(entry["id"]), name if many == 1 else f"{many} x {name}"
-
-        (wanted, what), who = named(item, count), str(person.get("name") or "somebody")
-        pay, paid = named(give, give_count) if give else ("", "")
-        reward = " and ".join(text for text in (paid, f"{gold} gold" if gold else "") if text)
-        mine = {a["id"] for a in self.conversation_answers() if (a["room"], a["entity_id"]) == (key, entity_id)}
-        earlier: dict[str, Doc] = {}  # (the answer that starts it: the quest) of each errand of theirs: one step, taken and finished by them
-        for qid, _key, entry in ops.quests_of(self.data_document(project_data.QUESTS)):
-            linked = ops.linked_answers(entry)
-            if [starts for _step, starts, _cid in linked] == [True, False] and {cid for _step, _starts, cid in linked} <= mine:
-                earlier[linked[0][2]] = ops.quest_view(qid, entry)
-        first = [flag for view in earlier.values() for flag in view["flags"]]
         with self.transaction():
-            talk = ops.conversation(person)
-            fresh, was_once = not talk["nodes"] and not talk["legacy_lines"], bool(talk["nodes"] or talk["legacy_lines"]) and talk["once"]
+            return project_errands.add(self, entity_id, item, count, give, give_count, gold, title, key)
 
-            def line(text: str) -> str:
-                made: list[str] = []
+    def errand_of(self, quest: str) -> Any:
+        """The errand (``engine.project_errands.Errand``) the quest with this id is, or None: another kind of quest."""
+        from engine import project_errands  # noqa: PLC0415
 
-                def add(scene: Doc) -> Doc:
-                    out, new = ops.add_line(scene, entity_id, text=text, link=False)
-                    made.append(new)
-                    return out
-
-                self.edit_scene(add, key)
-                return made[0]
-
-            asks = f"Can you bring me {what}?" + (f" I'll give you {reward}." if reward else "")
-            if fresh:
-                self.edit_scene(lambda s: ops.set_dialogue_text(s, entity_id, asks), key)
-            ask = line(asks) if not fresh else str(ops.conversation(ops.find_entity(self.scene(key), entity_id))["start"])
-            now = ops.conversation(ops.find_entity(self.scene(key), entity_id))
-            before = now["start"]  # (what they said before, to be led to; not the question of an errand)
-            if fresh or any(c.get("id") in [*earlier] for c in now["nodes"][before].get("choices") or []):
-                before = None
-            waits = line(f"Do you have {what}?")
-            thanks = line("Thank you!")
-            for node, words in ((ask, "I'll do it"), (ask, "Not now"), (waits, "Here you are"), (waits, "Not yet")):
-                self.edit_scene(partial(ops.add_choice, entity_id=entity_id, node_id=node, text=words), key)
-            if before is not None:
-                for node in (ask, waits):
-                    self.edit_scene(partial(ops.set_choice, entity_id=entity_id, node_id=node, index=1, next_line=before), key)
-            self.edit_scene(partial(ops.set_choice, entity_id=entity_id, node_id=waits, index=0, next_line=thanks, take_item={"id": wanted, "count": count},
-                                    **({"give_item": {"id": pay, "count": give_count}} if pay else {})), key)
-            quest = self.add_quest(title or f"Bring {what}", steps=[{"title": f"Bring {what}", "text": f"Bring {what} to {who}."}], gold=gold or 0)
-            self.link_answer(entity_id, ask, 0, quest, "start", key)
-            view = ops.quest_view(quest, ops.find_quest(self.data_document(project_data.QUESTS), quest)[2])
-            self.link_answer(entity_id, waits, 0, quest, view["steps"][0]["id"], key)
-            started, done = view["start_flags"], view["flags"]
-            rules = [{"node": thanks, "require_flags": done}, {"node": waits, "require_flags": started}] if fresh else [
-                {"node": waits, "require_flags": started, "forbid_flags": done}, {"node": ask, "require_flags": first, "forbid_flags": started}]
-            self.edit_scene(lambda s: ops.set_conversation(ops.set_start_rules(s, entity_id, [*rules, *now["starts"]]), entity_id, once=False), key)
-            if was_once:
-                self.notices.append(f"{who} can be talked to again and again now (Only once is off): else the player couldn't come back with {what}.")
-        return quest
+        broken = self.unreadable_rooms()
+        rooms = {key: self.scene(key) for key, _label, _path in self.rooms() if key not in broken}
+        return next((e for e in project_errands.errands_in(rooms, self.data_document(project_data.QUESTS)) if e.quest == quest), None)
 
     def conversation_answers(self) -> list[Doc]:
         """Every answer of every person's conversation in the rooms that can be read: ``{"room", "where" (the room's name),
@@ -688,14 +634,28 @@ class Project:
                         if talk["odd"].get((node, i)) != ["Choice"]:
                             own = choice.get("id")
                             found.append({"room": key, "where": label, "entity_id": str(entity.get("id")),
-                                          "who": str(entity.get("name") or "somebody"), "node_id": node, "index": i,
+                                          "who": str(with_prefab(entity).get("name") or "somebody"), "node_id": node, "index": i,
                                           "text": str(choice.get("text") or ""), "id": own if isinstance(own, str) else None})
         return found
 
-    def remove_quest(self, quest: str) -> None:
+    def remove_quest(self, quest: str, unlink: bool = False) -> None:
         """Remove a quest (its id or title). Refused, with the places, while an object still names it (a quest giver, a
-        hook...); a save of the game that has progress on it drops that progress when it loads."""
+        hook...) or an answer is linked to it; a save of the game that has progress on it drops that progress when it loads.
+        ``unlink``: the linked answers are let go first, and an errand's lines go with it (``add_errand``): the ones it made, with
+        their openings; what waited for it goes on without it."""
         packs = self._pack_quest_ids()
+        if unlink:
+            from engine import project_errands  # noqa: PLC0415
+
+            with self.transaction():
+                qid, _qkey, entry = ops.find_quest(self.data_document(project_data.QUESTS), quest, packs)
+                errand = self.errand_of(qid)
+                if errand is not None:
+                    project_errands.let_go(self, errand)
+                for step, starts, _cid in ops.linked_answers(entry):
+                    self.set_step_done(qid, "start" if starts else step)
+                self.remove_quest(qid)
+            return
         self._edit_data(project_data.QUESTS, lambda doc: (ops.remove_quest_from(doc, quest, self.quest_uses(doc, unread=True), packs), None))
 
     def quest_uses(self, doc: Doc | None = None, *, unread: bool = False, linked: bool = True) -> list[Doc]:

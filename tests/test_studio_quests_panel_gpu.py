@@ -324,7 +324,7 @@ def test_bring_me_something_filled_in_with_clicks_then_played(opened: Any) -> No
     d.key(k.ENTER)
     forms.resize(d, 1280, 720)
     d.button("Make it")
-    assert s.message == "Hunter asks for it now. Go to this answer: there the words are yours to change." and s.panel == "quest"
+    assert s.message == "Hunter asks for 2 x Wolf Pelt and gives Rusty Sword and 20 gold. Go to this answer: there the words are yours to change."
     made_room = copy.deepcopy(s.project.scene())
     d.key(k.Z, k.MOD_CTRL)
     assert s.project.scene() == before and not any(q["id"].startswith("bring") for q in _quests(d)), "one undo step"
@@ -383,3 +383,50 @@ def test_a_flag_is_picked_from_a_list_however_many_quests_there_are(opened: Any)
         assert s.panel == "inspect" and s._focusable["choice_req"].text == "dusk"
         d.type_into("choice_req", "")
         s.select(None)
+
+
+def test_somebody_who_already_talks_gets_an_errand_and_nothing_old_breaks(opened: Any) -> None:
+    """The Smith ends the Hunter's quest and once gave a potion: given an errand, both are as they were (played)."""
+    from tests.test_studio_errand import PARCEL, _smith
+
+    smith = {**_smith(require_flags=["parcel_on"], forbid_flags=["parcel_off"]), "x": 520, "y": 240, "sprite": PICTURE, "tag": "npc"}
+    d = opened([], [smith])
+    s = d.studio
+    s.project.data_document(QUESTS)["quests"].append({**copy.deepcopy(PARCEL), "reward": {"set_flags": {"parcel_off": True}}})
+    s._reload()
+    s.select("smith")
+    d.button("Objects")
+    d.button("Quests...")
+    d.button("Bring me something...")
+    beside(d, "Wants", "Choose...")
+    d.type_into("item_search", "rusty")
+    d.type_into("errand_gold", "5")
+    d.button("Make it")
+    assert s.message == "Smith asks for Rusty Sword and gives 5 gold. Go to this answer: there the words are yours to change."
+    note = " ".join(panel(d))
+    assert "first, where that applies: a quest waits for an answer there." in note and "'Thirsty', 'Yes' are \"Choice once\" now." in note
+    with Game(d) as game:
+        def text() -> str:
+            return str((d.window.ui_controller.dialogue_box._current_entry or {}).get("text"))
+
+        game.use("Smith")
+        assert text() == "You come from the hunter?", "the parcel's end is still asked for"
+        game.answer("Yes")
+        game.step(5)
+        assert d.window.quest_manager._ensure_state("parcel")["status"] == "completed" and game.bag() == {"rusty_sword": 1}
+        for visit in range(3):
+            game.use("Smith")
+            assert text() == "Can you bring me Rusty Sword? I'll give you 5 gold."
+            game.answer("Not now")
+            assert text() == "Hot work." and game.answers()["Thirsty"] is (visit == 0)
+            game.answer("Thirsty" if visit == 0 else "Bye")
+            game.step(5)
+        assert game.bag() == {"rusty_sword": 1, "healing_potion": 1} and float(d.window.get_counter("gold")) == 50
+        game.use("Smith")
+        game.answer("I'll do it")
+        game.step(5)
+        game.use("Smith")
+        game.answer("Here you are")
+        game.step(5)
+        assert game.bag() == {"healing_potion": 1} and float(d.window.get_counter("gold")) == 55
+        assert d.window.quest_manager._ensure_state("bring_rusty_sword")["status"] == "completed"

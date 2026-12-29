@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from engine import project_ops as ops
 from engine.prefabs import with_prefab
-from engine.project_data import QUESTS
+from engine.project_data import ITEMS, QUESTS
 from engine.studio_inspector import _short
 from engine.studio_lists import Option, SearchList
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, gui
@@ -307,7 +307,8 @@ class QuestForms(SearchList):
         note = self.note
         self.open_quest(made[0])
         self.errand, self.note = None, note
-        studio._after_change(f"{form['who'].who} asks for it now. Go to this answer: there the words are yours to change.")
+        said = studio.project.errand_of(made[0]).words(studio.project.data_document(ITEMS).get("items") or [])
+        studio._after_change(f"{said}. Go to this answer: there the words are yours to change.")
 
     # ---------------------------------------------------------------- edits
     def _run(self, change: Callable[[], object]) -> str:
@@ -772,19 +773,18 @@ class QuestForms(SearchList):
         if not answers:
             self._delete_now()
             return
-        many = len(answers) > 1
+        many, errand = len(answers) > 1, self.studio.project.errand_of(str(self.quest))
+        if errand is not None and errand.made:
+            lines = ", ".join(f"\"{_short(text, 40)}\"" for text in errand.made.values())
+            self._ask("delete", f"{errand.who} asks for it. The quest goes, and what {errand.who} says for it, with the words you gave it: {lines}.",
+                      "Delete it", self._delete_now)
+            return
         self._ask("delete", f"{' and '.join(answers)} {'are' if many else 'is'} linked to it. The quest goes, the answer{'s stay' if many else ' stays'}, "
                   "linked to nothing.", "Delete it", self._delete_now)
 
     def _delete_now(self) -> None:
         title, qid = self._title(str(self.quest)), str(self.quest)
-
-        def delete() -> None:
-            for step, starts, _cid in ops.linked_answers(self._entry() or {}):  # (they let go first: what else names it still keeps it)
-                self.studio.project.set_step_done(qid, "start" if starts else step)
-            self.studio.project.remove_quest(qid)
-
-        if self._change("delete", "", delete):
+        if self._change("delete", "", lambda: self.studio.project.remove_quest(qid, unlink=True)):
             self._list_again()
             self.studio._rebuild()  # (no box has the keyboard: Ctrl+Z brings it back)
             self.studio._say(f"Deleted {title}. Undo brings it back.")
