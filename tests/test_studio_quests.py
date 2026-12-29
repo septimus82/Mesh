@@ -145,6 +145,51 @@ def test_an_answer_that_only_finishes_a_step_starts_nothing(project: Project) ->
 
 
 @pytest.mark.fast
+@pytest.mark.parametrize("title", ["Start", "start!", "START"])
+def test_a_step_called_start_is_a_step_like_any_other(project: Project, title: str) -> None:
+    quest = project.add_quest("Errand", steps=[title, "Go"])
+    project.link_answer("smith", "a", 0, quest)
+    step = _quest(project, quest)["stages"][0]["id"]
+    assert step == "start_2"
+    project.link_answer("hunter", "a", 1, quest, step)
+    assert [starts for _step, starts, _cid in ops.linked_answers(_quest(project, quest))] == [True, False]
+    project.set_step_done(quest, step, defeated="Wolf")
+    assert ops.done_of(_quest(project, quest)["stages"][0]) == ("defeated", "Wolf")
+
+
+@pytest.mark.fast
+def test_a_step_whose_id_is_start_in_the_file_is_never_taken_for_the_quests_start(project: Project) -> None:
+    project.data[QUESTS]["quests"][0]["stages"][1]["id"] = "start"
+    before = copy.deepcopy(project.data[QUESTS])
+    for act in (lambda: project.link_answer("smith", "a", 0, "wolf", "start"), lambda: project.set_step_done("wolf", "start", defeated="Wolf")):
+        with pytest.raises(ops.OpError, match="'Bring the pelts' of 'Wolf Pelts' has the id 'start'.*give that step another id"):
+            act()
+    assert project.data[QUESTS] == before
+
+
+@pytest.mark.fast
+def test_a_defeat_of_somebody_who_isnt_there_is_said(project: Project) -> None:
+    done = authoring.apply(project, [{"op": "set_step_done", "quest": "wolf", "step": "bring", "defeated": "Bear"}])
+    assert "Nobody called 'Bear' can be defeated in any room yet: somebody of that name needs Health." in done["warnings"]
+
+
+@pytest.mark.fast
+def test_a_proposal_of_a_new_quest_says_all_of_it(project: Project) -> None:
+    before = copy.deepcopy(project.all_documents())
+    project.add_quest("Bread", steps=[{"title": "Beat him", "text": "He is strong."}, "Ask", {"title": "Wait", "toast": "Hm"}], gold=7, xp=2,
+                      start_flags="bread_on", description="For the baker.")
+    project.set_step_done("bread", "beat_him", defeated="Wolf")
+    project.set_step_done("bread", "wait", flags="dawn, dusk")
+    project.link_answer("smith", "a", 0, "bread", "ask")
+    said = authoring.summarize(before, project.all_documents())
+    assert said[-10:] == [
+        "New quest: Bread", "'Bread': starts with an answer", "'Bread': step 1 'Beat him': 'He is strong.'; done when Wolf is defeated",
+        "'Bread': step 2 'Ask': done by the answer 'bread_ask_done'", "'Bread': step 3 'Wait': done when dawn, dusk are set; toast 'Hm'",
+        "'Bread': description 'For the baker.'", "'Bread': flags at the start {\"bread_on\": true}", "'Bread': gold 7", "'Bread': xp 2",
+        "'Bread': flags at the end {\"bread_done\": true}"], said
+
+
+@pytest.mark.fast
 def test_an_ai_finishes_a_step_with_a_defeat_and_hears_what_it_did(project: Project) -> None:
     project.notices = ["said long ago"]
     done = authoring.apply(project, [{"op": "set_step_done", "quest": "wolf", "step": "bring", "defeated": "Wolf"}])
@@ -300,6 +345,64 @@ def test_a_quests_file_that_cant_be_read_is_said_and_never_written_over(game: Pa
 
 def _click(panel: rows.Panel, text: str) -> None:
     next(act for found, act in panel.buttons if found == text)()
+
+
+@pytest.mark.fast
+@needs_gui
+def test_a_start_made_by_hand_keeps_its_step_first(panel: rows.Panel) -> None:
+    panel.project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
+    panel.project.data[QUESTS]["quests"][0]["stages"][0]["start_on_event"] = {"type": "entered_zone", "payload": {"zone": "wood"}}
+    before, forms = copy.deepcopy(panel.project.data[QUESTS]), panel.studio.quest_forms
+    forms.open_quest("wolf")
+    forms._open_step(0)
+    _click(panel, "Down")
+    words = "'Beat the wolf' starts in a way of its own (made in the file, kept as it is), so another step can't be the first."
+    assert words in panel.words and panel.project.data[QUESTS] == before
+
+
+@pytest.mark.fast
+@needs_gui
+def test_nobody_is_said_to_be_nowhere_while_a_room_cant_be_read(panel: rows.Panel, monkeypatch: pytest.MonkeyPatch) -> None:
+    panel.project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
+    panel.project.data[QUESTS]["quests"][0]["stages"][0]["complete_on"]["payload"]["name"] = "Troll"
+    forms = panel.studio.quest_forms
+    cave = panel.project.add_room("Cave")
+    for broken, more in ([], ""), ([cave], " that can be read"):
+        monkeypatch.setattr(panel.project, "unreadable_rooms", lambda broken=broken: broken)
+        forms.open_quest("wolf")
+        forms._open_step(0)
+        assert f"Nobody called Troll can be defeated in any room{more}." in panel.words
+        forms._open_step(1)
+        assert any(t == f"An answer that isn't in any room{more}" for t in panel.words) and "2. Bring the pelts (answer not found)" in panel.words
+        assert any("nobody gives any more" in t for t in panel.words) != bool(broken)
+
+
+@pytest.mark.fast
+@needs_gui
+def test_an_item_as_pay_is_spoken_of_only_where_an_answer_ends_the_quest(panel: rows.Panel) -> None:
+    panel.project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
+    panel.studio.quest_forms.open_quest("wolf")
+    assert not any(t.startswith("An item too?") for t in panel.words), "a flag ends it"
+    panel.project.link_answer("smith", "a", 0, "wolf", "bring")
+    panel.project.set_quest("wolf", steps=[{"id": "beat"}, {"id": "bring"}])
+    panel.build()
+    assert any(t.startswith("An item too?") for t in panel.words)
+
+
+@pytest.mark.fast
+@needs_gui
+def test_two_quests_of_one_title_are_told_apart_and_an_answer_says_what_it_gives_up(panel: rows.Panel) -> None:
+    project = panel.project
+    project.data[QUESTS] = {"quests": []}
+    for _ in range(2):
+        project.link_answer("smith", "a", 0, project.add_quest("Bread", steps=["Bake"]))
+    panel.select("smith", "dialogue")
+    panel.studio.dlg_line, panel.studio.dlg_choice = "a", 0
+    panel.build()
+    assert "Starts Bread (bread_2)" in panel.words
+    _click(panel, "Starts Bread (bread_2)")
+    assert {"Starts Bread (bread)", "This answer no longer starts Bread (bread_2) then."} <= set(panel.words)
+    assert {words for words, _name in panel.studio.quest_forms.flag_words()} >= {"Bread (bread) is started", "Bread (bread_2) is finished"}
 
 
 @pytest.mark.fast

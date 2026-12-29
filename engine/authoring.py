@@ -678,7 +678,32 @@ def _quest_lines(before: Doc, after: Doc) -> list[str]:
     for i, e in new.items():
         if i in old and old[i] != e:
             lines.append(f"Changed quest: {e.get('title') or i} ({'; '.join(_quest_changes(old[i], e)) or 'empty fields taken away'})")
-    return lines + [f"New quest: {e.get('title') or i}" for i, e in new.items() if i not in old]
+    for i, e in new.items():
+        if i not in old:
+            title = e.get("title") or i
+            lines += [f"New quest: {title}", *(f"'{title}': {what}" for what in _quest_made(e))]
+    return lines
+
+
+def _quest_made(quest: Doc) -> list[str]:
+    """What a new quest holds, each as a few words: how it starts, its steps and what finishes them, its pay, anything else."""
+    out = [f"starts {ops.STARTS[ops.start_of(quest)]}"]
+    stages, reward = quest.get("stages"), quest.get("reward")
+    for n, step in enumerate(stages if isinstance(stages, list) else [], 1):
+        if not isinstance(step, dict):
+            out.append(f"step {n}: {_short(step, 120)}")
+            continue
+        kind, value = ops.done_of(step)
+        done = {"answer": f"done by the answer '{value}'", "defeated": f"done when {value} is defeated",
+                "flags": f"done when {', '.join(value or [])} {'are' if len(value or []) > 1 else 'is'} set" if kind == "flags" else "",
+                "none": "nothing finishes it yet"}.get(kind, "")
+        told = {"id", "title", "text", *(["complete_on", "requirements"] if done else [])}
+        rest = [f"{key} {_short(value, 120)}" for key, value in step.items() if key not in told]
+        text = _short(step["text"], 120) if step.get("text") else ""
+        out.append(f"step {n} '{step.get('title') or step.get('id')}': " + "; ".join(part for part in (text, done, *rest) if part))
+    said = {"id", "title", "auto_start", *(["stages"] if isinstance(stages, list) else []), *(["reward"] if isinstance(reward, dict) else [])}
+    more = [(key, value) for key, value in quest.items() if key not in said] + (list(reward.items()) if isinstance(reward, dict) else [])
+    return out + [f"{_QUEST_WORDS.get(key, key)} {_short(value, 120)}" for key, value in more]
 
 
 def _quest_changes(old: Doc, new: Doc) -> list[str]:

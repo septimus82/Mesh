@@ -291,3 +291,33 @@ def test_it_fits_the_smallest_window(opened: Any) -> None:
     edge = d.window.width
     assert all(w.rect.right <= edge for w in s.ui.walk_widgets() if w.rect.top < d.window.height - 44), "nothing past the window's edge"
     assert ops.done_of(_quests(d)[-1]["stages"][0]) == ("defeated", "Wolf") and _quests(d)[-1]["reward"]["gold"] == 7
+
+
+def test_a_flag_is_picked_from_a_list_however_many_quests_there_are(opened: Any) -> None:
+    d = opened([], [HUNTER, {"id": "gate", "name": "Gate", "x": 100, "y": 100, "behaviours": ["ConditionalActivator"], "behaviour_config": {
+        "ConditionalActivator": {"require_flags": ["gate_open"]}}}])
+    s, k = d.studio, d.arcade.key
+    for n in range(20):
+        s.project.add_quest(f"Quest {n}", steps=["Go"], start_flags=f"on_{n}", flags=f"off_{n}")
+    for size in ((1280, 720), (480, 270)):
+        forms.resize(d, *size)
+        _answer(d, "hunter", "1. Will", "a) I'll")
+        beside(d, "Requires flags", "Pick")
+        assert s.panel == "quest_pick" and s.menu is None
+        listed = forms.scrolled(d)
+        places = [listed.index(t) for t in ("gate_open", "Quest 0 is started", "Quest 19 is finished", "New flag... (type it in the box)")]
+        assert places == sorted(places), "the rooms' flags first"
+        d.type_into("quest_search", "quest 0 is s")
+        assert s.panel == "inspect" and s._focusable["choice_req"].text == "on_0", "back at the box, the flag in it"
+        beside(d, "Requires flags", "Pick")
+        assert "Quest 0 is started" not in forms.scrolled(d), "it has that one"
+        d.button("New flag... (type it in the box)")
+        forms.types(d, "dusk", over=True)
+        d.key(k.ENTER)
+        assert s._focusable["choice_req"].text == "dusk"
+        beside(d, "Requires flags", "Pick")
+        d.key(k.ESCAPE)
+        d.key(k.ESCAPE)
+        assert s.panel == "inspect" and s._focusable["choice_req"].text == "dusk"
+        d.type_into("choice_req", "")
+        s.select(None)

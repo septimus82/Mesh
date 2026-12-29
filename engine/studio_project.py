@@ -29,7 +29,8 @@ from engine import project_data
 from engine import project_ops as ops
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
-from engine.player_identity import primary_player_payload
+from engine.player_identity import is_player_payload, primary_player_payload
+from engine.prefabs import with_prefab
 from engine.project_save import SaveError, refused, save_documents
 from engine.project_scaffold import ensure_starter_files
 
@@ -577,6 +578,19 @@ class Project:
         refused, never replaced."""
         packs = self._pack_quest_ids()
         self._edit_data(project_data.QUESTS, lambda doc: (ops.set_step_done_in(doc, quest, step, defeated, flags, packs), None))
+        if defeated and str(defeated).strip() not in self.can_be_defeated():
+            self.notices.append(f"Nobody called '{defeated}' can be defeated in any room{' that can be read' if self.unreadable_rooms() else ''} "
+                                "yet: somebody of that name needs Health.")
+
+    def can_be_defeated(self) -> dict[str, list[str]]:
+        """Who can be defeated (has health, isn't the player), by name: the names of their rooms, one for each of them."""
+        broken, found = self.unreadable_rooms(), dict[str, list[str]]()
+        for key, label, _path in self.rooms():
+            for entity in ops.entities(self.scene(key)) if key not in broken else ():
+                view = with_prefab(entity)
+                if "Health" in ops.entity_behaviours(view) and not is_player_payload(view) and str(view.get("name") or "").strip():
+                    found.setdefault(str(view["name"]), []).append(label)
+        return dict(sorted(found.items(), key=lambda pair: pair[0].casefold()))
 
     def conversation_answers(self) -> list[Doc]:
         """Every answer of every person's conversation in the rooms that can be read: ``{"room", "where" (the room's name),

@@ -242,23 +242,7 @@ class InspectorMixin:
         rows.add(row)
 
     def _pick_flag(self, field: Any, commit: Callable[[str], object]) -> None:
-        quests = self.quest_forms.flag_words()  # ("Wolf Pelts is started": the flags quests set, in words)
-        known = quests + [(name, name) for name in self._flag_uses() if name not in {flag for _words, flag in quests}]
-        current = [n.strip() for n in field.text.split(",") if n.strip()]
-        items: list[tuple[str, Callable[[], object]]] = []
-        for words, name in known:
-            if name not in current:
-                items.append((words, partial(commit, ", ".join(current + [name]))))
-        items.append(("New flag... (type it in the box)", lambda: self._activate(field)))
-        x, y = self.mouse
-        self.menu = (x - 220, y, items)
-        self._rebuild()
-
-    def _activate(self, field: Any) -> None:
-        for key, widget in self._focusable.items():
-            if widget is field:
-                self._focus_after_build = key
-        self._rebuild()
+        self.quest_forms.pick_flag(field.text, commit, next((key for key, widget in self._focusable.items() if widget is field), None))
 
     def _flag_uses(self) -> dict[str, list[str]]:
         unread = self.project.unreadable_rooms()

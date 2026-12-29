@@ -539,7 +539,7 @@ without a line here.
 - **Quests for AI/CLI/Studio** - project edits `add_quest`, `set_quest`, `remove_quest`, `link_answer` and `set_step_done` change
   `assets/data/quests.json` (a list of quests, or an object holding them by id: both are kept) through `authoring.apply`,
   as the items do: validated, one transaction, one undo step (rooms and quests together), reviewed as "New quest: Wolf
-  Pelts" (what is removed is said first, nothing that changed is left out). `add_quest(title, description, start, steps,
+  Pelts" with its steps, what finishes them and its pay (what is removed is said first, nothing that changed is left out). `add_quest(title, description, start, steps,
   gold, xp, flags)`: `steps` is the whole list (a quest needs one), each a title or an object like `{"title": "Bring the
   pelts", "text": "Bring five pelts to the Hunter"}`; `start` is `answer` (default: an answer starts it, see `link_answer`) or
   `game`; `gold`, `xp` and `flags` (names set) are paid at the end, `start_flags` (names set as it starts, a quest field the
@@ -583,8 +583,8 @@ without a line here.
   a quest's form: title, how it starts (**With an answer**, chosen from every answer of every person, or **As the game starts**), its steps
   in order (what there is to do, what the log says, **Done when**: an answer, a defeat, a flag is set; up, down, take it out), gold and
   experience at the end. **Go to this answer** opens its conversation. The other way round, an answer in **Dialogue** has a **Quest** row: what
-  it starts or finishes, **+ New quest** there makes one it starts. Where a conversation or Show when asks for flags, **Pick** offers "Wolf Pelts is
-  started" and "is finished" first. Taking a step out, or a quest that answers are linked to, says first what that means for players' saves and for
+  it starts or finishes, **+ New quest** there makes one it starts. Beside a box of flags, **Pick** lists the flags the rooms
+  use, then "Wolf Pelts is started" and "is finished" of every quest, with a search. Taking a step out, or a quest that answers are linked to, says first what that means for players' saves and for
   the answers. **More** has the description, the flags the quest sets, what else the file holds for it (kept, changed only in the file) and its id. What
   starts or finishes a step in a way no form has is named "made in the file" and kept; quests packs bring are shown, not changed. The same
   edits as `add_quest`, `set_quest`, `remove_quest`, `link_answer` and `set_step_done`; looking changes nothing. Limits: one thing finishes a

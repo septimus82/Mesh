@@ -258,7 +258,8 @@ editor's route when it is active, the debug route when debug is on and the edito
   light, placing, dragging and deleting lights, HD-2D shadow maps); the item forms (`engine.studio_items.ItemForms`,
   `Studio.item_forms`: the item picker with "+ New item", the Items panel that is the same list, and every row that names an item: answers, pickups, chests, the
   conversation tester; a new setting that names one gets a row there and in `project_ops_data.ITEM_SETTINGS`);
-  the quest forms (`engine.studio_quests.QuestForms`, `Studio.quest_forms`: the Quests panel, its lists of answers and people, the
+  the list both choose from (`engine.studio_lists.SearchList`, which the item forms and the quest forms are: search, lines, the way back; `QuestForms.pick_flag`
+  opens one beside a box of flags); the quest forms (`engine.studio_quests.QuestForms`, `Studio.quest_forms`: the Quests panel, its lists of answers and people, the
   "Quest" row of an answer, the flags quests set in words for "Pick").
 - **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`,
   `engine.studio_routes`, `engine.studio_brush`, `engine.studio_lighting`, `engine.studio_items`,
