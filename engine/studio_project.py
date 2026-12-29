@@ -604,7 +604,7 @@ class Project:
                 raise ops.OpError(f"How many {name} must be a whole number from 1, not {many!r}.")
             if many > ops.carry_of(entry):
                 raise ops.OpError(f"Only {ops.carry_of(entry)} {name} can be carried, not {many}. Ask for fewer, or change how many can be carried.")
-            return str(entry["id"]), name if many == 1 else f"{name} x{many}"
+            return str(entry["id"]), name if many == 1 else f"{many} x {name}"
 
         (wanted, what), who = named(item, count), str(person.get("name") or "somebody")
         pay, paid = named(give, give_count) if give else ("", "")

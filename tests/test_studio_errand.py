@@ -55,17 +55,17 @@ def _all(project: Project) -> Any:
 def test_somebody_with_nothing_to_say_asks_waits_and_thanks(project: Project) -> None:
     before, steps = _all(project), len(project._undo)
     quest = project.add_errand("new", "Wolf Pelt", 5, "rusty_sword", gold=20)
-    assert quest == "bring_wolf_pelt_x5" and len(project._undo) == steps + 1
+    assert quest == "bring_5_x_wolf_pelt" and len(project._undo) == steps + 1
     talk = _talk(project, "new")
     lines = [(talk["nodes"][n]["text"], [c["text"] for c in talk["nodes"][n].get("choices") or []]) for n in ops.line_order(talk["nodes"])]
-    assert lines == [("Can you bring me Wolf Pelt x5? I'll give you Rusty Sword and 20 gold.", ["I'll do it", "Not now"]),
-                     ("Do you have Wolf Pelt x5?", ["Here you are", "Not yet"]), ("Thank you!", [])]
+    assert lines == [("Can you bring me 5 x Wolf Pelt? I'll give you Rusty Sword and 20 gold.", ["I'll do it", "Not now"]),
+                     ("Do you have 5 x Wolf Pelt?", ["Here you are", "Not yet"]), ("Thank you!", [])]
     gives = talk["nodes"]["line_2"]["choices"][0]
     assert (gives["take_item"], gives["give_item"], gives["next"]) == ([{"id": "wolf_pelt", "count": 5}], ["rusty_sword"], "line_3")
     assert talk["starts"] == [{"node": "line_3", "require_flags": [f"{quest}_done"], "forbid_flags": []},
                               {"node": "line_2", "require_flags": [f"{quest}_started"], "forbid_flags": []}] and talk["start"] == "root"
     entry = ops.find_quest(project.data_document(QUESTS), quest)[2]
-    assert entry["title"] == "Bring Wolf Pelt x5" and entry["reward"]["gold"] == 20 and entry["stages"][0]["text"] == "Bring Wolf Pelt x5 to Hunter."
+    assert entry["title"] == "Bring 5 x Wolf Pelt" and entry["reward"]["gold"] == 20 and entry["stages"][0]["text"] == "Bring 5 x Wolf Pelt to Hunter."
     assert [starts for _step, starts, _cid in ops.linked_answers(entry)] == [True, False]
     assert not talk["once"] and project.quest_warnings() == [] and project.item_warnings() == [] and project.take_notices() == []
     project.undo()
@@ -126,7 +126,7 @@ def test_the_player_isnt_asked_by_the_player(project: Project) -> None:
 
 def test_an_ai_makes_one_with_a_name_and_a_new_item(project: Project) -> None:
     done = authoring.apply(project, [{"op": "add_item", "name": "Berry"}, {"op": "add_errand", "entity_id": "new", "item": "@0", "count": 3}])
-    assert done["created"] == {0: "berry", 1: "bring_berry_x3"} and "warnings" not in done
+    assert done["created"] == {0: "berry", 1: "bring_3_x_berry"} and "warnings" not in done
     lines = authoring.quests(project)[-1]["answers"]
     assert [(a["who"], a["text"], a["starts"]) for a in lines] == [("Hunter", "I'll do it", True), ("Hunter", "Here you are", False)]
 
@@ -171,12 +171,13 @@ def test_the_form_says_what_is_missing_and_makes_it_in_one_undo_step(panel: rows
     panel.boxes["errand_gold"][1]("-3")
     refused("Gold can't be below 0")
     panel.boxes["errand_gold"][1]("20")
+    assert not any("below 0" in w for w in panel.words), "said until something else is typed"
     _click(panel, "+ Item")
     studio.item_forms.query = "rusty"
     studio.item_forms.take_first()
     _click(panel, "Make it")
-    assert studio.panel == "quest" and studio.quest_forms.quest == "bring_wolf_pelt_x5" and len(project._undo) == steps + 1
-    assert "Can you bring me Wolf Pelt x5? I'll give you Rusty Sword and 20 gold." in str(project.scene())
+    assert studio.panel == "quest" and studio.quest_forms.quest == "bring_5_x_wolf_pelt" and len(project._undo) == steps + 1
+    assert "Can you bring me 5 x Wolf Pelt? I'll give you Rusty Sword and 20 gold." in str(project.scene())
     project.undo()
     assert _all(project) == before
 

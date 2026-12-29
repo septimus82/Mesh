@@ -72,6 +72,7 @@ def test_a_quest_given_beaten_and_paid_made_with_clicks_then_played(opened: Any)
     d.button("Make it")
     assert "Say what the first step is: what the player has to do." in panel(d) and _quests(d) == before
     d.type_into("quest_first_step", "Beat the wolf")
+    assert not any(text.startswith("Say what the first") for text in panel(d))
     d.button("Make it")
     assert s.panel == "inspect" and "Starts Wolf Pelts" in forms.scrolled(d) and s.message == "New quest: Wolf Pelts."
     room = copy.deepcopy(s.project.scene())
@@ -316,6 +317,7 @@ def test_bring_me_something_filled_in_with_clicks_then_played(opened: Any) -> No
     d.button("Make it")
     assert "Only 99 Wolf Pelt can be carried, not 200. Ask for fewer, or change how many can be carried." in panel(d)
     d.type_into("errand_count", "2")
+    assert not any(text.startswith("Only 99") for text in panel(d)) and s._focusable["errand_count"].text == "2"
     d.type_into("errand_gold", "20")
     beside(d, "Gives", "+ Item")
     forms.types(d, "rusty")
@@ -347,7 +349,7 @@ def test_bring_me_something_filled_in_with_clicks_then_played(opened: Any) -> No
         game.answer("Here you are")
         game.step(5)
         assert game.bag() == {"rusty_sword": 1} and float(d.window.get_counter("gold")) == 20
-        assert d.window.quest_manager._ensure_state("bring_wolf_pelt_x2")["status"] == "completed"
+        assert d.window.quest_manager._ensure_state("bring_2_x_wolf_pelt")["status"] == "completed"
         game.press(k.E)
         game.use("Hunter")
         assert (d.window.ui_controller.dialogue_box._current_entry or {}).get("text") == "Thank you!" and not game.answers()

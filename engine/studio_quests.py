@@ -278,9 +278,9 @@ class QuestForms:
     def _new_quest(self, rows: Rows, form: Doc, width: int) -> None:
         studio = self.studio
         rows.add(studio._label("Title", color=C_MUTED))
-        rows.add(studio._field(form["title"], lambda text: form.update(title=text, why=""), width=width, key="quest_title"))
+        rows.add(studio._field(form["title"], partial(self._typed_in, form, "title"), width=width, key="quest_title"))
         rows.add(studio._label("The first step (like: Bring the pelts)", color=C_MUTED))
-        rows.add(studio._field(form["step"], lambda text: form.update(step=text, why=""), width=width, key="quest_first_step"))
+        rows.add(studio._field(form["step"], partial(self._typed_in, form, "step"), width=width, key="quest_first_step"))
         if form["why"]:
             rows.anchor("refused")
             rows.add(studio._label(form["why"], color=C_ERROR, size=9, width=width))
@@ -355,7 +355,7 @@ class QuestForms:
             box, words = ("count", "How many") if key == "item" else ("gold", "and gold")
             line = gui.UIBoxLayout(vertical=False, space_between=4)
             line.add(studio._label(words, color=C_MUTED, size=10, width=LABEL_W))
-            line.add(studio._field(str(form.get(box, "")), partial(self._typed_in, box), width=80, key=f"errand_{box}", number=True))
+            line.add(studio._field(str(form.get(box, "")), partial(self._typed_in, form, box), width=80, key=f"errand_{box}", number=True))
             rows.add(line)
         if form.get("why"):
             rows.anchor("refused")
@@ -365,9 +365,12 @@ class QuestForms:
         row.add(studio._button("Back", self.leave, width=80))
         rows.add(row)
 
-    def _typed_in(self, box: str, text: str) -> None:
-        if self.errand is not None:
-            self.errand.update({box: text, "why": ""})
+    def _typed_in(self, form: Doc, box: str, text: str) -> None:
+        """A box of a form that is only made at "Make it": why it wasn't made goes as soon as something else is typed."""
+        said = form["why"]
+        form.update({box: text, "why": ""})
+        if said:
+            self.studio._rebuild()
 
     def _fill_in(self, **chosen: Any) -> bool:
         if self.errand is not None:
