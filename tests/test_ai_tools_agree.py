@@ -906,12 +906,19 @@ PLAN: dict[str, tuple[dict[str, Any], str | None]] = {  # (settings, the behavio
     "set_clip": ({"name": "idle_down", "spec": None}, None),
     "move_entity": ({"x": 12, "y": 34}, None), "rename_entity": ({"name": "Renamed"}, None),
     "set_picture": ({"sprite": PICTURE}, None), "set_look": ({"scale": 1.5}, None), "set_solid": ({"solid": True}, None),
-    "set_collider": ({"kind": "box"}, None), "set_door": ({"style": "plain"}, None),
+    "set_collider": ({"kind": "box"}, None), "set_door": ({"style": "passage"}, None),
     "set_water": ({"preset": "pond"}, None), "set_shadows": ({"cast": True}, None),
     "set_entity_fields": ({"fields": {"scale": 1.5}}, None), "animation_use_picture": ({}, None),
     "remove_choice": ({"node_id": "root", "index": 0}, None), "remove_line": ({"node_id": "root"}, None),
     "set_choice": ({"node_id": "root", "index": 0, "text": "x"}, None),
     "set_sound_emitter": ({"enabled": False}, None),
+}
+SETUP: dict[str, list[dict[str, Any]]] = {
+    "animation_use_picture": [{"op": "set_picture", "sprite": PICTURE}],
+    "set_door": [{"op": "add_behaviour", "behaviour": "SceneTransition"}],
+    "set_choice": [{"op": "add_choice", "node_id": "root", "text": "Ask"}],
+    "remove_choice": [{"op": "add_choice", "node_id": "root", "text": "Ask"}],
+    "remove_line": [{"op": "add_line", "text": "A second line"}],
 }
 EXEMPT = {"remove_entity": "deletes the object itself"}
 
@@ -937,12 +944,13 @@ def test_no_operation_of_the_catalogue_loses_what_the_game_gives_an_object(tmp_p
         root, who = _prefab_project(tmp_path, f"cat_p_{op}"), "elder_1"
     else:
         root, who = _project(tmp_path, f"cat_o_{op}", _own_words_person()), "own_1"
+    for step in SETUP.get(op, []):  # (what the operation needs to be there: a door, a choice, a second line)
+        assert tools.apply_changes([{"entity_id": who, **step}], str(root))["ok"]
     behaviours, config, words = _game_view(root, who)
-    before = _digest(root)
+    if op == "remove_line":  # (a line other than the opening)
+        args = {"node_id": next(n for n in words["nodes"] if n != "root")}
     out = tools.apply_changes([{"op": op, "entity_id": who, **args}], str(root))
-    if not out["ok"]:
-        assert _digest(root) == before  # (refused: nothing written)
-        return
+    assert out["ok"] is True, (op, out)  # (an entry the operation always refuses would test nothing)
     after_behaviours, after_config, after_words = _game_view(root, who)
     assert set(behaviours) - {removes} <= set(after_behaviours), (op, behaviours, after_behaviours)  # (nothing else lost)
     if words is not None and op not in ("set_line", "set_conversation", "set_dialogue_text", "remove_line", "remove_choice"):
@@ -961,3 +969,19 @@ def test_taking_something_away_from_a_prefab_object_keeps_the_rest_and_writes_no
     # (taking away one the prefab gives: the others stay)
     assert tools.apply_changes([{"op": "remove_behaviour", "entity_id": "elder_1", "behaviour": "Health"}], str(root))["ok"]
     assert _game_view(root, "elder_1")[0] == ["Dialogue"]
+
+
+@pytest.mark.fast
+def test_taking_away_a_behaviour_the_prefab_itself_gives_removes_that_one_only(tmp_path: Path) -> None:
+    """Through `_drop_behaviour` (set_show_when with nothing): with its first lines undone the removal did nothing, silently."""
+    root = _prefab_project(tmp_path, "drop_given")
+    path = root / "assets" / "prefabs.json"
+    catalogue = json.loads(path.read_text(encoding="utf-8"))
+    entry = next(e for e in catalogue if e["id"] == "elder")
+    entry["entity"]["behaviours"] = ["Dialogue", "Health", "ConditionalActivator"]
+    entry["entity"]["behaviour_config"]["ConditionalActivator"] = {"require_flags": ["met"]}
+    path.write_bytes(json.dumps(catalogue).encode("utf-8"))
+    assert _game_view(root, "elder_1")[0] == ["Dialogue", "Health", "ConditionalActivator"]
+    out = tools.apply_changes([{"op": "set_show_when", "entity_id": "elder_1", "require": [], "forbid": []}], str(root))
+    assert out["ok"] is True, out
+    assert _game_view(root, "elder_1")[0] == ["Dialogue", "Health"]
