@@ -53,7 +53,7 @@ SHARDS = 2  # (the split when none is given; each plan's own count is in PLAN_SH
 # 16,700 -> 17,400 with TD4's tests (#1011): the default lane collects 17,581, and 16,700 was under 95% of it.
 # 17,400 -> 18,000 after the debt packages (#1052 to #1063): the default lane collects 18,150.
 # 18,000 -> 18,500 after the bug packages (#1070 to #1077): the default lane collects 18,987.
-DEFAULT_MIN_SELECTED = 19_400
+DEFAULT_MIN_SELECTED = 20_000
 SCHEME = "f13c-3"  # (bump when the assignment rule changes: records of another scheme are refused; 3: the 2026-12 re-pin)
 RECORD_SCHEMA = 1
 OK_OUTCOMES = ("passed", "skipped", "xfailed", "xpassed")  # (what lets an unsharded run pass too)
