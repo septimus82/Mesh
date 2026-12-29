@@ -87,7 +87,7 @@ def _studio(scene: dict[str, Any], *, hd2d: bool = False) -> SimpleNamespace:
     fake._toggle_expand = lambda name: setattr(fake, "expanded", None if fake.expanded == name else name)
     fake._label = lambda text, *, color=None, size=11, width=None, bold=False: widget(text, color=color)
     fake._button = lambda text, action, *, width=100, style=None, disabled=False: widget(text, action, disabled=disabled)
-    fake._field = lambda text, commit, *, width, key=None: widget(text, commit, key=key)
+    fake._field = lambda text, commit, *, width, key=None, number=False: widget(text, commit, key=key)
     fake._toggle = lambda text, on, action, width: widget(text, action, on=on)
     fake._labeled = lambda rows, label, field, width: rows.add(widget(label, field=field))
 

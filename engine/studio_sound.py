@@ -50,7 +50,8 @@ class SoundMixin:
                    bold: bool = False) -> Any: ...
         def _button(self, text: str, action: Callable[[], object], *, width: int = 100, style: dict[str, Any] = ...,
                     disabled: bool = False) -> Any: ...
-        def _field(self, text: str, commit: Callable[[str], object], *, width: int, key: str | None = None) -> Any: ...
+        def _field(self, text: str, commit: Callable[[str], object], *, width: int, key: str | None = None,
+                   number: bool = False) -> Any: ...
         def _toggle(self, label: str, value: bool, flip: Callable[[bool], object], width: int) -> Any: ...
         def _labeled(self, rows: Any, label: str, widget: Any, width: int, label_width: int = 118) -> None: ...
         def _edit(self, change: Callable[[dict[str, Any]], dict[str, Any]], ok: str = "") -> bool: ...
@@ -110,7 +111,7 @@ class SoundMixin:
             row.add(self._button("None", partial(self._set_weather_sound, kind, ""), width=(width - 8) // 3,
                                  disabled=not path))
             row.add(self._field(f"{round(sounds[f'{kind}_volume'] * 100)}", partial(self._set_weather_volume, kind),
-                                width=(width - 8) // 3 - 30, key=f"weather_{kind}_volume"))
+                                width=(width - 8) // 3 - 30, key=f"weather_{kind}_volume", number=True))
             row.add(self._label("%", color=C_MUTED, size=10, width=24))
             rows.add(row)
         rows.add(self._label("The rain is heard as hard as it falls, the wind as hard as it blows where the player is; "
@@ -218,18 +219,18 @@ class SoundMixin:
                               width=width, style=S_BUTTON if sound else S_ACTIVE))
         self._labeled(rows, "Volume (%)", self._field(f"{round(float(emitter.get('volume', 0.8)) * 100)}",
                                                       number("volume", 0.01, 0, 100, "Volume"), width=half,
-                                                      key="sound_volume"), width)
+                                                      key="sound_volume", number=True), width)
         self._labeled(rows, "Full strength within (m)", self._field(
             f"{float(emitter.get('radius', 64)) / PX:g}", number("radius", PX, 0, 255, "Full strength within"),
-            width=half, key="sound_radius"), width)
+            width=half, key="sound_radius", number=True), width)
         self._labeled(rows, "Heard up to (m)", self._field(
             f"{float(emitter.get('distance', 320)) / PX:g}", number("distance", PX, 0.25, 500, "Heard up to"),
-            width=half, key="sound_distance"), width)
+            width=half, key="sound_distance", number=True), width)
         if self.hd2d.active:
             elevation = entity.get("elevation", 0.0)
             metres = float(elevation) / PX if isinstance(elevation, (int, float)) and not isinstance(elevation, bool) else 0.0
             self._labeled(rows, "Height (m)", self._field(f"{round(metres, 2):g}", partial(self._set_sound_height, target),
-                                                          width=half, key="sound_height"), width)
+                                                          width=half, key="sound_height", number=True), width)
         rows.add(self._toggle("Stereo (heard from its side)", bool(emitter.get("stereo", True)),
                               lambda on: change("Heard from its side." if on else "Heard the same in both ears.",
                                                 stereo=on), width))
@@ -253,8 +254,8 @@ class SoundMixin:
                      width: int) -> Any:
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         each = (width - 4) // 2
-        row.add(self._field(a[0], a[1], width=each, key=a[2]))
-        row.add(self._field(b[0], b[1], width=each, key=b[2]))
+        row.add(self._field(a[0], a[1], width=each, key=a[2], number=True))
+        row.add(self._field(b[0], b[1], width=each, key=b[2], number=True))
         return row
 
     def _set_sound_height(self, target: str, text: str) -> None:

@@ -518,7 +518,8 @@ without a line here.
   many: setting one past the other moves both); the conversation tester's pretend items. The picker
   searches as you type (Enter takes the first), and **+ New item** makes one there (a name, and what it is for: just an item,
   eat/drink, weapon, worn), used where it was asked for in the same undo step. A number that can't work is refused in words
-  beside its box, which keeps it to correct; an item the project doesn't have, more of it than can be carried and an object
+  beside its box, which keeps it to correct (a comma is a decimal point in every number box of Studio, `2,5`; `1,000` is
+  refused, as it could be a thousand or one); an item the project doesn't have, more of it than can be carried and an object
   with no picture (E doesn't reach one) are said, not refused. What a row can't show is named "made in the file" and kept as it is, also
   when a row beside it changes. Limits: a new item starts with its kind's defaults (`set_item` changes them); a setting
   written beside the behaviour in `behaviours`, or on the object itself, is named and not changed there; coin pictures (`DropTable` `coins`) are still typed as JSON.

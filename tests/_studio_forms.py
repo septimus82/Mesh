@@ -71,7 +71,8 @@ def beside(d: Any, label: str, button: str) -> None:
     def find() -> Any:
         edge = d.window.width - 330
         mine = [w for w in d.studio.ui.walk_widgets() if w.rect.left >= edge and isinstance(getattr(w, "text", None), str)]
-        row = next((w for w in mine if w.text.strip() == label and not hasattr(w, "on_click")), None)
+        words = lambda w: str(getattr(w, "mesh_text", None) or w.text).strip()  # noqa: E731  # (as written: other fonts wrap it)
+        row = next((w for w in mine if words(w) == label and not hasattr(w, "on_click")), None)
         under = [w for w in mine if row is not None and w.text == button and hasattr(w, "on_click") and w.rect.y < row.rect.top]
         return max(under, key=lambda w: w.rect.y, default=None)
 

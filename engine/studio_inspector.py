@@ -11,6 +11,7 @@ _label), its edit path (_edit) and its state (project, selected).
 
 from __future__ import annotations
 
+import copy
 import reprlib
 import time
 from collections.abc import Iterator
@@ -131,7 +132,7 @@ def player_hits(player: dict[str, Any] | None) -> set[str]:
 
 
 def _names(values: Any) -> str:
-    return ", ".join(str(v) for v in values or [])
+    return ", ".join(ops.flags_of(values))
 
 
 def _guess_frame(size: tuple[int, int] | None) -> tuple[int, int]:
@@ -176,7 +177,8 @@ class InspectorMixin:
                    bold: bool = False) -> gui.UILabel: ...
         def _button(self, text: str, action: Callable[[], object], *, width: int = 100, style: dict[str, Any] = S_BUTTON,
                     disabled: bool = False) -> gui.UIFlatButton: ...
-        def _field(self, text: str, commit: Callable[[str], object], *, width: int, key: str | None = None) -> gui.UIInputText: ...
+        def _field(self, text: str, commit: Callable[[str], object], *, width: int, key: str | None = None,
+                   number: bool = False) -> gui.UIInputText: ...
         def _edit(self, change: Callable[[dict[str, Any]], dict[str, Any]], ok: str = "") -> bool: ...
         def _rebuild(self) -> None: ...
         def _say(self, text: str, ok: bool = True) -> None: ...
@@ -368,7 +370,7 @@ class InspectorMixin:
         rows.add(gui.UISpace(height=4))
         self._labeled(rows, "Size (1 = as drawn)", self._field(f"{float(entity.get('scale', 1.0)):g}",
                       lambda v: self._edit(lambda s: ops.set_look(s, target, scale=v), "Size changed."), width=width - 122,
-                      key="look_scale"), width)
+                      key="look_scale", number=True), width)
         rows.add(self._toggle("Mirrored (faces the other way)", bool(entity.get("flip_x")),
                               lambda on: self._edit(lambda s: ops.set_look(s, target, flip_x=on), "Mirrored." if on else "Not mirrored."),
                               width))
@@ -392,7 +394,7 @@ class InspectorMixin:
             field_w = width - 122
             for label, key in (("Area width (px)", "width"), ("Area height (px)", "height")):
                 self._labeled(rows, label, self._field(f"{door[key]:g}", partial(self._set_door_area, target, key),
-                                                       width=field_w, key=f"door_{key}"), width)
+                                                       width=field_w, key=f"door_{key}", number=True), width)
         half = (width - 6) // 2
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         row.add(self._toggle("Walk in", door["touch"], lambda on: self._edit(
@@ -438,13 +440,13 @@ class InspectorMixin:
         height = settings.get("height")
         self._labeled(rows, "Height (px, empty: from picture)", self._field("" if height is None else f"{float(height):g}",
                       lambda v: self._edit(lambda s: ops.set_shadows(s, target, height=v.strip() or None), "Shadow height changed."),
-                      width=field_w, key="shadow_height"), width)
+                      width=field_w, key="shadow_height", number=True), width)
         self._labeled(rows, "Darkness (0-1)", self._field(f"{float(settings.get('strength', 0.85)):g}",
                       lambda v: self._edit(lambda s: ops.set_shadows(s, target, strength=v), "Shadow darkness changed."),
-                      width=field_w, key="shadow_strength"), width)
+                      width=field_w, key="shadow_strength", number=True), width)
         self._labeled(rows, "Length (x)", self._field(f"{float(settings.get('length', 1.0)):g}",
                       lambda v: self._edit(lambda s: ops.set_shadows(s, target, length=v), "Shadow length changed."),
-                      width=field_w, key="shadow_length"), width)
+                      width=field_w, key="shadow_length", number=True), width)
         rows.add(self._label("Lamps throw its shadow away from them, longer the farther it stands. Height is how tall it "
                              "looks; darkness, how much of a lamp's light it blocks.", color=C_MUTED, size=9, width=width))
 
@@ -603,18 +605,18 @@ class InspectorMixin:
         quarter = (width - 122 - 12) // 2
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label("Frame size w / h", color=C_MUTED, size=10, width=118))
-        row.add(self._field(str(fw), lambda v: update(fw=v), width=quarter, key="clip_fw"))
-        row.add(self._field(str(fh), lambda v: update(fh=v), width=quarter, key="clip_fh"))
+        row.add(self._field(str(fw), lambda v: update(fw=v), width=quarter, key="clip_fw", number=True))
+        row.add(self._field(str(fh), lambda v: update(fh=v), width=quarter, key="clip_fh", number=True))
         rows.add(row)
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label("Row / from frame", color=C_MUTED, size=10, width=118))
-        row.add(self._field(str(row_n), lambda v: update(row=v), width=quarter, key="clip_row"))
-        row.add(self._field(str(first), lambda v: update(first=v), width=quarter, key="clip_first"))
+        row.add(self._field(str(row_n), lambda v: update(row=v), width=quarter, key="clip_row", number=True))
+        row.add(self._field(str(first), lambda v: update(first=v), width=quarter, key="clip_first", number=True))
         rows.add(row)
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label("Frames / per second", color=C_MUTED, size=10, width=118))
-        row.add(self._field(str(clip.get("frames", 1)), lambda v: update(count=v), width=quarter, key="clip_count"))
-        row.add(self._field(f"{float(clip.get('fps', 8)):g}", lambda v: update(fps=v), width=quarter, key="clip_fps"))
+        row.add(self._field(str(clip.get("frames", 1)), lambda v: update(count=v), width=quarter, key="clip_count", number=True))
+        row.add(self._field(f"{float(clip.get('fps', 8)):g}", lambda v: update(fps=v), width=quarter, key="clip_fps", number=True))
         rows.add(row)
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         row.add(self._toggle("Mirror", bool(clip.get("flip_x")), lambda on: update(flip=on), (width - 6) // 2))
@@ -652,10 +654,10 @@ class InspectorMixin:
                             ("Stand: from / count", "idle_first", "idle_count")):
             row = gui.UIBoxLayout(vertical=False, space_between=4)
             row.add(self._label(label, color=C_MUTED, size=10, width=118))
-            row.add(self._field(form[a], set_(a), width=half, key=f"anim_{a}"))
-            row.add(self._field(form[b], set_(b), width=half, key=f"anim_{b}"))
+            row.add(self._field(form[a], set_(a), width=half, key=f"anim_{a}", number=True))
+            row.add(self._field(form[b], set_(b), width=half, key=f"anim_{b}", number=True))
             rows.add(row)
-        self._labeled(rows, "Frames per second", self._field(form["fps"], set_("fps"), width=width - 122, key="anim_fps"), width)
+        self._labeled(rows, "Frames per second", self._field(form["fps"], set_("fps"), width=width - 122, key="anim_fps", number=True), width)
         rows.add(self._button("Set up walking", lambda: self._apply_walk_setup(entity), width=width, style=S_ACTIVE))
 
     def _apply_walk_setup(self, entity: dict[str, Any]) -> None:
@@ -752,16 +754,16 @@ class InspectorMixin:
         if collider["kind"] == "box":
             row = gui.UIBoxLayout(vertical=False, space_between=4)
             row.add(self._label("Width / height", color=C_MUTED, size=10, width=118))
-            row.add(self._field(f"{collider['w']:g}", lambda v: commit(w=v), width=half, key="col_w"))
-            row.add(self._field(f"{collider['h']:g}", lambda v: commit(h=v), width=half, key="col_h"))
+            row.add(self._field(f"{collider['w']:g}", lambda v: commit(w=v), width=half, key="col_w", number=True))
+            row.add(self._field(f"{collider['h']:g}", lambda v: commit(h=v), width=half, key="col_h", number=True))
             rows.add(row)
         elif collider["kind"] == "circle":
-            self._labeled(rows, "Radius", self._field(f"{collider['r']:g}", lambda v: commit(r=v), width=width - 122, key="col_r"), width)
+            self._labeled(rows, "Radius", self._field(f"{collider['r']:g}", lambda v: commit(r=v), width=width - 122, key="col_r", number=True), width)
         if collider["kind"] != "picture":
             row = gui.UIBoxLayout(vertical=False, space_between=4)
             row.add(self._label("Offset x / y", color=C_MUTED, size=10, width=118))
-            row.add(self._field(f"{collider['offset_x']:g}", lambda v: commit(offset_x=v), width=half, key="col_ox"))
-            row.add(self._field(f"{collider['offset_y']:g}", lambda v: commit(offset_y=v), width=half, key="col_oy"))
+            row.add(self._field(f"{collider['offset_x']:g}", lambda v: commit(offset_x=v), width=half, key="col_ox", number=True))
+            row.add(self._field(f"{collider['offset_y']:g}", lambda v: commit(offset_y=v), width=half, key="col_oy", number=True))
             rows.add(row)
             rows.add(self._label(("Sized to the picture: it follows a new picture or size. " if collider.get("auto") else "")
                                  + "Drag the blue handles on the map to set it yourself: the corner sizes it, the centre "
@@ -788,8 +790,8 @@ class InspectorMixin:
 
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label("Width / height", color=C_MUTED, size=10, width=118))
-        row.add(self._field(f"{zone['width']:g}", lambda v: zone_commit(width=v), width=half, key="zone_w"))
-        row.add(self._field(f"{zone['height']:g}", lambda v: zone_commit(height=v), width=half, key="zone_h"))
+        row.add(self._field(f"{zone['width']:g}", lambda v: zone_commit(width=v), width=half, key="zone_w", number=True))
+        row.add(self._field(f"{zone['height']:g}", lambda v: zone_commit(height=v), width=half, key="zone_h", number=True))
         rows.add(row)
         rows.add(self._label("When the player walks in:", color=C_TEXT, size=10))
         rows.add(self._toggle("Start its conversation", zone["start_conversation"], lambda on: zone_commit(start_conversation=on), width))
@@ -838,13 +840,13 @@ class InspectorMixin:
         rows.add(self._toggle("Burning", bool(fire["enabled"]), lambda on: change(
             "Lit." if on else "Put out: cold logs, no flame, smoke, light or sound.", enabled=on), width))
         self._labeled(rows, "Flame size (0.5-1.5)", self._field(saved("size"), number(
-            "size", 1.0, 0.5, 1.5, "Flame size"), width=half, key="fire_size"), width)
+            "size", 1.0, 0.5, 1.5, "Flame size"), width=half, key="fire_size", number=True), width)
         rows.add(self._toggle("Smoke", bool(fire["smoke"]), lambda on: change(
             "Smoke rises from it." if on else "No smoke.", smoke=on), width))
         self._labeled(rows, "Light strength (0-3)", self._field(saved("light"), number(
-            "light", 1.0, 0.0, 3.0, "Light strength"), width=half, key="fire_light"), width)
+            "light", 1.0, 0.0, 3.0, "Light strength"), width=half, key="fire_light", number=True), width)
         self._labeled(rows, "Light reaches (m)", self._field(saved("light_radius", 32.0), number(
-            "light_radius", 32.0, 1.0, 40.0, "Light reaches"), width=half, key="fire_radius"), width)
+            "light_radius", 32.0, 1.0, 40.0, "Light reaches"), width=half, key="fire_radius", number=True), width)
         sound = str(fire.get("sound") or "")
         rows.add(self._label(f"Crackle: {Path(sound).name}" if sound else "No crackle sound.", color=C_MUTED, size=10,
                              width=width))
@@ -929,13 +931,13 @@ class InspectorMixin:
                              "level.", color=C_MUTED, size=9, width=width))
         buttons([(k, PRESET_NAMES[k]) for k in ("muddy_puddle", "natural_pond", "stone_pool")], "preset")
         buttons([(k, PRESET_NAMES[k]) for k in CLASSIC], "preset")
-        pair("Width / height", self._field(f"{water.get('width', 0):g}", number("width"), width=half, key="water_w"),
-             self._field(f"{water.get('height', 0):g}", number("height"), width=half, key="water_h"))
+        pair("Width / height", self._field(f"{water.get('width', 0):g}", number("width"), width=half, key="water_w", number=True),
+             self._field(f"{water.get('height', 0):g}", number("height"), width=half, key="water_h", number=True))
         buttons([("ellipse", "Round"), ("rect", "Square"), ("natural", "Natural")], "shape")
         seed, turned = int(water.get("seed") or 1), float(water.get("rotation") or 0.0)
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label("Turn (°)", color=C_MUTED, size=10, width=118))
-        row.add(self._field(f"{turned:g}", number("rotation"), width=half, key="water_turn"))
+        row.add(self._field(f"{turned:g}", number("rotation"), width=half, key="water_turn", number=True))
         for step in (-15, 15):  # as structures turn in the 3D view (a 2D map also has its round handle)
             row.add(self._button(f"{step:+d}", partial(change, "Turned.", rotation=(turned + step + 180) % 360 - 180),
                                  width=(half - 4) // 2))
@@ -946,19 +948,19 @@ class InspectorMixin:
             buttons([("none", "None"), ("mud", "Mud"), ("grass", "Grass"), ("stone", "Stone"), ("terrain", "Ground")],
                     "shore")  # Ground: the sculpted ground is its shore (Milestone 20A)
             pair("Bank width / depth", self._field(f"{water.get('shore_width', 0):g}", number("shore_width"),
-                                                   width=half, key="water_bank"),
-                 self._field(f"{water.get('depth', 0):g}", number("depth"), width=half, key="water_depth"))
+                                                   width=half, key="water_bank", number=True),
+                 self._field(f"{water.get('depth', 0):g}", number("depth"), width=half, key="water_depth", number=True))
         pair("Shallow / deep colour" if material else "Colour / opacity",
              self._field(str(water.get("colour", "")), lambda v: change(colour=v.strip()), width=half, key="water_colour"),
              self._field(str(water.get("deep_colour", "")), lambda v: change(deep_colour=v.strip()), width=half,
                          key="water_deep") if material else
-             self._field(f"{water.get('opacity', 0):g}", number("opacity"), width=half, key="water_opacity"))
+             self._field(f"{water.get('opacity', 0):g}", number("opacity"), width=half, key="water_opacity", number=True))
         if material:
             pair("Opacity / ripples", self._field(f"{water.get('opacity', 0):g}", number("opacity"), width=half,
-                                                  key="water_opacity"),
-                 self._field(f"{water.get('ripples', 0):g}", number("ripples"), width=half, key="water_ripples"))
-        pair("Waves / reflection", self._field(f"{water.get('waves', 0):g}", number("waves"), width=half, key="water_waves"),
-             self._field(f"{water.get('reflection', 0):g}", number("reflection"), width=half, key="water_reflect"))
+                                                  key="water_opacity", number=True),
+                 self._field(f"{water.get('ripples', 0):g}", number("ripples"), width=half, key="water_ripples", number=True))
+        pair("Waves / reflection", self._field(f"{water.get('waves', 0):g}", number("waves"), width=half, key="water_waves", number=True),
+             self._field(f"{water.get('reflection', 0):g}", number("reflection"), width=half, key="water_reflect", number=True))
         rows.add(self._toggle("Rippled by rain", bool(water.get("rain_ripples")), lambda on: change(rain_ripples=on), width))
         # R4B: how characters may go into it (whatever it looks like): Auto (by Walk through it, as before), Wade (to
         # a depth over the floor) or Block (not entered; in an HD-2D room exactly where its water is)
@@ -977,7 +979,7 @@ class InspectorMixin:
         elif passable == "wade":
             self._labeled(rows, "Wade depth (m)", self._field(f"{float(water.get('wade_depth') or 1.0):g}",
                                                               number("wade_depth"), width=width - 122,
-                                                              key="water_wade_depth"), width)
+                                                              key="water_wade_depth", number=True), width)
         self._labeled(rows, "Step sound", self._field(str(water.get("step_sound") or ""), lambda v: change(step_sound=v.strip()),
                                                       width=width - 122, key="water_sound"), width)
         hd2d = (self.project.scene().get("settings") or {}).get("hd2d")
@@ -1018,6 +1020,13 @@ class InspectorMixin:
         order = ops.line_order(nodes)  # (the same numbers after saving and reopening: not the file's order)
         number = {node_id: i + 1 for i, node_id in enumerate(order)}
         rows.add(self._label("Conversation", bold=True, size=12))
+        if talk["unreadable"]:
+            rows.add(self._label("This conversation is made in the file in a way Studio can't show. It is kept as it is.",
+                                 color=C_WARN, size=10, width=width))
+            return
+        if talk["odd"][None]:
+            rows.add(self._label(f"Made in the file, kept as it is: {', '.join(talk['odd'][None])}.", color=C_WARN, size=9,
+                                 width=width))
         self._labeled(rows, "First line says", self._field(ops.dialogue_text(entity), lambda v: self._edit(
             lambda s: ops.set_dialogue_text(s, target, v), "Dialogue updated."), width=width - 122, key="says"), width)
         if not nodes:
@@ -1046,6 +1055,11 @@ class InspectorMixin:
             if node_id == self.dlg_line:
                 rows.anchor("line_editor")
                 self._line_editor(rows, entity, node_id, node, number, order, width)
+                for line in talk["odd"].get(node_id, []):
+                    rows.add(self._label(f"{line}: made in the file, kept as it is.", color=C_WARN, size=9, width=width))
+        if talk["odd_lines"]:
+            rows.add(self._label(f"{talk['odd_lines']} more made in the file can't be shown (kept as they are).", color=C_WARN,
+                                 size=9, width=width))
         last = nodes[order[-1]]
         half = (width - 6) // 2
         row = gui.UIBoxLayout(vertical=False, space_between=6)
@@ -1064,11 +1078,17 @@ class InspectorMixin:
 
         def opening(i: int, rule: dict[str, Any]) -> None:  # one opening rule's row (i is this rule's, not the loop's)
             def save_rule(**changes: Any) -> None:
-                rules = [dict(r) for r in starts]
+                rules = copy.deepcopy(starts)
                 rules[i].update(changes)
                 self._edit(lambda s: ops.set_start_rules(s, target, rules), "Opening changed.")
 
             row = gui.UIBoxLayout(vertical=False, space_between=4)
+            if not isinstance(rule, dict):  # (no opening: named, and kept until it is removed)
+                row.add(self._label(f"{i + 1}. made in the file", color=C_WARN, size=10, width=172))
+                row.add(self._button("Remove", lambda: self._edit(lambda s: ops.set_start_rules(
+                    s, target, [r for j, r in enumerate(starts) if j != i]), "Opening removed."), width=width - 180, style=S_DANGER))
+                rows.add(row)
+                return
             row.add(self._label(f"{i + 1}. start at line", color=C_MUTED, size=10, width=118))
             row.add(self._field(str(number.get(str(rule.get("node")), "")), lambda v: self._line_ref(
                 v, order, lambda node: save_rule(node=node)), width=50, key=f"open_node_{i}"))
@@ -1137,13 +1157,16 @@ class InspectorMixin:
                 v, order, lambda nxt: self._edit(lambda s: ops.set_line(s, target, node_id, next_line=nxt), "Flow changed.")),
                 width=width - 122, key="line_next"), width)
         for i, choice in enumerate(node.get("choices") or []):
-            choice = choice if isinstance(choice, dict) else {"text": str(choice)}
             goes = f" > {number[choice['next']]}" if choice.get("next") in number else " (end)"
             needs = f"  [needs {_names(choice.get('require_flags'))}]" if choice.get("require_flags") else ""
             rows.add(self._button(f"  {chr(97 + i)}) {_short(choice.get('text', ''), 22)}{goes}{needs}",
                                   partial(self._select_choice, i), width=width,
                                   style=S_ACTIVE if self.dlg_choice == i else S_BUTTON))
             if self.dlg_choice == i:
+                odd = ops.conversation(entity)["odd"].get((node_id, i))
+                if odd:
+                    rows.add(self._label(f"{', '.join(odd)}: made in the file, kept as it is. What you type there replaces it.",
+                                         color=C_WARN, size=9, width=width))
                 self._choice_editor(rows, target, node_id, i, choice, number, order, width)
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         third = (width - 8) // 3
@@ -1213,8 +1236,8 @@ class InspectorMixin:
     @staticmethod
     def _preview_opening(talk: dict[str, Any], flags: set[str]) -> str | None:
         for rule in talk["starts"]:
-            if rule.get("node") in talk["nodes"] and set(rule.get("require_flags") or []) <= flags \
-                    and not set(rule.get("forbid_flags") or []) & flags:
+            if isinstance(rule, dict) and str(rule.get("node")) in talk["nodes"] and set(ops.flags_of(rule.get("require_flags"))) <= flags \
+                    and not set(ops.flags_of(rule.get("forbid_flags"))) & flags:
                 return str(rule["node"])
         start: str | None = talk["start"]
         return start
@@ -1238,8 +1261,7 @@ class InspectorMixin:
             speaker = node.get("speaker") or talk["speaker"]
             rows.add(self._label(speaker, bold=True, size=11))
             rows.add(self._label(str(node.get("text", "")), size=11, width=width))
-            choices = [c if isinstance(c, dict) else {"text": str(c)} for c in node.get("choices") or []]
-            listed = self._preview_listed(choices, state)
+            listed = self._preview_listed(node.get("choices") or [], state)
             for choice, missing, blocked in listed:
                 called = {item: self.item_forms.name(item) + (f" x{count}" if count > 1 else "")
                           for item, count in self._preview_items_missing(choice, state)}
@@ -1331,6 +1353,11 @@ class InspectorMixin:
         rows.add(self._label("Show when", bold=True, size=12))
         rows.add(self._label("Until the flags allow it the object is not there at all: no picture, no wall, nothing it does. "
                                     "(Here, while editing, it shows see-through.)", color=C_MUTED, size=9, width=width))
+        config = (entity.get("behaviour_config") or {}).get("ConditionalActivator") or {}
+        if not isinstance(config, dict) or any(config.get(key) and not isinstance(config[key], (str, list))
+                                               for key in ("require_flags", "forbid_flags", "flags")):
+            rows.add(self._label("Made in the file, kept as it is. What you type in either box replaces both.", color=C_WARN,
+                                 size=9, width=width))
         self._flag_field(rows, "Requires flags", need, lambda v: self._edit(lambda s: ops.set_show_when(s, target, v, never), "Shown when changed."),
                          width, "show_req")
         self._flag_field(rows, "Gone once set", never, lambda v: self._edit(lambda s: ops.set_show_when(s, target, need, v), "Shown when changed."),
@@ -1350,11 +1377,17 @@ class InspectorMixin:
 
         def picture_rule(i: int, rule: dict[str, Any]) -> None:  # one picture rule's row
             def save_rule(**changes: Any) -> None:
-                updated = [dict(r) for r in rules]
+                updated = copy.deepcopy(rules)
                 updated[i].update(changes)
                 self._edit(lambda s: ops.set_picture_rules(s, target, updated), "Picture change saved.")
 
             row = gui.UIBoxLayout(vertical=False, space_between=4)
+            if not isinstance(rule, dict) or not isinstance(rule.get("sprite"), str):  # (named, and kept until it is removed)
+                row.add(self._label("Made in the file, kept as it is", color=C_WARN, size=10, width=width - 84))
+                row.add(self._button("Remove", lambda: self._edit(lambda s: ops.set_picture_rules(
+                    s, target, [r for j, r in enumerate(rules) if j != i]), "Picture change removed."), width=80, style=S_DANGER))
+                rows.add(row)
+                return
             space = gui.UISpace(width=32, height=32)
             self._thumbs.append((space, str(self.project.root / rule["sprite"])))
             row.add(space)

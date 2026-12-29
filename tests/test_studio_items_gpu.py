@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from engine import optional_arcade, paths
+from engine import project_ops as ops
 from tests import _studio_forms as forms
 from tests._studio_forms import ITEMS, START, Game, beside, made, panel
 
@@ -208,7 +209,7 @@ def test_what_the_file_holds_in_another_way_is_named_and_kept(opened: Any) -> No
                   ("hand", "PickupCollectible", {"PickupCollectible": {"item": "old_key"}}),
                   ("inline", {"type": "PickupCollectible", "params": {"item_id": "old_key"}}, {}),
                   ("chest", "RewardChest", {"RewardChest": {"item_id": "lost_ring"}})])]
-    d = opened([], [_person("Odd", ODD), *things])
+    d = opened([], [_person("Odd", ODD), _person("Five", {"text": "Go", "require_counters": 5, "inc_counters": [1]}), *things])
     s, k, room = d.studio, d.arcade.key, d.studio.project.root / START
     before = room.read_bytes()
     said = {}
@@ -221,6 +222,13 @@ def test_what_the_file_holds_in_another_way_is_named_and_kept(opened: Any) -> No
     assert any(t.startswith("It gives Old Key: made in the file") for t in said["hand"]) and "Choose an item..." in said["hand"]
     assert "Item: made in the file, kept as it is." in said["inline"] and "Choose an item..." not in said["inline"]
     assert "This chest names the item 'lost_ring', but this project has no such item." in said["chest"]
+    s.select("five")
+    d.button("1. Hi", prefix=True)
+    d.button("  a) Go", prefix=True)
+    assert "Counts up: made in the file, kept as it is. What you type there replaces it." in forms.scrolled(d)
+    d.button("Test conversation")
+    d.button("Go")
+    d.button("Back to editing")
     s.select("odd")
     d.button("1. Hi", prefix=True)
     d.button("  a) Odd", prefix=True)
@@ -264,11 +272,52 @@ def test_a_damaged_items_file_is_said_and_never_replaced(opened: Any) -> None:
     assert s.panel == "inspect" and file.read_bytes() == b'{"items": ['
 
 
+def test_a_refused_pick_goes_back_with_the_reason_and_the_list_is_never_dead(opened: Any) -> None:
+    d = opened()
+    s, k = d.studio, d.arcade.key
+    forms.place(d, "Empty object", (200, 200), "Chest")
+    forms.give_behaviour(d, "Treasure chest")
+    d.button("Choose an item...")
+    d.key(k.ESCAPE)  # (out of the search box)
+    while any(e.get("name") in ("Chest", "Object") for e in s.project.scene()["entities"]):
+        d.key(k.Z, k.MOD_CTRL)
+    d.button("Old Key")
+    assert s.panel == "inspect" and "There is no object" in s.message and not s.message_ok
+    assert "Old Key" not in panel(d) and "Nothing selected" in panel(d), "the list is gone with it"
+    # the item that is there already: no undo step that changes nothing
+    _guide_with_an_answer(d)
+    beside(d, "Takes", "+ Item")
+    d.button("Old Key")
+    before = s.project.revision
+    beside(d, "Takes", "Old Key")
+    d.button("Old Key")
+    assert s.project.revision == before and _answer(d)["take_item"] == ["old_key"] and s.panel == "inspect"
+
+
+def test_a_comma_is_a_decimal_point_in_studios_number_boxes(opened: Any) -> None:
+    d = opened()
+    s, k = d.studio, d.arcade.key
+    _guide_with_an_answer(d)
+    d.type_into("choice_gold", "1,000")
+    assert "'1,000' could be 1000 or 1.000: write one of those." in panel(d) and "require_counters" not in _answer(d)
+    d.type_into("choice_gold", "1000")
+    assert _answer(d)["require_counters"] == {"gold": 1000}
+    d.button("Look")
+    d.type_into("look_scale", "2,5")
+    assert made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == "2.5"
+    d.type_into("look_scale", "1,500")
+    assert not s.message_ok and made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == "1,500", "kept to correct"
+    d.key(k.ESCAPE)
+
+
 def test_counts_up_leaves_the_gold_cost_to_its_own_box(opened: Any) -> None:
     d = opened()
     s = d.studio
     _guide_with_an_answer(d)
+    s._edit(lambda room: ops.set_choice(room, s.selected, "root", 0, require_counters={"fame": 3}))
     d.type_into("choice_gold", "20")
+    assert _answer(d)["require_counters"] == {"fame": 3, "gold": 20}, "what else it needs stays"
+    s._edit(lambda room: ops.set_choice(room, s.selected, "root", 0, require_counters={"gold": 20}))
     d.type_into("choice_counters", "graves, fame+2")
     assert _answer(d)["inc_counters"] == {"graves": 1, "fame": 2, "gold": -20} and _answer(d)["require_counters"] == {"gold": 20}
     assert s._focusable["choice_counters"].text == "graves, fame+2", "the gold is said once, in its own box"
