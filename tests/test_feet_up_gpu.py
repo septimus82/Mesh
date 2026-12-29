@@ -351,6 +351,23 @@ def test_a_hit_flash_goes_over_both_parts(room: Room) -> None:
     assert len(mask) > 2000 and all(picture[i * 3:i * 3 + 3] == b"\x00\xff\x00" for i in mask)
 
 
+def test_it_is_lit_as_the_feet_are(room: Room) -> None:
+    """Beside a lamp and in the sun: no seam at the feet, no shadow of the ground on what is drawn over it."""
+    from PIL import Image
+
+    lamp = room.renderer.lighting.lamps[0]
+    at = (lamp.x / PX - 1.0, lamp.y / PX - 0.5, 0.0)
+    room.put(room.player, *at)
+    room.player.texture = optional_arcade.arcade.Texture(Image.new("RGBA", (64, ROWS), (200, 200, 200, 255)))
+    cam = room.camera(at)
+    mask, picture = _reds(room.draw(cam, solid=room.player)), room.draw(cam)
+    low, high = _rows(mask)
+    column = {i // SIZE[0]: picture[i * 3] for i in mask if i % SIZE[0] == SIZE[0] // 2}
+    feet = low + round((high - low) * UP / ROWS)
+    assert max(column[r] for r in range(low, feet)) - min(column[r] for r in range(low, feet)) <= 2
+    assert abs(column[feet - 2] - column[feet + 2]) <= 4 and column[feet] > 60
+
+
 def test_what_is_made_for_it_is_freed_with_the_room(room: Room) -> None:
     room.draw(room.camera(FLAT))
     made = room.renderer.below_feet

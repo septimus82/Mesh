@@ -178,6 +178,15 @@ def test_it_ends_at_the_first_wall_and_never_jumps_on_the_way_there() -> None:
     assert world.ahead(0.0, 0.0, 0.0, 0.0, -1.0, 1.5) == (0.0, 1.5)
 
 
+def test_a_moving_gate_counts_where_it_is_now() -> None:
+    world = _world(_box("gate", "wall", -2, -1.05, 2, -1.0, 1.0))
+    reach = []
+    for off in ((0.0, 0.0, 0.0), (0.0, 0.3, 0.0), (0.0, -0.2, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 2.0), (5.0, 0.0, 0.0), (0.0, 0.0, 0.0)):
+        assert world.set_pose("s", off) == []
+        reach.append(world.ahead(0.0, 0.0, 0.0, 0.0, -1.0, 1.5)[1])
+    assert reach == pytest.approx([1.0, 0.7, 1.2, 1.0, 1.5, 1.5, 1.0], abs=0.002)  # (raised over a body's height: open)
+
+
 def test_it_rises_over_a_step_and_stays_level_over_a_drop_or_a_terrace() -> None:
     world = _world(_box("step", "solid", -2, -3, 2, -0.5, 0.3), _box("terrace", "solid", 3, -3, 5, -0.5, 2.0))
     rise, wall = world.ahead(0.0, 0.0, 0.0, 0.0, -1.0, 1.0)
