@@ -449,6 +449,9 @@ A shop is an object with a picture and **Shopkeeper**: **+ Item**, then its pric
 out). For what an enemy leaves behind, give it **Drops items when defeated**: **+ Item** or **+ Gold**, the chance in percent, and
 from how many to how many.
 
+To change an item later (its picture, how strong it is, how many can be carried), put one in a room or delete it: the
+**Objects** tools, **Items...**.
+
 By hand, edit `assets/data/items.json`. One that heals when used from the bag, for a player with `Health`:
 
 ```json
