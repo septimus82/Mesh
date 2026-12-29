@@ -617,21 +617,26 @@ class SaveManager:
     def continue_save(self) -> str | None:
         """What Continue loads (D2): the newest slot that loads, newest by the time saved inside it, then by the file's
         time. A slot that doesn't (unreadable, from a newer version, its room gone) is passed over, never removed. With
-        no such slot, the newest older save that reads (``OLDER_SAVES``)."""
-        best: tuple[tuple[str, int], str] | None = None
-        for slot in self.list_saves():
+        no such slot, the newest older save that reads (``OLDER_SAVES``).
+
+        Loading a slot takes a while and there may be many: the times are looked up in the files (``saved_when``), and only
+        the newest is loaded, then the next where that one doesn't."""
+        when = {slot: save_io.saved_when(self._load_path(slot)) for slot in self.list_saves()}
+        loads: set[str] = set()
+        while when:
+            slot = max(when, key=lambda name: when[name])
+            if slot in loads:
+                return slot
             path = self._load_path(slot)
             ok, data, _diags = save_io.load_and_validate_payload(
                 path, source=str(path), strict_schema=SLOT_POLICY.strict_schema,
                 aggregator=SaveDiagnosticsAggregator(), policy=SLOT_POLICY)
             if not ok or not isinstance(data, dict) or self._missing_room(data) is not None:
+                del when[slot]
                 continue
-            meta = data.get("meta")
-            key = (str(meta.get("timestamp") or "") if isinstance(meta, dict) else "", path.stat().st_mtime_ns)
-            if best is None or key > best[0]:
-                best = (key, slot)
-        if best is not None:
-            return best[1]
+            loads.add(slot)
+            meta = data.get("meta")  # (its time as loaded: what counts)
+            when[slot] = (str(meta.get("timestamp") or "") if isinstance(meta, dict) else "", path.stat().st_mtime_ns)
         older = [(path.stat().st_mtime_ns, name) for name, path in self.older_saves().items() if _older_reads(name, path)]
         return max(older)[1] if older else None
 
