@@ -66,10 +66,14 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "set_quest": Project.set_quest,
     "remove_quest": Project.remove_quest,
     "link_answer": Project.link_answer,
+    "make_template": Project.make_template,
+    "update_template": Project.update_template,
+    "rename_template": Project.rename_template,
+    "remove_template": Project.remove_template,
 }
 ITEM_OPS = ("add_item", "set_item", "remove_item")  # the items file's operations (``engine.project_ops_data``)
 QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer")  # the quests file's (``engine.project_ops_quests``)
-ROOM_DATA_OPS = ("link_answer",)  # a project operation that also edits one room (named by ``room``) and its person (``entity_id``)
+ROOM_DATA_OPS = ("link_answer", "make_template", "update_template")  # project operations that also edit one room (``room``) and its object (``entity_id``)
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self", "listened"}
 # The room edits: the ONLY ``project_ops`` functions an authoring change can name (A-03). Each is
@@ -435,11 +439,49 @@ def quests_error(project: Project) -> str | None:
     return None
 
 
-def prefabs(project: Project) -> list[Doc]:
+def templates(project: Project) -> list[Doc]:
+    """The project's templates as AI tools read them (``read_project``'s ``templates``): id, name, tags, the settings of the
+    object, and how many objects are made from it (``copies``: placed from it, with a note; ``tied``: following it live;
+    ``rooms``: in how many rooms); then those packs bring, which carry ``pack`` and ``readonly``. The shared player isn't
+    one. A file that can't be read lists none of the project's own: ``templates_error`` says why."""
+    spec = project_data.DATA_FILES[project_data.PREFABS]
     try:
-        data = json.loads((project.root / "assets" / "prefabs.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
+        mine = [(i, e) for i, _k, e in project_data.members(project.data_document(project_data.PREFABS), spec)
+                if i != ops.PLAYER_PREFAB]
+    except ops.OpError:
+        mine = []
+    counts: dict[str, Doc] = {}
+    for use in project.template_uses():
+        held = counts.setdefault(use["template"], {"copies": 0, "tied": 0, "rooms": set()})
+        held["copies" if use["kind"] == "copy" else "tied"] += 1
+        held["rooms"].add(use["room"])
+
+    def view(tid: str, entry: Doc, pack: str | None = None) -> Doc:
+        seen = counts.get(tid) or {"copies": 0, "tied": 0, "rooms": set()}
+        return {**ops.template_view(tid, entry, pack),
+                "uses": {"copies": seen["copies"], "tied": seen["tied"], "rooms": len(seen["rooms"])}}
+
+    return [view(i, e) for i, e in mine] + [view(e["id"], e, pack) for pack, e in project.pack_template_entries()]
+
+
+def templates_error(project: Project) -> str | None:
+    """Why the project has no templates to list when its prefab file can't be read (None: it can, or there is none)."""
+    try:
+        project.data_document(project_data.PREFABS)
+    except ops.OpError as err:
+        return str(err)
+    return None
+
+
+def prefabs(project: Project) -> list[Doc]:
+    """The templates a new object can be made from, as Studio has them now (a change not saved yet counts)."""
+    try:
+        data = project_data.entries(project.data_document(project_data.PREFABS), project_data.DATA_FILES[project_data.PREFABS])
+    except ops.OpError:
+        try:
+            data = json.loads((project.root / "assets" / "prefabs.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
     return [p for p in data if isinstance(p, dict) and isinstance(p.get("entity"), dict) and p.get("id")]
 
 
@@ -557,6 +599,8 @@ def _value_at(doc: Any, path: tuple[Any, ...]) -> Any:
 def _conflict_words(path: tuple[Any, ...]) -> str:
     if len(path) >= 4 and path[0] == "data" and path[1] == project_data.ITEMS and str(path[3]).startswith("#"):
         return f"item {str(path[3]).lstrip('#')} {'/'.join(str(p) for p in path[4:]) or '(the whole item)'}"
+    if len(path) >= 4 and path[0] == "data" and path[1] == project_data.PREFABS:
+        return f"template {str(path[3]).lstrip('#')} {'/'.join(str(p) for p in path[4:]) or '(the whole template)'}"
     if len(path) >= 4 and path[0] == "data" and path[1] == project_data.QUESTS:
         return f"quest {str(path[3]).lstrip('#')} {'/'.join(str(p) for p in path[4:]) or '(the whole quest)'}"
     if len(path) >= 4 and path[0] == "rooms" and path[2] == "entities":
@@ -576,9 +620,12 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
     if root is not None:
         with ops.in_project(root):
             return summarize(before, after)
-    lines: list[str] = []
     world_b, world_a = before.get("world") or {}, after.get("world") or {}
     rooms_b, rooms_a = before.get("rooms") or {}, after.get("rooms") or {}
+    template_lines, explained = ops.template_summary(
+        (before.get("data") or {}).get(project_data.PREFABS) or {}, (after.get("data") or {}).get(project_data.PREFABS) or {},
+        rooms_b, rooms_a, {k: (v or {}).get("label") or k for k, v in (world_a.get("scenes") or {}).items()})
+    lines: list[str] = template_lines  # (the totals and the objects that keep their own value come first)
     for key in rooms_a:
         if key not in rooms_b:
             label = ((world_a.get("scenes") or {}).get(key) or {}).get("label") or key
@@ -589,6 +636,8 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
         olds = {e.get("id"): e for e in ops.entities(old)}
         news = {e.get("id"): e for e in ops.entities(room)}
         for eid, entity in news.items():
+            if (key, eid) in explained:
+                continue  # (a template's lines above say all of what changed in this object, with whole values)
             name = entity.get("name") or eid
             if eid in olds and ops.water_of(olds[eid]) is not None and ops.water_of(entity) is None:
                 lines.append(f"{label}: '{name}' stops being water")  # Milestone 19A: not its raw settings
