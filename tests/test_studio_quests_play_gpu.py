@@ -42,3 +42,26 @@ def test_play_uses_unsaved_quests_and_stop_writes_nothing_to_the_file(studio: An
     assert studio.project.is_dirty and "wolf_pelts" in [q["id"] for q in studio.project.data[QUESTS]["quests"]]
     studio.project.save()
     assert [q["id"] for q in json.loads(quests.read_text(encoding="utf-8"))["quests"]][-1] == "wolf_pelts"
+
+
+def test_ctrl_v_in_studio_gives_the_copy_no_answer_a_quest_listens_to_but_keeps_the_others(studio: Any) -> None:
+    import copy
+
+    from engine.project_ops_quests import answers_of
+
+    def answer(text: str, **more: Any) -> dict[str, Any]:
+        return {"text": text, **more}
+
+    hunter = {"id": "hunter", "name": "Hunter", "x": 96, "y": 96, "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {
+        "dialogue": {"speaker": "Hunter", "start": "a", "nodes": {"a": {"text": "Hi", "choices": [
+            answer("I'll help"), answer("Maybe", id="my_own_id")]}}}}}}
+    project = studio.project
+    project.edit_scene(lambda scene: {**scene, "entities": [*scene["entities"], hunter]})
+    project.add_quest("Wolf Pelts", steps=["a"])
+    project.link_answer("hunter", "a", 0, "wolf_pelts", "start")
+    original = next(e for e in project.scene(project.current)["entities"] if e["id"] == "hunter")
+    studio.clipboard = copy.deepcopy(original)  # (Ctrl+C)
+    studio.paste_at((300.0, 300.0))  # (Ctrl+V)
+    pasted = next(e for e in project.scene(project.current)["entities"] if e.get("name") == "Hunter 2")
+    assert [a.get("id") for a in answers_of(pasted)] == [None, "my_own_id"]
+    assert [a.get("id") for a in answers_of(original)] == ["wolf_pelts_start", "my_own_id"]

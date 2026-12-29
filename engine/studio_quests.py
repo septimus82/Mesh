@@ -374,8 +374,9 @@ class QuestForms:
         project = self.studio.project
         others = project.answers_sharing(answer.id, answer.room, answer.entity_id) if answer.id in project.listened_answers() else []
         if answer.id and others:
-            self._ask(at, f"For quests this is the same answer as: {'; '.join(others)}. Make this one an answer of its own? What waits "
-                      "for the other goes on waiting for that one.", "Make it its own", partial(self._change, at, said, partial(change, True)))
+            waiting = " and ".join(ops.quests_listening(self._doc()[0], answer.id))
+            self._ask(at, f"For quests this is the same answer as {'; '.join(others)}, and {waiting} waits for it. Make this one an answer "
+                      f"of its own? {waiting} then waits for the other only.", "Make it its own", partial(self._change, at, said, partial(change, True)))
         else:
             self._change(at, said, partial(change, False))
 
@@ -431,6 +432,8 @@ class QuestForms:
             return
         self._noted(rows, "quest", width)
         self._box(rows, "Title", "called", _words(entry.get("title")) or str(self.quest), lambda text: self._set(title=text), width)
+        for text in studio.project.quest_warnings(self.quest):
+            rows.add(studio._label(text, color=C_WARN, size=9, width=width))
         uses = list(dict.fromkeys(u["place"] for u in studio.project.quest_uses(unread=True, linked=False) if u["quest"] == self.quest))
         self._start_rows(rows, entry, width)
         self._step_rows(rows, entry, width)
@@ -532,8 +535,6 @@ class QuestForms:
         elif not with_game:
             self._pair(rows, "  Answer", "Choose the answer...", self._choose_start, width, None, active=True)
         self._answer_to(rows, "start", width)
-        for text in studio.project.quest_warnings(self.quest):
-            rows.add(studio._label(text, color=C_WARN, size=9, width=width))
 
     def _choose_start(self) -> None:
         self._open_list("Which answer starts it?", partial(self._answer_options, True, self._start_by), empty=NO_ANSWERS)

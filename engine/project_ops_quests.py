@@ -433,6 +433,17 @@ def remove_quest_from(doc: Doc, ref: Any, uses: list[Doc], packs: Mapping[str, s
 
 
 # --- answers ------------------------------------------------------------------------------------------------------
+def behaviour_flags(entity: Doc) -> set[str]:
+    """The flag names an object's own event behaviour (``SetGameStateOnEvent``) sets or clears."""
+    found: set[str] = set()
+    for behaviour, settings in _settings(entity):
+        if behaviour == "SetGameStateOnEvent":
+            held, clears = settings.get("set_flags"), settings.get("clear_flags")
+            found |= {str(k) for k in held} if isinstance(held, dict) else set()
+            found |= {str(k) for k in clears} if isinstance(clears, list) else set()
+    return found
+
+
 def answers_of(entity: Doc) -> Iterator[Doc]:
     """Every answer (choice) of every conversation an object has, wherever its Dialogue is written."""
     for behaviour, settings in _settings(entity):
@@ -631,6 +642,8 @@ def link_quest_in(doc: Doc, ref: Any, step: Any, choice_id: str, packs: Mapping[
     if starts and new.get("auto_start") is True:
         new["auto_start"] = False  # (an answer starts it now, not the start of the game)
     notes: list[str] = []
+    if starts and start_of(entry) == "game" and start_of(new) != "game":
+        notes.append(f"'{entry.get('title') or qid}' no longer starts as the game starts: this answer starts it.")
     taken = set(used_flags) | _flag_names(doc, qid)
     base = re.sub(r"[^A-Za-z0-9_]", "_", qid)
     reward = new.get("reward")
@@ -792,6 +805,12 @@ def listened_answers(doc: Doc) -> set[str]:
     return found
 
 
+def quests_listening(doc: Doc, choice_id: str | None) -> list[str]:
+    """The titles of the quests a step of which listens to the answer id ``choice_id``, in whatever form."""
+    return [str(entry.get("title") or qid) for qid, _key, entry in quests_of(doc)
+            if choice_id and choice_id in listened_answers({SPEC.key: [{**entry, "id": qid}]})]
+
+
 def _triggers(stage: Doc) -> Iterator[tuple[str, Doc]]:
     for keys, what in ((_START_KEYS, "starts"), (_DONE_KEYS, "is finished by")):
         for key in keys:
@@ -812,10 +831,12 @@ def quest_item_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templat
             for u in event_uses(rooms, labels, templates, player, docs) if u["kind"] == "item"]
 
 
-def quest_warnings(doc: Doc, uses: list[Doc], quest: str | None = None) -> list[str]:
+def quest_warnings(doc: Doc, uses: list[Doc], quest: str | None = None, answers: Iterable[str] | None = None) -> list[str]:
     """What looks wrong about the quests of ``doc`` (or about the one with the id ``quest``), in plain words: one nothing
     starts (``uses``: ``quest_uses``, the objects that name a quest; without the linked answers: one that finishes a step
-    starts nothing). Never a refusal."""
+    starts nothing), one that waits for an answer nobody has (``answers``: the ids there are; None: not known). Never a
+    refusal."""
+    there = None if answers is None else set(answers)
     named = {u["quest"] for u in uses}
     out: list[str] = []
     for qid, _key, entry in quests_of(doc):
@@ -825,4 +846,9 @@ def quest_warnings(doc: Doc, uses: list[Doc], quest: str | None = None) -> list[
         first = normalize_stages(entry.get("stages"))[:1]
         if first and start_of(entry) == "answer" and not first[0]["start_event"] and qid not in named:
             out.append(f"Nothing starts the quest '{title}': link an answer to it, or let it start as the game starts.")
+        for step, starts, cid in linked_answers(entry) if there is not None else ():
+            if cid not in there:
+                called = next((s.get("title") for s in _list(entry.get("stages")) if isinstance(s, dict) and s.get("id") == step), step)
+                out.append(f"The quest '{title}' waits for an answer nobody gives any more"
+                           + (", to start: choose another." if starts else f", in its step '{called}': choose another."))
     return list(dict.fromkeys(out))

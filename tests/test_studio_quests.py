@@ -91,7 +91,7 @@ def test_letting_go_of_the_start_never_makes_the_game_start_the_quest(project: P
     project.set_step_done("wolf", "start")
     assert "start_on_event" not in _quest(project)["stages"][0] and _quest(project)["auto_start"] is False
     assert ops.start_of(_quest(project)) == "answer"
-    assert project.quest_warnings("wolf") == ["Nothing starts the quest 'Wolf Pelts': link an answer to it, or let it start as the game starts."]
+    assert project.quest_warnings("wolf")[0] == "Nothing starts the quest 'Wolf Pelts': link an answer to it, or let it start as the game starts."
     project.undo()
     project.link_answer("hunter", "a", 0, None)  # (the same from the answer's side)
     assert ops.start_of(_quest(project)) == "answer" and project.quest_warnings("wolf")
@@ -137,6 +137,7 @@ def test_two_steps_of_one_title_are_never_mixed_up(project: Project) -> None:
 @pytest.mark.fast
 def test_an_answer_that_only_finishes_a_step_starts_nothing(project: Project) -> None:
     project.set_step_done("wolf", "start")
+    assert "waits for an answer nobody gives any more, in its step 'Bring the pelts'" in project.quest_warnings("wolf")[1]
     project.link_answer("hunter", "a", 1, "wolf", "bring")
     assert len(project.quest_warnings()) == 1 == len(project.quest_warnings("wolf")) and project.quest_warnings("other") == []
     project.link_answer("smith", "a", 0, "wolf")
@@ -151,6 +152,40 @@ def test_an_ai_finishes_a_step_with_a_defeat_and_hears_what_it_did(project: Proj
     assert ops.done_of(_quest(project)["stages"][1]) == ("defeated", "Wolf")
     said = authoring.apply(project, [{"op": "set_quest", "quest": "wolf", "steps": [{"id": "beat"}]}])["warnings"]
     assert len(said) == 1 and "'Bring the pelts', 'Wait' of the quest 'Wolf Pelts' are gone" in said[0]
+
+
+@pytest.mark.fast
+def test_a_person_taken_away_leaves_a_quest_that_waits_for_nobody_and_it_is_said(project: Project) -> None:
+    project.set_step_done("wolf", "bring")
+    room = project.current
+    said = authoring.apply(project, [{"op": "remove_entity", "room": room, "entity_id": "hunter"}])["warnings"]
+    assert said == ["The quest 'Wolf Pelts' waits for an answer nobody gives any more, to start: choose another."]
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_an_answer_copied_with_its_id_can_be_made_its_own(project: Project, by_hand: bool) -> None:
+    if by_hand:
+        project.data[QUESTS]["quests"][0]["stages"][0]["start_on_event"] = {"type": "dialogue_choice", "choice_id": "wolf_start"}
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _person("miller", {"text": "Me too", "id": "wolf_start"})]})
+    project.data[QUESTS]["quests"].append({"id": "bread", "title": "Bread", "auto_start": False, "stages": [{"id": "bake", "title": "Bake"}]})
+    with pytest.raises(ops.OpError, match="the quest 'Wolf Pelts' listens to it.*own_id true"):
+        project.link_answer("miller", "a", 0, "bread")
+    project.link_answer("miller", "a", 0, "bread", own_id=True)
+    ids = {a["who"]: a["id"] for a in project.conversation_answers() if a["index"] == 0}
+    assert ids["Hunter"] == "wolf_start" and ids["Miller"] == "bread_start"
+    assert ops.quests_listening(project.data[QUESTS], "wolf_start") == ["Wolf Pelts"], "it goes on waiting for the Hunter"
+    said = project.take_notices()
+    assert len(said) == 1 and "'Wolf Pelts' still listens to" in said[0] and "Hunter (answer 'I'll help')" in said[0]
+
+
+@pytest.mark.fast
+def test_unlinking_an_answer_two_people_share_says_that_the_other_ends_too(project: Project) -> None:
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _person("miller", {"text": "Me too", "id": "wolf_start"})]})
+    project.link_answer("miller", "a", 0, None)
+    said = project.take_notices()
+    assert ops.quests_listening(project.data[QUESTS], "wolf_start") == [] and len(said) == 1
+    assert "Hunter (answer 'I'll help') had the same id, so it does nothing for the quest any more either." in said[0]
 
 
 @pytest.mark.fast
@@ -261,6 +296,34 @@ def test_a_quests_file_that_cant_be_read_is_said_and_never_written_over(game: Pa
     finally:
         assert file.read_text(encoding="utf-8") == "{ not json"
         file.write_bytes(held) if held is not None else file.unlink()
+
+
+def _click(panel: rows.Panel, text: str) -> None:
+    next(act for found, act in panel.buttons if found == text)()
+
+
+@pytest.mark.fast
+@needs_gui
+def test_an_answer_shared_with_another_person_is_asked_about_first(panel: rows.Panel) -> None:
+    project, forms = panel.project, panel.studio.quest_forms
+    project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF), {"id": "bread", "title": "Bread", "auto_start": False, "stages": [{"id": "bake", "title": "Bake"}]}]}
+    project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _person("miller", {"text": "Me too", "id": "wolf_start"})]})
+    before = copy.deepcopy(project.data[QUESTS])
+    forms.open_quest("bread")
+    _click(panel, "Choose the answer...")
+    forms.query = "me too"
+    forms.take_first()
+    assert any("and Wolf Pelts waits for it. Make this one an answer of its own?" in t for t in panel.words) and project.data[QUESTS] == before
+    _click(panel, "Leave it as it is")
+    assert forms.asking is None and panel.studio.panel == "quest" and project.data[QUESTS] == before
+    forms._choose_start()
+    forms.query = "me too"
+    forms.take_first()
+    _click(panel, "Make it its own")
+    assert [u["id"] for u in project.conversation_answers() if u["who"] in ("Hunter", "Miller")] == ["wolf_start", None, "bread_start"]
+    assert any("still listens to" in t for t in panel.words)
+    project.undo()
+    assert project.data[QUESTS] == before
 
 
 @pytest.mark.fast

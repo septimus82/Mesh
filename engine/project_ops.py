@@ -218,6 +218,7 @@ from engine.project_ops_quests import QUEST_SETTINGS as QUEST_SETTINGS
 from engine.project_ops_quests import STARTS as STARTS
 from engine.project_ops_quests import add_quest_to as add_quest_to
 from engine.project_ops_quests import answers_of as answers_of
+from engine.project_ops_quests import behaviour_flags as behaviour_flags
 from engine.project_ops_quests import deep_merge as deep_merge
 from engine.project_ops_quests import done_of as done_of
 from engine.project_ops_quests import event_uses as event_uses
@@ -232,6 +233,7 @@ from engine.project_ops_quests import quest_item_uses as quest_item_uses
 from engine.project_ops_quests import quest_uses as quest_uses
 from engine.project_ops_quests import quest_view as quest_view
 from engine.project_ops_quests import quest_warnings as quest_warnings
+from engine.project_ops_quests import quests_listening as quests_listening
 from engine.project_ops_quests import quests_of as quests_of
 from engine.project_ops_quests import remove_quest_from as remove_quest_from
 from engine.project_ops_quests import set_quest_in as set_quest_in

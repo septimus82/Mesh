@@ -525,10 +525,10 @@ without a line here.
   `steps` replaces the list. `link_answer(entity_id, node_id, index, quest, step, room)` makes an answer of a person's
   conversation start the quest (`step` `"start"`) or finish one of its steps (a step's id or title; `quest` none unlinks): the
   answer gets a fixed id (one it has is kept; one another person's answer has too is given an id of its own if nothing
-  listens to it, else refused naming who) and the quest listens for that id, so rewording the answer or renaming the person
+  listens to it in any form, else refused naming who; unlinking is never refused for it) and the quest listens for that id, so rewording the answer or renaming the person
   breaks nothing. The answer sets no flag: the quest does (`start_flags`, `reward.set_flags`), true whoever starts it, and the
-  first link gives a quest that has none `<quest>_started` and `<quest>_done` (a name used elsewhere gets a free one, said in
-  the answer); unlinking leaves them. A step something else starts or finishes (a zone, a counter, an answer of one person)
+  first link gives a quest that has none `<quest>_started` and `<quest>_done` (a name used elsewhere, by another quest, an answer or an object's `SetGameStateOnEvent`, gets a free one, said in
+  the answer); unlinking leaves them. Linking the start of a quest that started with the game says it no longer does. A step something else starts or finishes (a zone, a counter, an answer of one person)
   is refused, and named, never replaced; a link is exactly the trigger Mesh writes. A copy of a person (paste) keeps its answers' ids, except
   ones a quest listens to, so that quest stays with the original. Limit: the quest hears the answer one frame after it is chosen, so the answers of
   the line that follows directly on the linking answer still see the flags as they were; a later line, a conversation opened

@@ -865,12 +865,14 @@ def _two_yes(root: Path, *quests: dict[str, Any]) -> None:
 
 def test_linking_another_answer_never_takes_away_a_trigger_somebody_wrote_for_a_person(root: Path) -> None:
     _two_yes(root, BREAD, WOLF)
-    before = _by_id(root)["bread"]
-    done = _apply(root, [{**LINK, "quest": "wolf", "step": "find"}])  # (Hunter's 'yes': a quest that asks for Miller's is not it)
-    assert done["ok"] and _by_id(root)["bread"] == before, done
-    assert _by_id(root)["wolf"]["stages"][0]["complete_on"]["payload"]["choice_id"] == "wolf_find_done"
-    assert _apply(root, [{**LINK}])["ok"]  # (unlinking it)
-    assert _by_id(root)["bread"] == before
+    # (a quest listens to 'yes' in a form of its own, for Miller: giving Hunter's 'yes' an id of its own is not for Mesh to decide)
+    _refused(root, [{**LINK, "quest": "wolf", "step": "find"}], "'yes'", "Miller", "listens")
+    # (the same, for the person the quest asks for: nothing is cut off)
+    own = {**BREAD, "stages": [{**BREAD["stages"][0], "start_on_event": {"type": "dialogue_choice",
+                                                                         "payload": {"choice_id": "yes", "entity": "Hunter"}}}]}
+    _file(root, "list", own, WOLF)
+    _refused(root, [{**LINK, "quest": "wolf", "step": "find"}], "'yes'", "Miller", "listens")
+    assert _apply(root, [{**LINK}])["ok"] is False  # (nothing is linked to it by Mesh's own form: nothing to unlink)
 
 
 def test_a_step_that_asks_for_more_than_an_answer_is_named_and_left_as_it_is(root: Path) -> None:
@@ -973,6 +975,70 @@ def test_the_items_used_in_list_names_a_quest_step_and_the_delete_is_refused(roo
         project.remove_item("wolf_pelt")
 
 
+# --- review r2: the notices, the flags an object sets, the repairs nobody noticed ---------------------------------------------
+@pytest.mark.parametrize("auto", [None, True])
+def test_linking_the_start_of_a_quest_that_starts_with_the_game_says_it_no_longer_does(root: Path, auto: Any) -> None:
+    quest = {"id": "wolf_pelts", "title": "Wolf Pelts", "stages": [{"id": "a", "title": "A"}], **({} if auto is None else {"auto_start": auto})}
+    _with_hunter(root, "list", quest)
+    done = _apply(root, [{**LINK, "quest": "wolf_pelts"}])
+    assert done["ok"] and any("'Wolf Pelts' no longer starts as the game starts" in w for w in done["warnings"]), done
+
+
+def test_linking_a_step_or_a_quest_an_answer_already_starts_says_nothing_about_the_game(root: Path) -> None:
+    _with_hunter(root, "list", OTHER)
+    done = _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"], "start": "answer"}, {**LINK, "quest": "@0"}])
+    assert done["ok"] and not any("no longer starts" in w for w in done.get("warnings", [])), done
+
+
+def test_a_flag_an_objects_event_behaviour_sets_counts_as_used_and_the_quest_takes_another_name(root: Path) -> None:
+    project = _open(root)
+    _put(project, _hunter(), {"id": "gate", "name": "Gate", "x": 300, "y": 96, "behaviours": ["SetGameStateOnEvent"],
+                              "behaviour_config": {"SetGameStateOnEvent": {"event_type": "x", "set_flags": {"wolf_pelts_started": True}}}})
+    project.save()
+    _file(root, "list", OTHER)
+    done = _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0"}])
+    assert done["ok"] and _by_id(root)["wolf_pelts"]["start_flags"] == {"wolf_pelts_started_2": True}, done
+    assert any("'wolf_pelts_started' is used elsewhere" in w for w in done["warnings"]), done
+
+
+def test_studios_own_link_says_when_a_room_could_not_be_read_and_its_answers_were_not_compared(root: Path) -> None:
+    _file(root, "list", OTHER)
+    project = _damaged(root)
+    _put(project, _hunter())
+    project.add_quest("Wolf Pelts", steps=["a"])
+    project.notices.clear()
+    project.link_answer("hunter", "a", 0, "wolf_pelts", "start")
+    assert any("Village can't be read, so its answers weren't compared" in n for n in project.notices), project.notices
+
+
+def test_a_quest_with_the_id_that_appeared_on_the_file_meanwhile_is_refused_at_add_quest_naming_it(root: Path) -> None:
+    _file(root, "list", OTHER)
+    project = _open(root)
+    project.quest_warnings()  # (the quests are read now)
+    assert "other" in json.dumps(project.data[QUESTS])
+    _file(root, "list", OTHER, {"id": "wolf_pelts", "title": "Their Pelts", "stages": [{"id": "s", "title": "S"}]})
+    before = _tree(root)
+    with pytest.raises(ops.OpError, match="wolf_pelts"):
+        project.add_quest("Wolf Pelts", steps=["a"])
+    assert _tree(root) == before and not project.is_dirty
+
+
+def test_a_project_switch_forgets_the_quests_the_last_project_held(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock
+
+    from engine.quests import QuestManager
+
+    quests = tmp_path / "quests.json"
+    quests.write_text(json.dumps({"quests": [{"id": "from_file", "title": "File", "stages": [{"id": "s", "title": "S"}]}]}), encoding="utf-8")
+    window = MagicMock()
+    window.game_state.values = {}
+    manager = QuestManager(window, data_path=str(quests))
+    manager.install_document({"quests": [{"id": "unsaved", "title": "Unsaved", "stages": [{"id": "s", "title": "S"}]}]})
+    assert "unsaved" in manager._definitions and "from_file" not in manager._definitions
+    manager.relocate()  # (the main menu's project switch)
+    assert "from_file" in manager._definitions and "unsaved" not in manager._definitions
+
+
 # --- an answer id two people have (P2-3) -------------------------------------------------------------------------------------
 def test_an_answer_id_another_person_has_too_gets_this_answer_an_id_of_its_own(root: Path) -> None:
     _two_yes(root, WOLF)
@@ -986,7 +1052,8 @@ def test_an_answer_id_a_quest_listens_to_and_another_person_has_is_refused_namin
     _two_yes(root, quest, WOLF)
     said = _refused(root, [{**LINK, "quest": "wolf", "step": "find"}], "Miller", "listens")
     assert said
-    _refused(root, [{**LINK}], "Miller")  # (unlinking: neither answer can be told apart)
+    assert _apply(root, [{**LINK}])["ok"]  # (unlinking goes through: the quest stops listening, there is always a way out)
+    assert "choice_id" not in json.dumps(_by_id(root)["other"]["stages"][0].get("start_on_event") or {})
 
 
 def test_a_copy_of_a_linked_person_does_not_carry_the_answer_id_a_quest_listens_to(root: Path) -> None:
