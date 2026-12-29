@@ -11,6 +11,12 @@ WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "
                      "PatrolChase", "PatrolPath", "PatternAttacker", "RangedEnemyAI", "Wander"))
 
 
+# What lies on the ground and is picked up or opened: it has a floor, but it walks nowhere and is never in a gate's way.
+PICKUPS = frozenset(("CoinPickup", "Collectible", "PickupCollectible", "RewardChest"))
+
+
 def walks(sprite: Any) -> bool:
-    """Whether it carries a walking behaviour (a guard that has never taken a step does; a coin, a chest or a drop does not)."""
-    return not WALKERS.isdisjoint(getattr(sprite, "mesh_behaviours", None) or ())
+    """Whether it can be in a gate's way: it carries a walking behaviour (a guard that has never taken a step does), or the
+    room has stood it on a floor (a villager a sequence, a schedule or a game's code moved), and it is no pickup or chest."""
+    names = getattr(sprite, "mesh_behaviours", None) or ()
+    return PICKUPS.isdisjoint(names) and (not WALKERS.isdisjoint(names) or hasattr(sprite, "mesh_hd2d_floor"))

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -521,6 +522,7 @@ def test_in_hd2d_an_enemy_still_climbs_home_while_a_cart_elsewhere_is_always_und
     world = World(settings, {"c.glb": load_glb(CROSSING), "deck.glb": deck})
     room, wolf = _hd2d_room(world, home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))
     room.window.get_flag, room.window.emit_event, room.window.studio = (lambda *_a: False), (lambda _e: None), None
+    room.window.cutscene_controller = SimpleNamespace(is_running=False)
     original = wolf.home
     for frame in range(60 * 90):
         move_structure(room.window, "cart", x=(frame // 30 % 2) * 4.0, seconds=60.0)  # (called again and again)

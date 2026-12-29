@@ -90,7 +90,9 @@ def advance_structures(window: BehaviourWindow, dt: float, get_flag: Callable[..
             if first and m.goal != HOME:  # (entered or loaded with its flags set: there already, no movement, no events)
                 world.set_pose(m.sid, m.goal)
                 world.settle()
-                _free(window, world, m.sid)
+    if first:  # (whoever a gate shuts on in a room entered or loaded: on the side they were on, whichever gate it is)
+        for m in list(state.by_id.values()):
+            _free(window, world, m.sid)
     for m in list(state.by_id.values()):  # (a list: a handler may move a structure that has no move of its own)
         if world_of(window) is not world:
             return  # (a handler left the room: this loop is the old room's)
@@ -119,10 +121,26 @@ def advance_structures(window: BehaviourWindow, dt: float, get_flag: Callable[..
         m.held = bool(held)
 
 
+NUDGES = tuple(sorted(((i, j) for i in range(-10, 11) for j in range(-10, 11) if (i or j) and i * i + j * j <= 100),
+                      key=lambda ij: (ij[0] ** 2 + ij[1] ** 2, abs(ij[0]) < abs(ij[1]), ij)))  # (0.1 m steps, nearest first)
+
+
 def _free(window: BehaviourWindow, world: World, sid: str) -> None:
     """Whoever cannot stand where the structure is (a movement ended or it was put there, nobody saw them) is put on a free
-    spot, as ``refresh_structures`` does for a ``show_when``: the player too."""
+    spot, as ``refresh_structures`` does for a ``show_when``: the player too. First on the nearest spot a tenth of a metre
+    at a time (the side they were on: the room's own search takes half a metre and the south one), and nobody while a
+    cutscene runs (it may hold them in the air: the room puts them down when it is over)."""
+    if getattr(window.cutscene_controller, "is_running", False) is True:
+        return
     for sprite in _in_the_way(window, world.box_of(sid)):
+        if not world.stands(sprite):
+            x, y = sprite.center_x, sprite.center_y
+            for i, j in NUDGES:
+                sprite.center_x, sprite.center_y = x + i * PIXELS_PER_METRE / 10, y + j * PIXELS_PER_METRE / 10
+                if world.stands(sprite):
+                    break
+            else:
+                sprite.center_x, sprite.center_y = x, y
         world.reseat(sprite)
 
 

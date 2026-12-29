@@ -158,3 +158,35 @@ def test_a_hot_reload_starts_the_room_where_its_flags_say_and_a_lamp_stays_where
         assert world.pose["outpost"] == (0.0, 0.0, 0.0) and "outpost" not in hd.live
     finally:
         game.close()
+
+
+def test_a_lamp_post_drawn_on_its_own_still_lights_its_lantern_still_and_moving(tmp_path: Path) -> None:
+    import hd2d_demo
+    import hd2d_lighting_demo
+
+    from engine.project_scaffold import create_project
+
+    project = tmp_path / "Lantern"
+    create_project(project, "Lantern", "hd2d_rpg")
+    room = hd2d_lighting_demo.fixture_room(project)
+    game = hd2d_demo.HiddenGame(project)
+    try:
+        game.load(room)
+        game.step(30)
+        hd = game.window.hd2d_renderer
+        game.draw()
+        still = game.draw()
+        assert hd.lighting.fixtures[0] == {"lamp_a"}
+        hd.set_live_ids({"lamp_a"})  # (drawn on its own, at its place: what a plain move does from its first step)
+        game.draw()
+        assert len(hd._live_glow) == 1, "the glow of its lamp head goes with it"
+        assert _differing(still, game.draw()) < 1, "its lantern does not shade its own light, nor lose its glow"
+        x, y = 8.0 * 32, 8.0 * 32
+        hd.set_live("lamp_a", x + 0.003, y, 0.1, 0.0, 1.0)  # (a tenth of a millimetre... and a little up)
+        moved = game.draw()
+        assert _differing(still, moved) < 50, "moving a little does not put the pool of light out"
+        hd.set_live("lamp_a", x, y, 0.0, 0.0, 1.0)
+        hd.set_live_ids(set())
+        assert _differing(still, game.draw()) == 0
+    finally:
+        game.close()

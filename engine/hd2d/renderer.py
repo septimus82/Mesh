@@ -694,6 +694,7 @@ class Hd2dRenderer:
         self._heads: dict[tuple[str, int], tuple[float, float, float]] | None = None  # (_lamp_heads)
         self._glow: dict[int, tuple[float, float, float]] = {}  # id(static draw) -> its lamp-driven glow (lamp heads)
         self.live: dict[str, tuple[str, tuple[float, ...]]] = {}  # id -> (model, matrix)
+        self._live_glow: dict[int, tuple[float, float, float]] = {}  # (live_draws) id(a live draw) -> its lamp head's glow
         self._authored_boxes: dict[str, Box] | None = None  # (_structure_boxes)
         self.particles: Any = None  # the room's environmental particles (engine.scene_particles), if it has any
         self.fire_sprites: Any = None  # its campfires' logs and flames (engine.fire: a scatter layer, always moving)
@@ -1458,13 +1459,23 @@ class Hd2dRenderer:
             out.append((self._parts[(model, i)], self._material_texture(model, part, self._materials), matrix))
         return out
 
-    def _live_structure_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        """The live structures' draws, but for those the flags hide (``show_when``)."""
-        return [d for sid, (model, matrix) in self.live.items() if sid not in self.hidden
-                for d in self._model_draws(model, matrix)]
+    def _live_structure_draws(self, owners: dict[int, tuple[str, int]] | None = None) -> list[tuple[Any, Any, tuple[float, ...]]]:
+        """The live structures' draws, but for those the flags hide (``show_when``). ``owners``: id(draw) -> (structure, part)."""
+        out = []
+        for sid, (model, matrix) in self.live.items():
+            if sid not in self.hidden:
+                for i, draw in enumerate(self._model_draws(model, matrix)):
+                    out.append(draw)
+                    if owners is not None:
+                        owners[id(draw)] = (sid, i)
+        return out
 
     def live_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        draws = self._live_structure_draws()
+        """This frame's live draws; what a lamp's own fixture, or its lamp head's glow, is among them (as batched ones)."""
+        owners: dict[int, tuple[str, int]] = {}
+        draws = self._live_structure_draws(owners)
+        heads = self._lamp_heads()
+        self.lighting.live_owners, self._live_glow = owners, {k: heads[v] for k, v in owners.items() if v in heads}
         if self.preview is not None:
             draws += self._model_draws(*self.preview)
         return draws
@@ -1774,7 +1785,7 @@ class Hd2dRenderer:
                 glowing = glow
             if glow and glow[1] is not None:
                 glow[1].use(EMISSIVE_UNIT)
-            lamp_glow = lamp_glows.get(id(draw))
+            lamp_glow = lamp_glows.get(id(draw)) or self._live_glow.get(id(draw))
             if lamp_glow is not lamp_glowing:  # (a lamp head: a draw of its own)
                 mp["u_glow"] = lamp_glow or (0.0, 0.0, 0.0)
                 lamp_glowing = lamp_glow

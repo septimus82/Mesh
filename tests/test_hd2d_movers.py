@@ -90,6 +90,7 @@ class Room:
         world.tended, world.on_pose = True, lambda sid, off: self.shown.append((sid, off))
         self.sprites = list(sprites)
         self.window = SimpleNamespace(hd2d_world=world, studio=None, emit_event=self.events.append,
+                                      cutscene_controller=SimpleNamespace(is_running=False),
                                       get_flag=lambda n, d=False: self.flags.get(n, d),
                                       scene_controller=SimpleNamespace(all_sprites=self.sprites, solid_sprites=[],
                                                           find_entity=lambda n: next((s for s in self.sprites if s.mesh_name == n), None)))
@@ -372,7 +373,7 @@ def test_a_character_saved_where_the_gate_now_is_is_not_waited_for_in_the_first_
     saved2 = walker(*GATE_AT, name="saved2")
     room = Room([_gate()], saved2, flags={"gate_up": False})
     room.tick(10)
-    assert room.events == [] and room.up() == 0.0 and not room.world.stands(saved2), "put down by the room, as today"
+    assert room.events == [] and room.up() == 0.0 and room.world.stands(saved2), "put out of it in the first frame"
 
 
 # ------------------------------------------------------------------------------------------------------------ the keys
@@ -497,12 +498,26 @@ def test_a_guard_that_never_took_a_step_holds_a_gate_by_its_feet_and_so_does_a_t
         assert 1.4 < room.up() < 1.7 and room.world.stands(guard), f"held by its feet (height {tall})"
 
 
-def test_a_coin_a_drop_or_a_chest_does_not_hold_a_gate() -> None:
+@pytest.mark.parametrize("behaviour", ["CoinPickup", "PickupCollectible", "RewardChest"])
+def test_a_coin_a_drop_or_a_chest_does_not_hold_a_gate(behaviour: str) -> None:
     coin = walker(*GATE_AT, name="coin")
-    coin.mesh_behaviours = []  # (it carries a floor mark, but it walks nowhere)
+    coin.mesh_behaviours = [behaviour]  # (it carries a floor mark, but it walks nowhere)
     room = Room([_gate()], coin, flags={"gate_up": True})
     _holding(room)
     assert room.up() == 0.0 and room.told() == ["structure_move_started:gate", "structure_move_finished:gate"]
+
+
+def test_a_villager_moved_by_a_sequence_or_the_game_holds_a_gate_with_one_of_each_kind_near() -> None:
+    villager = walker(*GATE_AT, name="villager")
+    villager.mesh_behaviours = ["Dialogue"]  # (no walking behaviour: a sequence or a schedule stood it on a floor)
+    coin = walker(GATE_AT[0] + 1.0, GATE_AT[1], name="coin")
+    coin.mesh_behaviours = ["CoinPickup"]
+    room = Room([_gate()], villager, coin, flags={"gate_up": True})
+    _holding(room)
+    assert 1.4 < room.up() < 1.7 and room.world.stands(villager) and room.events[-1].payload["who"] == ["villager"]
+    villager.center_y += 3 * P  # (walks out)
+    room.tick(60)
+    assert room.up() == 0.0
 
 
 def test_when_a_movement_ends_whoever_cannot_stand_there_is_put_on_a_free_spot_the_player_too() -> None:
@@ -625,3 +640,39 @@ def test_a_cutscene_that_holds_people_in_the_gateway_holds_the_gate_and_it_shuts
     room.tick(60)
     assert room.up() == 0.0 and room.world.stands(hero)
     assert room.told() == ["structure_move_started:gate", "structure_move_held:gate", "structure_move_finished:gate"]
+
+
+@pytest.mark.parametrize("cutscene", [True, False])
+def test_a_player_a_cutscene_holds_in_the_air_is_not_dropped_when_a_structure_nearby_arrives(cutscene: bool) -> None:
+    from engine.hd2d.world import elevation_of
+
+    hero = walker(GATE_AT[0] + 3.0, GATE_AT[1], player=True, name="hero")
+    hero.mesh_entity_data["elevation"] = 2.0 * P
+    room = Room([_gate()], hero, flags={"gate_up": True})
+    room.window.cutscene_controller = SimpleNamespace(is_running=cutscene)
+    room.tick()
+    room.flags["gate_up"] = False
+    room.tick(60)
+    assert room.up() == 0.0 and room.told()[-1] == "structure_move_finished:gate"
+    assert (elevation_of(hero) == 2.0) == cutscene, "held while the cutscene runs; put down as usual otherwise"
+
+
+@pytest.mark.parametrize("entered", [False, True], ids=["after_a_movement", "first_frame_of_a_loaded_save"])
+@pytest.mark.parametrize("offset", [-0.2, -0.05, 0.0, 0.05, 0.2])
+def test_whoever_is_put_out_of_a_gate_comes_out_on_the_side_they_were_on(offset: float, entered: bool) -> None:
+    hero = walker(GATE_AT[0], GATE_AT[1] + offset, player=True, name="hero")
+    if entered:  # (a save made while the gate waits for you: it loads shut over you)
+        room = Room([_gate()], hero, flags={"gate_up": False})
+        room.tick()
+    else:
+        room = Room([_gate()], hero, flags={"gate_up": True})
+        room.tick()
+        room.world.set_pose("gate", (0.0, 0.0, 1.0))  # (somebody the gate cannot wait for: in it already)
+        room.world.settle()
+        move_structure(room.window, "gate", up=0.0, seconds=0.5)
+        room.tick(30)
+    assert room.up() == 0.0 and room.world.stands(hero)
+    side = (hero.center_y - 18) / P - GATE_AT[1]
+    assert abs(side) < 1.0, "a step out of the wall, not across the room"
+    if offset != 0.0:
+        assert (side > 0) == (offset > 0), f"on the side they were on ({side:+.2f} m from {offset:+.2f} m)"
