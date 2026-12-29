@@ -108,7 +108,9 @@ class LightingEditor:
     def open_lighting(self) -> None:
         self.studio._flush_fields()
         self.studio.panel = "inspect" if self.studio.panel == "lighting" else "lighting"
-        self.light, self.studio.place_prefab, self.studio.selected = None, None, None
+        self.light, self.studio.selected = None, None
+        if (self.studio.place_prefab or {}).get("built_in") != "pickup":  # (an item to put in the room: _rebuild ends that, and says so)
+            self.studio.place_prefab = None
         if self.studio.tool == "light" or self.studio.panel == "lighting":
             self.studio.tool = "select"
         self.studio._rebuild()
