@@ -755,9 +755,43 @@ def column(out: Path) -> dict[str, Any]:
     return report
 
 
+def amounts(out: Path) -> dict[str, Any]:
+    """What ``smoke_amount`` does to the picture: a chimney (smoke only) at amount 1 and at 4, calm air, a plain campfire's
+    smoke (amount 1) beside it, and the room with neither. Measured on the pixels the smoke changes: how many rows it
+    stands over, how wide it is, how thick (the mean change of those pixels), and how many pixels of the plain fire's side of
+    the picture differ between the two rooms."""
+    import numpy as np
+
+    out.mkdir(parents=True, exist_ok=True)
+    chimney, plain = (6.0, 8.0), (14.0, 8.0)
+    flue = dict(CHIMNEY, offset_up=1.0)
+    rooms = {"none": [], "one": [(chimney, dict(flue, smoke_amount=1.0)), (plain, dict(CHIMNEY))],
+             "four": [(chimney, dict(flue, smoke_amount=4.0)), (plain, dict(CHIMNEY))]}
+    shots = {}
+    for name, fires in rooms.items():
+        game = open_room(out, f"amounts_{name}", wind=CALM, fires=fires)
+        try:
+            shots[name] = m20e.at(game, 3.0, 10.0, 8.0, z=2.0, distance=34.0)
+            shots[name].save(out / f"amounts_{name}.png")
+        finally:
+            game.close()
+    base = _np(shots["none"])
+    half = base.shape[1] // 2
+    report: dict[str, Any] = {}
+    for name in ("one", "four"):
+        change = np.abs(_np(shots[name]) - base).sum(axis=2)
+        mine = change[:, :half] > 24  # (the chimney's side)
+        rows, cols = np.nonzero(mine)
+        report[name] = {"pixels": int(mine.sum()), "rows": int(rows.max() - rows.min() + 1) if len(rows) else 0,
+                        "width": int(cols.max() - cols.min() + 1) if len(cols) else 0,
+                        "thickness": round(float(change[:, :half][mine].mean()), 2) if mine.any() else 0.0}
+    report["plain_side_pixels_that_differ"] = int(np.any(_np(shots["one"])[:, half:] != _np(shots["four"])[:, half:], axis=2).sum())
+    return report
+
+
 PHASES: dict[str, Callable[[Path], dict[str, Any]]] = {
     "look": look, "states": states, "light": light, "occlusion": occlusion, "perf": perf, "compare": compare,
-    "studio": studio, "export": export, "edges": edges, "chimneys": chimneys, "column": column}
+    "studio": studio, "export": export, "edges": edges, "chimneys": chimneys, "column": column, "amounts": amounts}
 
 
 def main() -> None:

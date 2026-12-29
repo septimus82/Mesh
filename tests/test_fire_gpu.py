@@ -175,3 +175,15 @@ def test_a_chimneys_smoke_shows_over_a_roof_not_behind_it_and_a_fire_in_a_pictur
     assert report["roof_px"] > 200, report  # (smoke over the cottage's roof)
     assert report["behind_px"] == 0, report  # (the same smoke from the ground behind the cottage: hidden by it)
     assert report["picture_lamps"] == 1 and report["cost_20_smoke_only"]["draw_calls"] > 0, report
+
+
+def test_a_bigger_smoke_amount_rises_higher_in_bigger_thicker_puffs_and_changes_no_other_fire(tmp_path: Path) -> None:
+    import m23b_fire_study as study
+
+    report = study.amounts(tmp_path)  # (a chimney at 1 and at 4 in calm air, a plain campfire's smoke beside it)
+    one, four = report["one"], report["four"]  # (at 1 the smoke here is a faint wisp; at 4, measured on 1280 x 720: 332 rows, 139 wide, thickness 156)
+    assert four["rows"] > 200 and four["rows"] > 20 * one["rows"], report  # (rises higher: without it, 75)
+    assert four["width"] > 110 and four["width"] > 5 * one["width"], report  # (bigger puffs: without them, 72)
+    assert four["thickness"] > 140, report  # (thicker ones: without, 129)
+    assert four["pixels"] > 20000, report  # (more of them)
+    assert report["plain_side_pixels_that_differ"] == 0, report  # (the fire beside it is as it was)

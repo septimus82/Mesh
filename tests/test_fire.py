@@ -183,7 +183,9 @@ def test_a_chimney_is_smoke_only_and_its_light_and_smoke_start_where_the_offset_
     assert seen[0] == [(11.0, 1.0, 6.0, 1.0, False, 1.0)]  # (x 10 + 1 m, y 3 - 2 m: smoke and sparks start there)
     # the draws: embers only for fires with sparks, smoke only for fires that smoke; all on is as it was
     for anchors, drawn in (([(1, 1, 0, 1.0, True), (2, 2, 0, -1.0, True)], [3, 4]), ([(1, 1, 0, 1.0, False)], [4]),
-                           ([(1, 1, 0, -1.0, False)], []), ([(1, 1, 0, 1.0)], [3, 4])):
+                           ([(1, 1, 0, -1.0, False)], []), ([(1, 1, 0, 1.0)], [3, 4]),
+                           ([(1, 1, 0, 1.0, True, 0.0)], [3])  # (an amount of 0 takes none of the smoke's places)
+                           ):
         kinds: list[int] = []
         prog: dict[str, Any] = {}
         particles: Any = object.__new__(FireParticles)

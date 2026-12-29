@@ -321,7 +321,7 @@ vec4 fire_particle(out vec3 p) {
         g_fire_alpha = float(gl_InstanceID - fi * max(u_per, 1)) >= aim.z * float(u_per) ? 0.0
                        : smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.4, 1.0, age));
     } else if (smoke) {
-        float amount = u_aim[fi].x;  // (the fire's ``smoke``: 1 is a campfire's wisp; more rises higher, in bigger, thicker puffs)
+        float amount = u_aim[fi].x;  // (the fire's ``smoke_amount``: 1 is a campfire's wisp; more rises higher, in bigger, thicker puffs)
         p = a.xyz + vec3((vec2(h1, h2) - 0.5) * 0.25 * size, 0.5 * size);
         p += vec3(dir * carried * secs, 0.45 * amount * secs * (1.0 - 0.3 * age));
         p.xy += vec2(sin(secs * 1.3 + phase * 6.2832), cos(secs * 1.1 + phase * 4.0)) * 0.15 * age;  // spreading
@@ -539,7 +539,7 @@ class FireParticles:
                         (3, EMBERS_PER_FIRE, EMBERS, (1.0, 1.0, 1.0), 1.0),
                         (4, SMOKE_PER_FIRE, SMOKE + ((0, 0, 1, 1),), light, SMOKE_OPACITY)):
                     # (a fire is in a draw only if it has what it draws: sparks or smoke; the nearest max_fires)
-                    mine = [a for a in anchors if (a[3] >= 0 if kind == 4 else (len(a) < 5 or bool(a[4])))][:self.max_fires]
+                    mine = [a for a in anchors if (a[3] >= 0 and (len(a) < 6 or a[5] > 0) if kind == 4 else (len(a) < 5 or bool(a[4])))][:self.max_fires]
                     n = len(mine)
                     if not n:
                         continue  # (no fire sparks, or none smokes)

@@ -194,16 +194,17 @@ without a line here.
   `set_campfire`. HD-2D rooms draw it. `flame: false` hides the logs and flames and
   keeps the embers, smoke and light (smoke or glow with no fire to see); `logs: false` hides only the logs (a fire in a
   brazier's bowl); `smoke_amount` (0 to 4, default 1) is how much smoke (1 is a campfire's wisp: puffs a hand wide, rising a metre or
-  two, thin; 2 is a thin wisp over a roof, 3 a cottage's chimney, 4 a factory's: higher, in bigger, thicker puffs, more of
-  them; `smoke: false` is none); `sparks: false` takes away the embers and sparks. `offset_x`, `offset_y` (-50 to 50) and
+  two, thin; more is higher, in bigger, thicker puffs, more of them: 2 for a cottage's chimney, 3 a big hearth's, 4 a
+  factory's. A puff's pixels grow with the amount (at 4 they are four times the size of the picture's other pixels), so keep to
+  about 2. Under 1 the smoke is soon gone (at 0.3 nothing shows on grass); `smoke: false` or 0 is none); `sparks: false` takes away the embers and sparks. `offset_x`, `offset_y` (-50 to 50) and
   `offset_up` (-10 to 100), in metres, say where its light, sparks and smoke start, measured from where the object stands
   (the logs and flames, the object's own sprites, stay put); default 0 changes nothing. A chimney: an object on the
-  roof with `{"flame": false, "sparks": false, "light": 0, "smoke_amount": 3, "offset_up": 4.5}` is smoke alone, from 4.5 m up (behind roofs,
+  roof with `{"flame": false, "sparks": false, "light": 0, "smoke_amount": 2, "offset_up": 4.5}` is smoke alone, from 4.5 m up (behind roofs,
   over terraces, leaning in the wind, lit by the room's light as a fire's smoke is; the 16 nearest the camera smoke, as
   fires do). A fire that is part of a picture: put the object where the picture's fire is, with
   `{"logs": false, "flame": false, "light": 1.5, "smoke_amount": 1.5, "offset_up": 0.8}` for its light, sparks and smoke
-  over the picture, no logs or flames added. Room edit `set_campfire(..., sparks=, offset_x=, offset_y=,
-  offset_up=)`; a Campfire in a 2D room draws none of it. Size 0.5-1.5, light 0-3, light_radius 32-1280 px (its light throws no shadows). A room
+  over the picture, no logs or flames added. Room edit `set_campfire(..., sparks=, smoke_amount=, offset_x=,
+  offset_y=, offset_up=)`; a Campfire in a 2D room draws none of it. Size 0.5-1.5, light 0-3, smoke_amount 0-4, light_radius 32-1280 px (its light throws no shadows). A room
   shows at most eight lights: its lamps first, then the fires nearest the camera. A number outside those limits in a
   room file is played at the limit, with a warning in the log and in Studio, and `mesh validate` names it; a room edit
   (`set_behaviour_param` too) refuses to set one, or any setting the game can't use.

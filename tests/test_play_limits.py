@@ -366,6 +366,11 @@ def test_studios_chimney_boxes_set_the_offsets_and_refuse_what_is_past_them(monk
     assert [e["entities"][0]["behaviour_config"]["Campfire"] for e in edits] == [{"offset_up": 7.5}, {"offset_up": 6, "offset_x": -3.0}]
     fields["fire_offset_up"][1]("101")
     assert len(edits) == 2 and said and "from -10 to 100" in said[-1]
+    assert fields["fire_smoke_amount"][0] == "1"  # (its own box: it writes smoke_amount and nothing else)
+    fields["fire_smoke_amount"][1]("2")
+    assert edits[-1]["entities"][0]["behaviour_config"]["Campfire"] == {"offset_up": 6, "smoke_amount": 2.0}
+    fields["fire_smoke_amount"][1]("4.5")
+    assert len(edits) == 3 and "from 0 to 4" in said[-1]
     toggles = {c.args[0]: c.args for c in studio._toggle.call_args_list}
     assert toggles["Sparks and embers"][1] is True
     toggles["Sparks and embers"][2](False)
