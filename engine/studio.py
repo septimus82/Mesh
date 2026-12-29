@@ -1007,6 +1007,12 @@ class Studio(InspectorMixin, SoundMixin):
     # -------------------------------------------------------------------- object clipboard
     def copy_selected(self) -> None:
         entity = self._entity(self.selected)
+        if self.selected and entity is None:
+            try:  # (two objects with one id: Studio says why, and how to go on)
+                ops.find_entity(self.project.scene(), self.selected)
+            except ops.OpError as err:
+                self._say(str(err), ok=False)
+                return
         if entity is None:
             self._say("Select an object to copy.", ok=False)
             return
@@ -1488,13 +1494,20 @@ class Studio(InspectorMixin, SoundMixin):
 
     def _flush_fields(self) -> bool:
         """Commit every field whose text changed; True if every one was taken. One refused (its commit said why,
-        ``_say(ok=False)``) keeps its text and stays to commit: never marked done, nor lost when the panel rebuilds."""
+        ``_say(ok=False)``) keeps its text and stays to commit: never marked done, nor lost when the panel rebuilds. One
+        refused and typed back to what it was has nothing to commit: its refusal is forgotten."""
         keys = {id(f): key for key, f in self._focusable.items()}
+        same = {keys.get(id(f)) for f, original, _c in self._fields if f.text == original}
+        put_back = [name for name, (where, _text) in self._held.items() if name in same and where == self._field_context()]
+        for name in put_back:
+            self._held.pop(name)
         pending = [(f, f.text, original, commit, keys.get(id(f))) for f, original, commit in self._fields
                    if f.text != original]
         self._fields = [(f, f.text, c) for f, _, c in self._fields]  # (first: a commit that flushes again finds none)
         reason: str | None = None  # the first refusal's own words
-        rebuild = False
+        rebuild = any(name in self._says_beside for name in put_back)  # (why it was refused goes with it)
+        if put_back:
+            self._say("Put back as it was.")
         for field, value, original, commit, key in pending:
             refusals = self._refusals
             if key:  # (before the commit: one that rebuilds the panel would show the last refused text again)

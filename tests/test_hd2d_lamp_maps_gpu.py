@@ -283,3 +283,15 @@ def test_a_hill_levelled_under_a_lamp_takes_its_shadow_with_it(maps: Maps) -> No
     hd.scatter.apply([(*rock, False)])
     hd.draw()
     assert maps.atlas(hd) == maps.whole(hd) == flat
+
+
+def test_a_turned_scattered_model_is_inside_the_box_its_chunk_is_said_to_fill(maps: Maps) -> None:
+    """Turned 45 degrees its corners reach farther than its sides: lamps, and what is in the picture, go by the box."""
+    layer = maps.load(7).ensure_scatter()
+    for i, name in enumerate(("rock_medium", "boulder", "tree_small")):
+        for turn in range(0, 360, 15):
+            layer.set_instances({name: [(320 * i + 100, 100, turn, 300)]})
+            ((key, placed),) = layer.cast.items()
+            lo, hi = layer.boxes[key]
+            for k in range(3):
+                assert lo[k] - 1e-4 <= min(placed[k::3]) and max(placed[k::3]) <= hi[k] + 1e-4, (name, turn)

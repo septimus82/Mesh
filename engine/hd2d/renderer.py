@@ -318,19 +318,26 @@ def _gpu_refused() -> tuple[type[BaseException], ...]:
     return (optional_arcade.arcade.gl.ShaderException, GLException)
 
 
-def _box_in_view(lo: tuple[float, ...], hi: tuple[float, ...], vp: list[list[float]]) -> bool:
-    """Whether a box (m) may be in the picture: its corners' clip-space box overlaps the screen (one behind the
-    camera: maybe, drawn)."""
-    xs, ys = [], []
-    for x in (lo[0], hi[0]):
-        for y in (lo[1], hi[1]):
-            for z in (lo[2], hi[2]):
-                w = vp[3][0] * x + vp[3][1] * y + vp[3][2] * z + vp[3][3]
-                if w <= 1e-6:
-                    return True
-                xs.append((vp[0][0] * x + vp[0][1] * y + vp[0][2] * z + vp[0][3]) / w)
-                ys.append((vp[1][0] * x + vp[1][1] * y + vp[1][2] * z + vp[1][3]) / w)
-    return min(xs) <= 1 and max(xs) >= -1 and min(ys) <= 1 and max(ys) >= -1
+def _in_view(vp: list[list[float]]) -> Callable[[tuple[float, ...], tuple[float, ...]], bool]:
+    """Whether a box (lo, hi: m) may be in the picture ``vp`` draws: its corners' clip-space box overlaps the screen (one
+    behind the camera: maybe, drawn). A frame asks it of hundreds of boxes, so what the matrix gives is worked out once."""
+    x, y, w = vp[0], vp[1], vp[3]
+    # each a sum over the box's axes and a constant; its greatest over the box (or its least, for the first) is at the
+    # corner its signs name: behind the camera, then past the screen's left, right, bottom and top
+    behind = tuple(w)
+    edges = [tuple(w[k] + s * row[k] for k in range(4)) for row in (x, y) for s in (1.0, -1.0)]
+
+    def box_in_view(lo: tuple[float, ...], hi: tuple[float, ...]) -> bool:
+        (x0, y0, z0), (x1, y1, z1) = lo, hi
+        a, b, c, d = behind
+        if a * (x0 if a > 0 else x1) + b * (y0 if b > 0 else y1) + c * (z0 if c > 0 else z1) + d <= 1e-6:
+            return True
+        for a, b, c, d in edges:
+            if a * (x1 if a > 0 else x0) + b * (y1 if b > 0 else y0) + c * (z1 if c > 0 else z0) + d < 0:
+                return False
+        return True
+
+    return box_in_view
 
 
 def _column_major(m: list[list[float]]) -> tuple[float, ...]:
@@ -1122,8 +1129,9 @@ class Hd2dRenderer:
     def _ground_draws(self, vp: list[list[float]] | None = None) -> list[tuple[Any, Any, tuple[float, ...]]]:
         """The ground: the flat quad, or the sculpted ground's chunks (with ``vp``, only those in the picture)."""
         if self.terrain is not None:
+            shown = _in_view(vp) if vp is not None else None
             return [d for key, draws in self._terrain_draws.items()
-                    if vp is None or _box_in_view(*self._terrain_boxes[key], vp) for d in draws]
+                    if shown is None or shown(*self._terrain_boxes[key]) for d in draws]
         return [(self.ground[0], self.ground[1], IDENTITY)] if self.ground else []
 
     def _target_fbo(self, size: tuple[int, int]) -> Any:
@@ -1744,7 +1752,7 @@ class Hd2dRenderer:
         if self.terrain is not None:  # sculpted ground: its own program (its materials)
             self._draw_terrain(ground_draws, vp)
             ground_draws = []
-        statics = ground_draws + self.static + live + (self.scatter.statics(self.last_vp, _box_in_view)
+        statics = ground_draws + self.static + live + (self.scatter.statics(self.last_vp, _in_view)
                                                          if self.scatter is not None else [])
         self._bind_cutaway(mp, cam if camera is None else None)
         mp["u_emissive"], mp["u_emissive_tex"], mp["u_emissive_map"] = (0.0, 0.0, 0.0), 0, EMISSIVE_UNIT
@@ -1769,11 +1777,11 @@ class Hd2dRenderer:
             geometry.render(mp)
             self.draw_calls += 1
         if self.scatter is not None and solid is None:  # grass, flowers, bushes, reeds: billboards, a draw a chunk
-            self.scatter.draw_sprites(vp, self.last_vp, cam.target, cam.right(), stretch, lighting, _box_in_view,
+            self.scatter.draw_sprites(vp, self.last_vp, cam.target, cam.right(), stretch, lighting, _in_view,
                                       self.motion_time)
             self.draw_calls += self.scatter.draw_calls
         if fires and self.fire_sprites is not None:  # campfires' logs and flames: depth-tested as the decoration
-            self.fire_sprites.draw_sprites(vp, self.last_vp, cam.target, cam.right(), stretch, lighting, _box_in_view,
+            self.fire_sprites.draw_sprites(vp, self.last_vp, cam.target, cam.right(), stretch, lighting, _in_view,
                                            self.motion_time)
             self.draw_calls += self.fire_sprites.draw_calls
         if solid is not None:  # keep the depth, clear the colour
