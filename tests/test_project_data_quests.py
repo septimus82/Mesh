@@ -327,13 +327,18 @@ def test_a_file_with_odd_entries_lists_edits_and_removes_what_it_can_and_keeps_t
     (root / QUESTS).write_bytes(ODD)
     listed = authoring_session.read_project(root)["quests"]
     assert [q["id"] for q in listed] == ["bad", "rew", "steps", "ok"]  # (an entry with no text id is not Mesh's)
-    for who, words in (("bad", "'stages' that isn't a list"), ("rew", "'reward' that isn't an object"),
-                       ("steps", "a step that isn't an object")):
-        _refused(root, [{"op": "set_quest", "quest": who, "title": "New"}], words, "Fix it in assets/data/quests.json")
-    assert _apply(root, [{"op": "set_quest", "quest": "ok", "title": "Okay"}, {"op": "remove_quest", "quest": "bad"}])["ok"]
+    # (what an edit touches is looked at, nothing else: the title of a quest with an odd reward changes; its reward doesn't)
+    for who, change, words in (("bad", {"steps": ["x"]}, "'stages' that isn't a list"), ("rew", {"gold": 1}, "'reward' that isn't an object"),
+                               ("steps", {"steps": ["x"]}, "a step that isn't an object")):
+        _refused(root, [{"op": "set_quest", "quest": who, **change}], words, "Fix it in assets/data/quests.json")
+
+    assert _apply(root, [{"op": "set_quest", "quest": "ok", "title": "Okay"}, {"op": "set_quest", "quest": "rew", "title": "R2"},
+                         {"op": "set_quest", "quest": "bad", "title": "B2"}, {"op": "set_quest", "quest": "steps", "title": "S2"},
+                         {"op": "remove_quest", "quest": "bad"}])["ok"]
     after = json.loads((root / QUESTS).read_text(encoding="utf-8"))["quests"]
     assert after[:4] == [None, 7, {"id": ["x"], "title": "List id"}, {"title": "no id"}]  # (kept, in their places)
-    assert [q["id"] for q in after[4:]] == ["rew", "steps", "ok"] and after[-1]["title"] == "Okay"
+    assert [(q["id"], q["title"]) for q in after[4:]] == [("rew", "R2"), ("steps", "S2"), ("ok", "Okay")]
+    assert after[4]["reward"] == [] and after[5]["stages"] == [3]  # (the odd values themselves untouched)
 
 
 @pytest.mark.parametrize("text", [b"", b"{", b"[1, 2]", b'"quests"', b'{"quests": "oops"}', b'{"quests": 3}', b'{"quests": null}',
@@ -364,28 +369,30 @@ def test_link_answer_gives_the_answer_a_fixed_id_and_the_quest_listens_for_it(ro
                             {**LINK, "quest": "@0", "step": "start"}])
     assert made_it["ok"], made_it
     answer = _choice(root)
-    assert answer == {"id": "wolf_pelts_start", "text": "I'll help", "set_flags": {"wolf_pelts_started": True}}
+    assert answer == {"id": "wolf_pelts_start", "text": "I'll help"}  # (the answer sets no flag: the quest does)
     quest = _by_id(root)["wolf_pelts"]
+    assert quest["start_flags"] == {"wolf_pelts_started": True} and quest["reward"] == {"set_flags": {"wolf_pelts_done": True}}
     assert quest["stages"][0]["start_on_event"] == {"type": "dialogue_choice", "payload": {"choice_id": "wolf_pelts_start"}}
     assert quest["auto_start"] is False and "Nothing starts the quest" not in json.dumps(made_it.get("warnings"))
 
     done = _apply(root, [{**LINK, "quest": "wolf_pelts", "step": "Return"}])  # (the last step, by its title: finishes it)
     assert done["ok"], done
-    assert _choice(root) == {"id": "wolf_pelts_start", "text": "I'll help", "set_flags": {"wolf_pelts_done": True}}
+    assert _choice(root) == {"id": "wolf_pelts_start", "text": "I'll help"}
     stages = _by_id(root)["wolf_pelts"]["stages"]
     assert "start_on_event" not in stages[0]  # (the answer is linked to one place: the old one is let go)
     assert stages[1]["complete_on"] == {"type": "dialogue_choice", "payload": {"choice_id": "wolf_pelts_start"}}
 
 
-def test_an_answer_that_has_an_id_keeps_it_and_other_flags(root: Path) -> None:
+def test_an_answer_that_has_an_id_keeps_it_and_everything_else_of_it(root: Path) -> None:
     _with_hunter(root, "list", WOLF, id="mine", set_flags={"met": True}, once=True)
+    before = _choice(root)
     done = _apply(root, [{**LINK, "quest": "wolf", "step": "start"}])
     assert done["ok"], done
-    assert _choice(root) == {"id": "mine", "text": "I'll help", "set_flags": {"met": True, "wolf_started": True}, "once": True}
+    assert _choice(root) == before  # (a link touches no flag of the answer, not even one the person wrote)
     assert _by_id(root)["wolf"]["stages"][0]["start_on_event"]["payload"] == {"choice_id": "mine"}  # (the other answer let go)
-    middle = _apply(root, [{**LINK, "quest": "wolf", "step": "find"}])  # (finishing a step that isn't the last: no flag of its own)
+    middle = _apply(root, [{**LINK, "quest": "wolf", "step": "find"}])
     assert middle["ok"], middle
-    assert _choice(root) == {"id": "mine", "text": "I'll help", "set_flags": {"met": True}, "once": True}
+    assert _choice(root) == before
     assert _by_id(root)["wolf"]["stages"][0]["complete_on"]["payload"] == {"choice_id": "mine"}
     assert "start_on_event" not in _by_id(root)["wolf"]["stages"][0]
     # (it was "Choice once" with an id already: nothing about an older save changes, so nothing is said)
@@ -401,20 +408,22 @@ def test_a_choice_once_answer_without_an_id_says_what_an_older_save_will_do(root
     assert "older save" not in json.dumps(again.get("warnings"))
 
 
-def test_unlinking_takes_away_what_linking_made_and_leaves_the_id(root: Path) -> None:
+def test_unlinking_takes_away_the_trigger_and_leaves_the_id_and_the_quests_flags(root: Path) -> None:
     _with_hunter(root, "list", OTHER)
     assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["Bring"]}, {**LINK, "quest": "@0"}])["ok"]
     _refused_before = _tree(root)
     assert _apply(root, [{**LINK}])["ok"]
     assert _choice(root) == {"id": "wolf_pelts_start", "text": "I'll help"}
-    assert "start_on_event" not in _by_id(root)["wolf_pelts"]["stages"][0]
+    quest = _by_id(root)["wolf_pelts"]
+    assert "start_on_event" not in quest["stages"][0]
+    assert quest["start_flags"] == {"wolf_pelts_started": True} and quest["reward"] == {"set_flags": {"wolf_pelts_done": True}}
     again = _refused(root, [{**LINK}], "isn't linked to a quest")  # (nothing to unlink now)
     assert again and _refused_before
 
 
 def test_a_step_something_else_finishes_is_never_replaced(root: Path) -> None:
     _with_hunter(root, "list", WOLF)
-    message = _refused(root, [{**LINK, "quest": "wolf", "step": "slay"}], "finished by something else (entered_zone)",
+    message = _refused(root, [{**LINK, "quest": "wolf", "step": "slay"}], "finished by something else (entered_zone",
                        "doesn't replace")
     assert "slay" not in json.dumps(_choice(root))
     assert _by_id(root)["wolf"] == WOLF and message
@@ -585,8 +594,8 @@ def test_the_rules_on_a_document() -> None:
     with pytest.raises(ops.OpError, match="still used in: Village: Elder"):
         ops.remove_quest_from(doc, "wolf", [{"quest": "wolf", "place": "Village: Elder"}])
     assert ops.links_of(doc, "old_answer") == [("wolf", "find", True)] and ops.links_of(doc, None) == []
-    cleared, flags = ops.unlink_in(doc, "old_answer")
-    assert "start_on_event" not in cleared["quests"][0]["stages"][0] and flags == ["wolf_started"]  # (and the flag it set)
+    cleared = ops.unlink_in(doc, "old_answer")
+    assert "start_on_event" not in cleared["quests"][0]["stages"][0]
 
 
 # --- a quest started and finished by linked answers in the game itself -----------------------------------------------------
@@ -660,7 +669,7 @@ def test_the_last_steps_answer_finishes_the_quest_and_pays_it(root: Path, monkey
     _with_hunter(root, "list", OTHER)
     assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["Bring"], "start": "game", "flags": ["pelts_paid"]},
                          {**LINK, "quest": "@0", "step": "Bring"}])["ok"]
-    assert _choice(root)["set_flags"] == {"wolf_pelts_done": True}
+    assert "set_flags" not in _choice(root)
     try:
         manager, window = _manager(root, monkeypatch)
         state = manager._ensure_state("wolf_pelts")
@@ -763,3 +772,395 @@ def test_the_quest_operations_in_every_way_write_the_same_file(root: Path, tmp_p
         assert result["ok"], (way, result)
         written.append((folder / QUESTS).read_bytes())
     assert written[0] == written[1] == written[2]
+
+
+# =====================================================================================================================
+# Review round 1: the object form's names, links that are exactly Mesh's, odd values, steps with no id, answers two people
+# share, the quest's own flags, and every place that names a quest or an item.
+# =====================================================================================================================
+def _raw(root: Path, text: str) -> bytes:
+    (root / QUESTS).parent.mkdir(parents=True, exist_ok=True)
+    data = text.encode("utf-8")
+    (root / QUESTS).write_bytes(data)
+    return data
+
+
+OLD = '{"id": "old", "title": "Old", "stages": [{"id": "s", "title": "S"}], "reward": {"gold": 3}}'
+
+
+def test_a_name_the_object_has_is_never_taken_by_a_new_quest_whatever_it_holds(root: Path) -> None:
+    """P1-1 (1 and 3): the quest 'Old' sits under the name wolf_pelts; a null under another; a number-id entry under a third."""
+    data = _raw(root, '{"quests": {"wolf_pelts": ' + OLD + ', "ghost": null, "num": {"id": 7, "title": "N"}}}')
+    done = _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {"op": "add_quest", "title": "Ghost", "steps": ["a"]},
+                         {"op": "add_quest", "title": "Num", "steps": ["a"]}])
+    assert done["ok"] and done["created"] == {"0": "wolf_pelts_2", "1": "ghost_2", "2": "num_2"}, done
+    after = (root / QUESTS).read_bytes()
+    assert after.count(b'"wolf_pelts":') == 1 and after.count(b'"ghost":') == 1 and after.count(b'"num":') == 1
+    assert json.loads(after)["quests"]["wolf_pelts"]["reward"] == {"gold": 3} and "Removed" not in json.dumps(done["summary"])
+    _refused(root, [{"op": "add_quest", "title": "X", "steps": ["a"], "quest_id": "ghost"}], "already a quest with the id 'ghost'")
+    assert data in (root / QUESTS).read_bytes() or json.loads(data)["quests"]["ghost"] is None
+
+
+def test_the_old_tool_adds_to_the_quest_under_a_name_and_never_replaces_it(root: Path) -> None:
+    """P1-1 (2): the old upsert found a quest by its name: its steps and reward stay, with nothing open as before."""
+    _raw(root, '{"quests": {"wolf_pelts": ' + OLD + "}}")
+    done = tools.apply_ops([{"type": "add_quest_definition", "quest_id": "wolf_pelts", "quest": {"description": "More."}},
+                            {"type": "edit_quest", "quest_id": "wolf_pelts", "patch": {"title": "Older"}}], root=str(root),
+                           validate=False)
+    assert done["ok"], done
+    quest = _quests(root)["wolf_pelts"]
+    assert quest["reward"] == {"gold": 3} and quest["stages"] == [{"id": "s", "title": "S"}]
+    assert (quest["description"], quest["title"]) == ("More.", "Older")
+    gone = tools.apply_ops([{"type": "delete_quest_definition", "quest_id": "wolf_pelts"}], root=str(root), validate=False)
+    assert gone["ok"] and _quests(root) == {}  # (found by its name: no error leaves the tool)
+
+
+def test_a_save_never_writes_over_a_name_something_else_put_in_the_file_since(root: Path) -> None:
+    """P1-1 (4): Studio's file has the null under b; something outside adds a quest named c with the id b."""
+    _raw(root, '{"quests": {"b": null, "keep": ' + OLD.replace('"old"', '"keep"') + "}}")
+    project = _open(root)
+    authoring.apply(project, [{"op": "set_quest", "quest": "keep", "title": "Kept"}])
+    _raw(root, '{"quests": {"b": null, "c": {"id": "b", "title": "Outside"}, "keep": '
+         + OLD.replace('"old"', '"keep"') + "}}")
+    project.save()
+    held = project.data[QUESTS]["quests"]
+    assert held["b"] is None and any(isinstance(v, dict) and v.get("id") == "b" for k, v in held.items() if k != "b")
+    assert json.loads((root / QUESTS).read_text(encoding="utf-8"))["quests"]["b"] is None
+
+
+def test_a_quest_made_here_is_refused_when_the_file_has_got_its_name_from_something_else(root: Path) -> None:
+    _raw(root, '{"quests": {"keep": ' + OLD.replace('"old"', '"keep"') + "}}")
+    project = _open(root)
+    authoring.apply(project, [{"op": "add_quest", "title": "Fresh", "steps": ["a"]}])
+    _raw(root, '{"quests": {"keep": ' + OLD.replace('"old"', '"keep"') + ', "fresh": null}}')
+    before = _tree(root)
+    from engine.project_save import SaveError
+
+    with pytest.raises(SaveError):
+        project.save()
+    assert _tree(root) == before
+
+
+@pytest.mark.parametrize("name", ["kärlek", "Öl"])
+def test_a_non_english_id_is_written_plainly_in_the_object_form(root: Path, name: str) -> None:
+    _file(root, "object", OTHER)
+    assert _apply(root, [{"op": "add_quest", "quest_id": name, "fields": {"title": "T", "stages": [{"id": "s", "title": "S"}]}}])["ok"]
+    assert name.encode("utf-8") in (root / QUESTS).read_bytes() and b"\\u00" not in (root / QUESTS).read_bytes()
+
+
+# --- links are exactly what Mesh writes (P1-2) ----------------------------------------------------------------------
+BREAD: dict[str, Any] = {"id": "bread", "title": "Bread", "auto_start": False, "stages": [
+    {"id": "ask", "title": "Ask", "start_on_event": {"type": "dialogue_choice", "payload": {"choice_id": "yes", "entity": "Miller"}}},
+    {"id": "tell", "title": "Tell", "complete_on": {"type": "dialogue_choice",
+                                                   "payload": {"entity": "Elder", "choice_text": "Tell me"}}}]}
+
+
+def _two_yes(root: Path, *quests: dict[str, Any]) -> None:
+    """Hunter and Miller both have an answer with the id 'yes'."""
+    project = _open(root)
+    _put(project, _hunter(id="yes"), {**_hunter(id="yes"), "id": "miller", "name": "Miller", "x": 200})
+    project.save()
+    _file(root, "list", *quests)
+
+
+def test_linking_another_answer_never_takes_away_a_trigger_somebody_wrote_for_a_person(root: Path) -> None:
+    _two_yes(root, BREAD, WOLF)
+    before = _by_id(root)["bread"]
+    done = _apply(root, [{**LINK, "quest": "wolf", "step": "find"}])  # (Hunter's 'yes': a quest that asks for Miller's is not it)
+    assert done["ok"] and _by_id(root)["bread"] == before, done
+    assert _by_id(root)["wolf"]["stages"][0]["complete_on"]["payload"]["choice_id"] == "wolf_find_done"
+    assert _apply(root, [{**LINK}])["ok"]  # (unlinking it)
+    assert _by_id(root)["bread"] == before
+
+
+def test_a_step_that_asks_for_more_than_an_answer_is_named_and_left_as_it_is(root: Path) -> None:
+    _with_hunter(root, "list", BREAD)
+    said = _refused(root, [{**LINK, "quest": "bread", "step": "tell"}], "Elder", "choice_text", "doesn't replace")
+    assert said
+    _refused(root, [{**LINK, "quest": "bread", "step": "start"}], "Miller", "doesn't replace")
+    assert _by_id(root)["bread"] == BREAD
+
+
+# --- odd values never stop a tool or the game (P2-1) ---------------------------------------------------------------------
+ODD_QUEST: dict[str, Any] = {"id": "odd", "title": "Odd", "stages": [
+    {"id": "a", "title": "A", "requirements": {"flags": ["met"]}}, {"id": "b", "title": "B", "requirements": 5}],
+    "reward": {"set_flags": ["x"], "inc_counters": 5}, "start_flags": ["no"]}
+
+
+def test_a_quest_with_odd_requirements_and_rewards_stops_nothing(root: Path) -> None:
+    _file(root, "list", ODD_QUEST, OTHER)
+    listed = authoring_session.read_project(root)
+    assert listed["ok"] and [q["id"] for q in listed["quests"]] == ["odd", "other"]
+    assert _apply(root, [{"op": "place_blank", "name": "Crate", "x": 5, "y": 6}, {"op": "set_quest", "quest": "other", "title": "O"}])["ok"]
+    assert _by_id(root)["odd"] == ODD_QUEST  # (never taken for what it isn't, never changed)
+    from engine.quest_runtime.normalize import normalize_quest
+
+    quest = normalize_quest(ODD_QUEST)
+    assert quest is not None and quest["reward"]["set_flags"] == {} and quest["start_flags"] == {}
+    assert quest["stages"][0]["requirements"] == {"flags": {}, "counters": {}} or quest["stages"][0]["requirements"] == {}
+
+
+def test_the_game_starts_with_such_a_file(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.paths import reset_path_caches
+
+    _file(root, "list", ODD_QUEST)
+    try:
+        manager, _window = _manager(root, monkeypatch)
+        assert "odd" in manager._definitions
+        manager._ensure_state("odd")
+    finally:
+        reset_path_caches()
+
+
+# --- steps with no id of their own (P2-2, P3-2) ---------------------------------------------------------------------------
+BARE: dict[str, Any] = {"id": "bare", "title": "Bare", "stages": [{"title": "Nameless", "text": "x"}, {"id": 5, "title": "Number"},
+                                                                  {"id": "named", "title": "Named"}]}
+
+
+def test_a_step_with_no_id_is_kept_as_it_is_and_a_link_that_needs_one_says_so(root: Path) -> None:
+    _with_hunter(root, "list", BARE)
+    assert _apply(root, [{"op": "set_quest", "quest": "bare", "title": "Bare 2", "gold": 2}])["ok"]
+    assert _by_id(root)["bare"]["stages"] == BARE["stages"]  # (the steps untouched, byte for byte)
+    _refused(root, [{**LINK, "quest": "bare", "step": "Nameless"}], "has no id of its own", "progress")
+    _refused(root, [{**LINK, "quest": "bare", "step": "Number"}], "has no id of its own")
+    assert _apply(root, [{**LINK, "quest": "bare", "step": "start"}])["ok"]  # (the start needs none: it is the first step's trigger)
+    assert _by_id(root)["bare"]["stages"][0]["start_on_event"]["payload"]["choice_id"] == "bare_start"
+
+
+def test_steps_given_back_as_listed_keep_their_ids_or_their_lack_of_them(root: Path) -> None:
+    _file(root, "list", BARE)
+    data = (root / QUESTS).read_bytes()
+    listed = authoring_session.read_project(root)["quests"][0]["steps"]
+    assert _apply(root, [{"op": "set_quest", "quest": "bare", "steps": listed}])["ok"]
+    assert (root / QUESTS).read_bytes() == data  # (no id made for a step that had none: progress in saves is by the id)
+
+
+# --- an answer id two people have (P2-3) -------------------------------------------------------------------------------------
+def test_an_answer_id_another_person_has_too_gets_this_answer_an_id_of_its_own(root: Path) -> None:
+    _two_yes(root, WOLF)
+    assert _apply(root, [{**LINK, "quest": "wolf", "step": "find"}])["ok"]
+    assert _choice(root)["id"] == "wolf_find_done" and _choice(root, "miller")["id"] == "yes"  # (Miller's answer is left alone)
+    assert _by_id(root)["wolf"]["stages"][0]["complete_on"]["payload"]["choice_id"] == "wolf_find_done"
+
+
+def test_an_answer_id_a_quest_listens_to_and_another_person_has_is_refused_naming_who(root: Path) -> None:
+    quest = {**OTHER, "stages": [{"id": "s", "title": "S", "start_on_event": {"type": "dialogue_choice", "payload": {"choice_id": "yes"}}}]}
+    _two_yes(root, quest, WOLF)
+    said = _refused(root, [{**LINK, "quest": "wolf", "step": "find"}], "Miller", "listens")
+    assert said
+    _refused(root, [{**LINK}], "Miller")  # (unlinking: neither answer can be told apart)
+
+
+def test_a_copy_of_a_linked_person_does_not_carry_the_link(root: Path) -> None:
+    _with_hunter(root, "list", OTHER)
+    assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0"}])["ok"]
+    project = _open(root)
+    hunter = next(e for e in project.scene(project.current)["entities"] if e["id"] == "hunter")
+    authoring.apply(project, [{"op": "paste_entity", "entity": hunter, "x": 300, "y": 300}])
+    copies = [e for e in project.scene(project.current)["entities"] if e.get("name", "").startswith("Hunter ")]
+    assert len(copies) == 1
+    from engine.project_ops_quests import answers_of
+
+    assert [c.get("id") for c in answers_of(copies[0])] == [None]  # (the copy's answer has no id: the quest stays with the original)
+    assert [c.get("id") for c in answers_of(hunter)] == ["wolf_pelts_start"]
+
+
+# --- the quest owns its flags (P2-4, P3-6): each row of the review's table -------------------------------------------------------
+def test_a_second_answer_linked_to_the_same_step_takes_over_and_no_answer_sets_a_flag(root: Path) -> None:
+    project = _open(root)
+    _put(project, _hunter(), {**_hunter(), "id": "second", "name": "Second", "x": 200})
+    project.save()
+    _file(root, "list", OTHER)
+    assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a", "b"]}, {**LINK, "quest": "@0"},
+                         {**LINK, "entity_id": "second", "quest": "wolf_pelts"}])["ok"]
+    stage = _by_id(root)["wolf_pelts"]["stages"][0]
+    assert stage["start_on_event"]["payload"] == {"choice_id": "wolf_pelts_start_2"}
+    assert "set_flags" not in _choice(root) and "set_flags" not in _choice(root, "second")  # (the first no longer starts it)
+
+
+def test_the_finishing_flag_stays_the_quests_when_a_step_is_added_after_the_linked_one(root: Path) -> None:
+    _with_hunter(root, "list", OTHER)
+    assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0", "step": "a"}])["ok"]
+    assert _apply(root, [{"op": "set_quest", "quest": "wolf_pelts", "steps": [{"id": "a"}, "b"]}])["ok"]
+    assert "set_flags" not in _choice(root)  # (nothing the answer set is one step too early now)
+    assert _by_id(root)["wolf_pelts"]["reward"]["set_flags"] == {"wolf_pelts_done": True}  # (the quest sets it as it ends)
+
+
+def test_a_quest_with_a_linked_answer_is_not_removed_until_it_is_unlinked(root: Path) -> None:
+    _with_hunter(root, "list", OTHER)
+    assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0"}])["ok"]
+    _refused(root, [{"op": "remove_quest", "quest": "wolf_pelts"}], "Hunter", "answer 'I'll help'", "linked")
+    assert _apply(root, [{**LINK}, {"op": "remove_quest", "quest": "wolf_pelts"}])["ok"]
+
+
+@pytest.mark.parametrize("flags", [{"wolf_pelts_started": True}, {"wolf_pelts_started": False}])
+def test_the_flags_a_person_wrote_on_an_answer_are_never_touched_by_a_link_or_an_unlink(root: Path, flags: dict[str, bool]) -> None:
+    _with_hunter(root, "list", OTHER, set_flags=flags)
+    before = _choice(root)
+    assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0"}, {**LINK}])["ok"]
+    assert {k: v for k, v in _choice(root).items() if k != "id"} == {k: v for k, v in before.items() if k != "id"}
+    # (and the quest takes a name nothing else uses: the answer's own flag is the project's)
+    assert _by_id(root)["wolf_pelts"]["start_flags"] == {"wolf_pelts_started_2": True}
+
+
+def test_a_flag_name_used_elsewhere_gets_a_free_one_and_the_answer_says_so(root: Path) -> None:
+    other = {**OTHER, "id": "o2", "reward": {"set_flags": {"wolf_pelts_done": True}}}
+    _with_hunter(root, "list", other)
+    done = _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0"}])
+    assert done["ok"], done
+    quest = _by_id(root)["wolf_pelts"]
+    assert quest["start_flags"] == {"wolf_pelts_started": True} and quest["reward"]["set_flags"] == {"wolf_pelts_done_2": True}
+    assert any("'wolf_pelts_done' is used elsewhere" in w and "'wolf_pelts_done_2'" in w for w in done["warnings"]), done
+
+
+def test_a_quest_with_flags_of_its_own_is_not_given_more(root: Path) -> None:
+    _with_hunter(root, "list", {**OTHER, "start_flags": {"mine": True}, "reward": {"set_flags": {"mine_done": True}}})
+    assert _apply(root, [{**LINK, "quest": "other", "step": "start"}])["ok"]
+    quest = _by_id(root)["other"]
+    assert quest["start_flags"] == {"mine": True} and quest["reward"] == {"set_flags": {"mine_done": True}}
+
+
+def test_a_quest_made_to_start_with_the_game_and_linked_then_unlinked_says_nothing_starts_it(root: Path) -> None:
+    _with_hunter(root, "list", OTHER)
+    done = _apply(root, [{"op": "add_quest", "quest_id": "wolf_pelts", "fields": {"title": "Wolf Pelts", "auto_start": True,
+                                                                                    "stages": [{"id": "a", "title": "A"}]}},
+                         {**LINK, "quest": "wolf_pelts"}, {**LINK}])
+    assert done["ok"] and _by_id(root)["wolf_pelts"]["auto_start"] is False
+    assert any("Nothing starts the quest 'Wolf Pelts'" in w for w in done["warnings"]), done  # (said, not silent)
+
+
+def test_start_flags_can_be_set_with_the_quest_and_a_flag_set_to_false_is_kept(root: Path) -> None:
+    _file(root, "list", {**OTHER, "start_flags": {"a": True, "off": False}, "reward": {"set_flags": {"z": True, "zoff": False}}})
+    assert _apply(root, [{"op": "set_quest", "quest": "other", "start_flags": ["b"], "flags": ["y"]}])["ok"]
+    quest = _by_id(root)["other"]
+    assert quest["start_flags"] == {"b": True, "off": False} and quest["reward"]["set_flags"] == {"y": True, "zoff": False}
+    listed = authoring_session.read_project(root)["quests"][0]
+    assert listed["start_flags"] == ["b"] and listed["flags"] == ["y"]
+
+
+def test_start_set_to_what_the_quest_has_writes_nothing(root: Path) -> None:
+    data = _file(root, "list", OTHER)
+    assert _apply(root, [{"op": "set_quest", "quest": "other", "start": "game"}])["ok"]  # (it starts with the game already)
+    assert (root / QUESTS).read_bytes() == data
+
+
+# --- every place that names a quest or an item (P2-5) --------------------------------------------------------------------------
+def _crate(**config: Any) -> dict[str, Any]:
+    return {"id": "watcher", "name": "Watcher", "x": 40, "y": 40, "behaviours": ["SetGameStateOnEvent"],
+            "behaviour_config": {"SetGameStateOnEvent": {"event_type": "quest_completed", **config}}}
+
+
+def test_an_objects_event_filter_that_names_a_quest_keeps_it_and_says_where(root: Path) -> None:
+    project = _open(root)
+    _put(project, _crate(payload_field="quest_id", payload_value="wolf"))
+    project.save()
+    _file(root, "list", WOLF, OTHER)
+    _refused(root, [{"op": "remove_quest", "quest": "wolf"}], "'Wolf' is still used in", "Watcher (SetGameStateOnEvent)")
+    assert _apply(root, [{"op": "remove_quest", "quest": "other"}])["ok"]
+
+
+def test_an_objects_event_filter_that_names_an_item_keeps_it(root: Path) -> None:
+    project = _open(root)
+    _put(project, _crate(payload_field="item_id", payload_value="wolf_pelt"))
+    project.save()
+    assert _apply(root, [{"op": "add_item", "name": "Wolf Pelt"}])["ok"]
+    _refused(root, [{"op": "remove_item", "item_id": "wolf_pelt"}], "'Wolf Pelt' is still used in", "Watcher (SetGameStateOnEvent)")
+
+
+def test_another_quest_that_waits_for_this_one_keeps_it_but_a_quest_naming_itself_does_not(root: Path) -> None:
+    after = {**OTHER, "id": "after", "title": "After", "stages": [{"id": "s", "title": "S", "start_on_event": {
+        "type": "quest_completed", "payload": {"quest_id": "wolf"}}}]}
+    selfish = {**OTHER, "id": "selfish", "title": "Selfish", "stages": [{"id": "s", "title": "S", "complete_on": {
+        "type": "quest_completed", "payload": {"quest_id": "selfish"}}}]}
+    _file(root, "list", WOLF, after, selfish)
+    _refused(root, [{"op": "remove_quest", "quest": "wolf"}], "Quest 'After', step 'S'")
+    assert _apply(root, [{"op": "remove_quest", "quest": "selfish"}])["ok"]
+    assert _apply(root, [{"op": "remove_quest", "quest": "after"}, {"op": "remove_quest", "quest": "wolf"}])["ok"]
+
+
+def test_the_old_delete_tool_refuses_a_quest_in_use_with_studio_closed_as_it_does_open(root: Path) -> None:
+    project = _open(root)
+    _put(project, {"id": "elder", "name": "Elder", "x": 10, "y": 10, "behaviours": ["QuestGiver"],
+                   "behaviour_config": {"QuestGiver": {"quest_id": "wolf"}}})
+    project.save()
+    data = _file(root, "list", WOLF, OTHER)
+    refused = tools.apply_ops([{"type": "delete_quest_definition", "quest_id": "wolf"}], root=str(root), validate=False)
+    assert refused["ok"] is False and "Elder (QuestGiver)" in json.dumps(refused) and (root / QUESTS).read_bytes() == data
+    assert tools.apply_ops([{"type": "delete_quest_definition", "quest_id": "other"}], root=str(root), validate=False)["ok"]
+
+
+# --- taking steps away, and what the summary shows (P3-1, P3-7) -------------------------------------------------------------------
+def test_taking_a_step_away_says_what_happens_to_a_player_at_it(root: Path) -> None:
+    _file(root, "list", WOLF)
+    done = _apply(root, [{"op": "set_quest", "quest": "wolf", "steps": [{"id": "find"}]}])
+    assert done["ok"], done
+    assert any("'Slay'" in w and "is gone" in w and "stays active" in w for w in done["warnings"]), done
+    again = _apply(root, [{"op": "set_quest", "quest": "wolf", "title": "Wolves"}])
+    assert "is gone" not in json.dumps(again.get("warnings"))  # (said when it happens)
+
+
+def test_a_summary_of_steps_with_no_id_names_the_step_that_goes_and_an_emptied_field_is_said(root: Path) -> None:
+    _file(root, "list", {"id": "b", "title": "B", "x": None, "stages": [{"title": "One " + "long " * 30}, {"title": "Two"}]})
+    done = _apply(root, [{"op": "set_quest", "quest": "b", "steps": [{"title": "One " + "long " * 30}], "fields": {"x": None}}])
+    summary = json.dumps(done["summary"])
+    assert done["ok"] and "removes step 'Two'" in summary and "()" not in summary
+
+
+# --- start_flags in the game (the runtime) ------------------------------------------------------------------------------------------
+@pytest.mark.fast
+def test_start_flags_are_set_once_as_the_quest_first_starts_and_never_for_a_quest_without_them() -> None:
+    from engine.quests import QuestManager
+
+    window = _Window()
+    manager = QuestManager(window)
+    manager.install_document({"quests": [{"id": "q", "title": "Q", "start_flags": {"q_started": True, "no": False},
+                                          "stages": [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}], "auto_start": False},
+                                         {"id": "p", "title": "P", "auto_start": False, "stages": [{"id": "a", "title": "A"}]}]})
+    assert window.flags == {}
+    assert manager.start_quest("p") and window.flags == {}  # (a quest without the field behaves exactly as before)
+    assert manager.start_quest("q")
+    assert window.flags == {"q_started": True, "no": False}
+    window.flags.clear()
+    manager.complete_stage("q", "a")  # (the next step starting is not the quest starting)
+    assert window.flags == {}
+
+
+@pytest.mark.fast
+def test_the_validator_knows_start_flags() -> None:
+    from engine.quest_runtime.validation import validate_quest_definition
+
+    base = {"id": "q", "title": "Q", "stages": [{"id": "a", "title": "A"}]}
+    assert validate_quest_definition({**base, "start_flags": {"x": True}}) == []
+    assert [e.code for e in validate_quest_definition({**base, "start_flags": ["x"]})] == ["start_flags.type"]
+    assert [e.code for e in validate_quest_definition({**base, "start_flags": {"x": "yes"}})] == ["start_flags.value.type"]
+
+
+def test_a_step_with_a_trigger_that_asks_for_more_than_the_answer_is_left_as_it_is(root: Path) -> None:
+    """A trigger with a filter beside its payload (``payload_field``) is somebody's own, not Mesh's link."""
+    asking = {"type": "dialogue_choice", "payload": {"choice_id": "yes"}, "payload_field": "entity", "payload_value": "Miller"}
+    _with_hunter(root, "list", {**OTHER, "stages": [{"id": "s", "title": "S", "start_on_event": asking}]})
+    _refused(root, [{**LINK, "quest": "other", "step": "start"}], "Miller", "doesn't replace")
+    assert _by_id(root)["other"]["stages"][0]["start_on_event"] == asking
+
+
+@pytest.mark.fast
+def test_a_name_an_object_holds_is_refused_by_the_writer_itself() -> None:
+    from engine import project_ops_quests as quests
+
+    doc: dict[str, Any] = {"quests": {"a": None}}
+    with pytest.raises(ops.OpError, match="already has an entry named 'a'"):
+        quests._write(doc, "a", "a", {"title": "x"}, None, new=True)
+    assert quests._write(doc, "a", "a", {"title": "x"}, None)["quests"]["a"] == {"title": "x"}  # (an edit goes where the key is)
+
+
+@pytest.mark.parametrize("field", ["event_filter", "payload_filter"])
+def test_a_filter_object_of_a_behaviour_that_names_a_quest_keeps_it(root: Path, field: str) -> None:
+    project = _open(root)
+    _put(project, {"id": "w", "name": "W", "x": 40, "y": 40, "behaviours": ["ActionListRunner"],
+                   "behaviour_config": {"ActionListRunner": {"event_type": "quest_completed", field: {"quest_id": "wolf"}}}})
+    project.save()
+    _file(root, "list", WOLF)
+    from engine.project_ops_quests import event_uses
+
+    assert [(u["kind"], u["name"]) for u in event_uses(
+        {"start": _open(root).scene(_open(root).current)}, {}, (), None, ())] == [("quest", "wolf")]
