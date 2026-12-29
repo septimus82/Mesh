@@ -87,6 +87,25 @@ def test_what_somebody_said_before_stays_and_is_led_to(project: Project, who: st
     assert len(project.take_notices()) == 1, "that they can be talked to again is said"
 
 
+@pytest.mark.parametrize("who", ["new", "old"])
+def test_a_second_errand_of_one_person_comes_after_the_first(project: Project, who: str) -> None:
+    from engine.studio_inspector import InspectorMixin
+
+    one, two = project.add_errand(who, "Wolf Pelt"), project.add_errand(who, "old_key")
+    talk = _talk(project, who)
+
+    def says(*flags: str) -> tuple[str, list[str]]:
+        node = talk["nodes"][InspectorMixin._preview_opening(talk, set(flags))]
+        after = [talk["nodes"][c["next"]]["text"] if c.get("next") else "" for c in node.get("choices") or []]
+        return node["text"], after[-1:]
+
+    rest = ["Hot work."] if who == "old" else [""]
+    began, ended, began2, ended2 = f"{one}_started", f"{one}_done", f"{two}_started", f"{two}_done"
+    assert says() == ("Can you bring me Wolf Pelt?", rest) and says(began) == ("Do you have Wolf Pelt?", rest)
+    assert says(began, ended) == ("Can you bring me Old Key?", rest) and says(began, ended, began2) == ("Do you have Old Key?", rest)
+    assert says(began, ended, began2, ended2)[0] == ("Hot work." if who == "old" else "Thank you!")
+
+
 @pytest.mark.parametrize("how, words", [
     ({"entity_id": "nobody"}, "nobody"), ({"item": "gone"}, "no item 'gone'"), ({"give": "gone"}, "no item 'gone'"),
     ({"count": 0}, "whole number from 1"), ({"count": 2.5}, "whole number from 1"), ({"count": True}, "whole number from 1"),

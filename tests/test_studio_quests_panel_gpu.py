@@ -291,3 +291,63 @@ def test_it_fits_the_smallest_window(opened: Any) -> None:
     edge = d.window.width
     assert all(w.rect.right <= edge for w in s.ui.walk_widgets() if w.rect.top < d.window.height - 44), "nothing past the window's edge"
     assert ops.done_of(_quests(d)[-1]["stages"][0]) == ("defeated", "Wolf") and _quests(d)[-1]["reward"]["gold"] == 7
+
+
+def test_bring_me_something_filled_in_with_clicks_then_played(opened: Any) -> None:
+    d = opened([], [{**{k: v for k, v in HUNTER.items() if k not in ("behaviours", "behaviour_config")}}, SMITH])
+    s, k = d.studio, d.arcade.key
+    before = copy.deepcopy(s.project.scene())
+    d.button("Objects")
+    d.button("Quests...")
+    d.button("Bring me something...")
+    d.key(k.ESCAPE)
+    assert s.quest_forms.listing()
+    forms.resize(d, 480, 270)
+    d.button("Bring me something...")
+    beside(d, "Who asks", "Choose...")
+    forms.types(d, "hunt")
+    d.key(k.ENTER)
+    beside(d, "Wants", "Choose...")
+    forms.types(d, "Wolf Pelt")
+    d.button('+ Make "Wolf Pelt"')
+    d.button("Make it")
+    assert s.panel == "errand", "the new item is what they want"
+    d.type_into("errand_count", "200")
+    d.button("Make it")
+    assert "Only 99 Wolf Pelt can be carried, not 200. Ask for fewer, or change how many can be carried." in panel(d)
+    d.type_into("errand_count", "2")
+    d.type_into("errand_gold", "20")
+    beside(d, "Gives", "+ Item")
+    forms.types(d, "rusty")
+    d.key(k.ENTER)
+    forms.resize(d, 1280, 720)
+    d.button("Make it")
+    assert s.message == "Hunter asks for it now. Go to this answer: there the words are yours to change." and s.panel == "quest"
+    made_room = copy.deepcopy(s.project.scene())
+    d.key(k.Z, k.MOD_CTRL)
+    assert s.project.scene() == before and not any(q["id"].startswith("bring") for q in _quests(d)), "one undo step"
+    d.key(k.Y, k.MOD_CTRL)
+    assert s.project.scene() == made_room
+    d.button("Go to this answer")
+    assert (s.selected, s.dlg_line, s.dlg_choice) == ("hunter", "root", 0)
+
+    with Game(d) as game:
+        from engine.inventory import get_or_create_inventory
+
+        bag = get_or_create_inventory(d.window.game_state_controller.state.values)
+        game.use("Hunter")
+        assert game.answers() == {"I'll do it": True, "Not now": True}
+        game.answer("I'll do it")
+        game.step(5)
+        game.use("Hunter")
+        assert game.answers() == {"Here you are": False, "Not yet": True}, "they have no pelts yet"
+        game.answer("Not yet")
+        bag.add_item("wolf_pelt", 2)
+        game.use("Hunter")
+        game.answer("Here you are")
+        game.step(5)
+        assert game.bag() == {"rusty_sword": 1} and float(d.window.get_counter("gold")) == 20
+        assert d.window.quest_manager._ensure_state("bring_wolf_pelt_x2")["status"] == "completed"
+        game.press(k.E)
+        game.use("Hunter")
+        assert (d.window.ui_controller.dialogue_box._current_entry or {}).get("text") == "Thank you!" and not game.answers()

@@ -322,13 +322,13 @@ class QuestForms:
 
     # ---------------------------------------------------------------- "Bring me something"
     def _people(self) -> list[Answer]:
-        """Everybody who can ask for something: they talk already, or are a person; not the player."""
+        """Everybody who can ask for something: they talk already, or are a person."""
         project, found = self.studio.project, []
         unread = project.unreadable_rooms()
         for key, label, _path in project.rooms():
             for entity in ops.entities(project.scene(key)) if key not in unread else ():
                 view = with_prefab(entity)
-                if not is_player_payload(view) and (view.get("tag") == "npc" or "Dialogue" in ops.entity_behaviours(view)):
+                if view.get("tag") == "npc" or "Dialogue" in ops.entity_behaviours(view):
                     found.append(Answer(key, label, str(entity.get("id")), str(view.get("name") or "somebody"), "", 0, ""))
         return found
 

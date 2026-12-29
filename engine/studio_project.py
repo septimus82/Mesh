@@ -581,12 +581,14 @@ class Project:
 
     def add_errand(self, entity_id: str, item: str, count: Any = 1, give: Any = None, give_count: Any = 1, gold: Any = 0,
                    title: Any = None, room: str | None = None) -> str:
-        """Somebody (``room``: default the current one; ``entity_id``) asks the player to bring ``count`` of an ``item`` (an
-        id or name) and pays with an item (``give``, ``give_count``), ``gold`` or thanks: the quest (its id is returned; one step, ``title``
-        default "Bring <item>") and the conversation, as ordinary lines to rewrite: one that asks ("I'll do it" starts the
-        quest), one while the player is at it ("Here you are" needs and takes the items, gives the pay and ends the quest), one
-        of thanks. What the person said already stays: "Not now" and "Not yet" lead to it, and after the quest it is what they say. All of it is
-        one undo step, or nothing. More than can be carried is refused. ``Only once`` of the conversation goes off, said when it was on."""
+        """Somebody (``room``: default the current one; ``entity_id``) asks the player to bring ``count`` of an ``item``
+        (an id or name) and pays with an item (``give``, ``give_count``), ``gold`` or thanks: the quest (its id is
+        returned; one step, ``title`` default "Bring <item>") and the conversation, as ordinary lines to rewrite: one
+        that asks ("I'll do it" starts the quest), one while the player is at it ("Here you are" needs and takes the
+        items, gives the pay and ends the quest), one of thanks. What the person said already stays: "Not now" and "Not
+        yet" lead to it, and after the quest it is what they say. All of it is one undo step, or nothing. An errand of
+        theirs that is there already comes first: this one is asked once that is done. More than can be carried is
+        refused. ``Only once`` of the conversation goes off, said when it was on."""
         key = room or self.current
         if key not in {k for k, _label, _path in self.rooms()}:
             raise ops.OpError(f"There is no room '{key}'.")
@@ -607,6 +609,13 @@ class Project:
         (wanted, what), who = named(item, count), str(person.get("name") or "somebody")
         pay, paid = named(give, give_count) if give else ("", "")
         reward = " and ".join(text for text in (paid, f"{gold} gold" if gold else "") if text)
+        mine = {a["id"] for a in self.conversation_answers() if (a["room"], a["entity_id"]) == (key, entity_id)}
+        earlier: dict[str, Doc] = {}  # (the answer that starts it: the quest) of each errand of theirs: one step, taken and finished by them
+        for qid, _key, entry in ops.quests_of(self.data_document(project_data.QUESTS)):
+            linked = ops.linked_answers(entry)
+            if [starts for _step, starts, _cid in linked] == [True, False] and {cid for _step, _starts, cid in linked} <= mine:
+                earlier[linked[0][2]] = ops.quest_view(qid, entry)
+        first = [flag for view in earlier.values() for flag in view["flags"]]
         with self.transaction():
             talk = ops.conversation(person)
             fresh, was_once = not talk["nodes"] and not talk["legacy_lines"], bool(talk["nodes"] or talk["legacy_lines"]) and talk["once"]
@@ -627,7 +636,9 @@ class Project:
                 self.edit_scene(lambda s: ops.set_dialogue_text(s, entity_id, asks), key)
             ask = line(asks) if not fresh else str(ops.conversation(ops.find_entity(self.scene(key), entity_id))["start"])
             now = ops.conversation(ops.find_entity(self.scene(key), entity_id))
-            before = None if fresh else now["start"]
+            before = now["start"]  # (what they said before, to be led to; not the question of an errand)
+            if fresh or any(c.get("id") in [*earlier] for c in now["nodes"][before].get("choices") or []):
+                before = None
             waits = line(f"Do you have {what}?")
             thanks = line("Thank you!")
             for node, words in ((ask, "I'll do it"), (ask, "Not now"), (waits, "Here you are"), (waits, "Not yet")):
@@ -643,7 +654,7 @@ class Project:
             self.link_answer(entity_id, waits, 0, quest, view["steps"][0]["id"], key)
             started, done = view["start_flags"], view["flags"]
             rules = [{"node": thanks, "require_flags": done}, {"node": waits, "require_flags": started}] if fresh else [
-                {"node": waits, "require_flags": started, "forbid_flags": done}, {"node": ask, "forbid_flags": started}]
+                {"node": waits, "require_flags": started, "forbid_flags": done}, {"node": ask, "require_flags": first, "forbid_flags": started}]
             self.edit_scene(lambda s: ops.set_conversation(ops.set_start_rules(s, entity_id, [*rules, *now["starts"]]), entity_id, once=False), key)
             if was_once:
                 self.notices.append(f"{who} can be talked to again and again now (Only once is off): else the player couldn't come back with {what}.")
