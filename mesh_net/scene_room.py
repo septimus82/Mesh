@@ -657,7 +657,12 @@ def ignored_lines(scene: dict[str, Any], world: bool = False) -> list[str]:
 
 def flag_reasons(scene: dict[str, Any]) -> list[str]:
     structures, entities, activated = flag_gates(scene)
-    return ([f"structure '{i}' depends on game flags, which a shared room does not have" for i in structures]
+    settings = scene.get("settings")
+    hd2d = settings.get("hd2d") if isinstance(settings, dict) else None
+    moving = [str(s.get("id")) for s in (hd2d.get("structures") if isinstance(hd2d, dict) else None) or ()
+              if isinstance(s, dict) and s.get("move")]  # (a client would move it by its own flags and calls)
+    return ([f"structure '{i}' moves (its move), which a shared room does not run" for i in moving]
+            + [f"structure '{i}' depends on game flags, which a shared room does not have" for i in structures]
             + [f"entity '{i}' depends on game flags, which a shared room does not have" for i in entities]
             + [f"entity '{i}' depends on game flags (ConditionalActivator), which a shared room does not have"
                for i in activated])

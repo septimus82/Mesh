@@ -344,14 +344,15 @@ def test_a_comma_is_a_decimal_point_in_studios_number_boxes(opened: Any) -> None
     s, k = d.studio, d.arcade.key
     _guide_with_an_answer(d)
     d.type_into("choice_gold", "1,000")
-    assert "'1,000' could be 1000 or 1.000: write one of those." in panel(d) and "require_counters" not in _answer(d)
+    assert "'1,000' could be 1000 or 1: write one of those." in panel(d) and "require_counters" not in _answer(d)
     d.type_into("choice_gold", "1000")
     assert _answer(d)["require_counters"] == {"gold": 1000}
     d.button("Look")
     d.type_into("look_scale", "2,5")
     assert made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == "2.5"
-    d.type_into("look_scale", "1,500")
-    assert not s.message_ok and made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == "1,500", "kept to correct"
+    for typed in ("1,500", "3.000"):
+        d.type_into("look_scale", typed)
+        assert not s.message_ok and made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == typed, "kept to correct"
     d.key(k.ESCAPE)
 
 
