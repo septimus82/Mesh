@@ -25,6 +25,7 @@ from PIL import Image
 
 from engine import surface_fx
 from engine.environment import environment_of
+from engine.gl_checks import ASK_EVERY, Drawing
 from engine.hd2d.backdrop import BACKDROP_FS
 from engine.hd2d.backdrop import layout as backdrop_layout
 from engine.hd2d.bloom import BASE_HEIGHT as BLOOM_BASE_HEIGHT
@@ -725,7 +726,10 @@ class Hd2dRenderer:
         # depth of field, its one colour target) is made the first time a frame needs it.
         self._composite: FinalComposite | None = None
         self.force_identity_composite = False
-        self.composite_unavailable: str | None = None  # why it's off, if the driver refused its program
+        self.composite_unavailable: str | None = None  # why it's off, if the driver refused its program or its drawing
+        # The composite's and the depth of field's draws: refused, the plain blit makes the picture (_draw_final). Asked now
+        # and then: 0.12 ms, at the end of a 3D frame's calls.
+        self._final_drawing = Drawing(ASK_EVERY)
         self.last_stage = "blit"  # how the last frame's picture was made (engine.hd2d.composite.final_stage)
         self.last_haze: dict[str, float] | None = None  # the last frame's haze (onset, falloff, strength); None: none
         self._haze_values: tuple[Any, Any, dict[str, Any]] | None = None  # (haze, its light, its uniforms), cached
@@ -1856,23 +1860,7 @@ class Hd2dRenderer:
                                 self.settings.bloom.values.strength if glow is not None else 0.0)
         previous.use()
         self._fbo_parts[0].use(0)
-        if composite is not None:  # in place of the blit; after the depth of field when it runs (no copy between)
-            colour = self._fbo_parts[0]
-            if dof is not None:
-                chain, colour = composite.chain_target(size)
-                chain.use()
-                self._composite_dof(dof, cam, None)
-                previous.use()
-            with ctx.enabled_only():
-                full = ctx.viewport
-                if viewport:
-                    ctx.viewport = viewport
-                composite.render(self._blit, colour, self._fbo_parts[1], glow)
-                if viewport:
-                    ctx.viewport = full
-        elif dof is not None:  # in place of the blit
-            self._composite_dof(dof, cam, viewport)
-        else:
+        if (composite is None and dof is None) or not self._draw_final(composite, dof, glow, cam, previous, viewport, size):
             with ctx.enabled_only():
                 if viewport:
                     full = ctx.viewport
@@ -1886,6 +1874,46 @@ class Hd2dRenderer:
         if lines_after and overlay is not None:  # Studio's lines over the picture, sharp (_overlay_after)
             self._overlay_after(fbo, previous, overlay, vp, viewport)
         return pixels
+
+    def _draw_final(self, composite: FinalComposite | None, dof: dict[str, Any] | None, glow: Any, cam: Camera,
+                    target: Any, viewport: tuple[int, int, int, int] | None, size: tuple[int, int]) -> bool:
+        """The picture into ``target`` by the composite, after the depth of field when that runs (no copy between), or by
+        the depth of field alone. False: the driver refused it, and the plain blit is to draw. The composite is off then
+        (the depth of field too if it is refused by itself, asked in the next frame), said."""
+        ctx, full = self.ctx, self.ctx.viewport
+        try:
+            with self._final_drawing:
+                if composite is None:
+                    assert dof is not None
+                    self._composite_dof(dof, cam, viewport)
+                    return True
+                colour = self._fbo_parts[0]
+                if dof is not None:
+                    chain, colour = composite.chain_target(size)
+                    chain.use()
+                    self._composite_dof(dof, cam, None)
+                    target.use()
+                with ctx.enabled_only():
+                    if viewport:
+                        ctx.viewport = viewport
+                    composite.render(self._blit, colour, self._fbo_parts[1], glow)
+                    if viewport:
+                        ctx.viewport = full
+            return True
+        except _gpu_refused() + (ValueError,) as exc:  # (ValueError: a framebuffer the driver won't complete)
+            target.use()
+            ctx.viewport = full
+            self._fbo_parts[0].use(0)
+            why = f"off on this computer: the graphics driver refused it ({exc})"
+            if composite is not None:
+                said = self.composite_unavailable = f"the final composite is {why}"
+                self._composite = None
+                composite.release()
+            else:
+                said = self.dof_unavailable = f"depth of field is {why}"
+            logger.error("[Mesh][HD-2D] %s", said)
+            self.last_dof, self.last_stage = None, "blit"
+            return False
 
     def _backdrop_frame(self) -> tuple[Any, Any] | None:
         """The backdrop's (program, texture) for the room's settings now, made (or remade) when they changed; None: off,

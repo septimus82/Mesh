@@ -58,6 +58,11 @@ window, and `tooling/mypy_gate.py` then reports about 199 more messages, most ab
 None was a bug when they were read (#1062). The pull request that brings such a pyglet into the file has to deal with them;
 the Monday run doesn't run the gate, so it gives no warning.
 
+**A new pyglet: look at `engine/gl_checks.py`.** It takes pyglet's own OpenGL checks off (all but the calls a driver can
+refuse), and for that uses pyglet's internals (`pyglet.gl.lib`: `_debug_gl`, `errcheck`). `tests/test_gl_checks.py` fails when
+they have changed, or when arcade or pyglet reserve memory by a call its list doesn't have. Games are safe until then: every
+call stays checked, one line in the log says so, and frames take about twice as long.
+
 **New releases.** `.github/workflows/new_releases.yml` runs every Monday without the file, on the newest release of
 everything: the default suite, the creator-workflow acceptance and the installed product, on Linux with 3.11 and on Windows
 with 3.13. Its summary lists what is newer than in the file. A failure is a red run named "New releases of what Mesh

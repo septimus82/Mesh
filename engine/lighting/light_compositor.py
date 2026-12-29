@@ -23,6 +23,7 @@ from array import array
 from typing import Any
 
 import engine.optional_arcade as optional_arcade
+from engine.gl_checks import Drawing
 from engine.swallowed_exceptions import _log_swallow
 
 
@@ -187,6 +188,7 @@ class LightCompositor:
                                        mode=ctx.TRIANGLE_STRIP)
         self.accum: Any = None
         self.occlusion: Any = None
+        self.drawing = Drawing()  # (a refused draw: render_shadowed_lighting's fallback)
 
     def _free_targets(self) -> None:
         """Delete the light and occlusion targets and their textures (C-12: every resize made new ones)."""
@@ -623,9 +625,10 @@ def render_shadowed_lighting(manager: Any) -> bool:
     plain.extend(spec for _d, spec, _p in over)
     shadowed = [(spec, passes) for _d, spec, passes in wanted[:budget]]
     try:
-        compositor.render(diffuse=diffuse, plain=plain, shadowed=shadowed, ambient=manager._ambient_rgb(),
-                          camera=camera, target=getattr(layer, "window", None) or ctx.screen,
-                          atlas=getattr(atlas, "texture", None))
+        with compositor.drawing:
+            compositor.render(diffuse=diffuse, plain=plain, shadowed=shadowed, ambient=manager._ambient_rgb(),
+                              camera=camera, target=getattr(layer, "window", None) or ctx.screen,
+                              atlas=getattr(atlas, "texture", None))
     except _gl_failures() as exc:  # a GL failure mid-frame: the room is lit, without shadows, not black
         _log_swallow("LCMP-002", f"engine/lighting/light_compositor.py render: {exc}", once=True)
         manager._last_lighting_stats = {"shadows_mode": manager.shadows_mode, "renderer": "unshadowed",
