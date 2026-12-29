@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gc
+import hashlib
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -101,7 +103,7 @@ class SaveManager:
         player for an exported game, ``saves`` in its project folder for a project."""
         self.window = window
         self._last_loaded_signature: tuple[str, int] | None = None
-        self._last_saved_signature: str | None = None
+        self._written: dict[Path, str] = {}  # slot file -> the SHA-256 of what this manager wrote there (ensure_v2_backup)
         if save_dir is None:
             self.relocate()
             return
@@ -198,9 +200,11 @@ class SaveManager:
             print(f"[Mesh][Save] Save to '{slot_name}' refused: '{path.name}' is an older save, kept as it is")
             self._toast(f"Not saved: '{path.stem}' is kept as it is (an older save's name). Save to another slot")
             return False
+        collecting = gc.isenabled()  # (Python's garbage collection halfway through a large save took longer than the save)
+        gc.disable()
         try:
             serialize_diags: list[Diagnostic] = []
-            snapshot, content_hash = save_payloads.build_slot_payload(
+            snapshot, _room = save_payloads.build_slot_payload(
                 self.window,
                 slot_name,
                 compact=compact,
@@ -211,7 +215,7 @@ class SaveManager:
             self._ensure_save_dir()  # (it may have been removed while the game ran)
             # A v2 save is never overwritten until a verified copy of it exists (B-01): no copy, no save.
             try:
-                backup = save_io.ensure_v2_backup(path)
+                backup = save_io.ensure_v2_backup(path, self._written.get(path))
             except save_io.NewerSaveError as exc:
                 diag_error(
                     SAVE_SLOT_NEWER_SCHEMA,
@@ -240,12 +244,12 @@ class SaveManager:
                 sys.stderr.write(f"[Mesh][Save] Older save backed up to '{backup}'\n")
             # Atomic write so partial saves never corrupt the existing slot file.
             # Keep the same JSON formatting (indent=2, sort_keys=True) with standardized trailing newline.
-            save_io.write_json_pretty_atomic(path, snapshot, serialize_diags)
+            text = save_io.write_json_pretty_atomic(path, snapshot, serialize_diags, own=True)
+            self._written[path] = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
             # Said only once the file is written: a player who saves twice should hear it twice.
             if not quiet:
                 self._toast("Game saved")
-            self._last_saved_signature = content_hash
 
             sys.stderr.write(f"[Mesh][Save] Game saved to '{path}'\n")
             return True
@@ -268,6 +272,9 @@ class SaveManager:
             sys.stderr.write(f"[Mesh][Save] ERROR: Failed to save game: {exc}\n")
             self._toast(f"Couldn't save the game: {hint or exc}")
             return False
+        finally:
+            if collecting:
+                gc.enable()
 
     def _entities_restored(self, path: Path, aggregator: SaveDiagnosticsAggregator, result: Any, diags: list[Diagnostic]) -> None:
         """The saved room now exists and its objects' states were restored: say which could not be matched (the load
@@ -617,21 +624,26 @@ class SaveManager:
     def continue_save(self) -> str | None:
         """What Continue loads (D2): the newest slot that loads, newest by the time saved inside it, then by the file's
         time. A slot that doesn't (unreadable, from a newer version, its room gone) is passed over, never removed. With
-        no such slot, the newest older save that reads (``OLDER_SAVES``)."""
-        best: tuple[tuple[str, int], str] | None = None
-        for slot in self.list_saves():
+        no such slot, the newest older save that reads (``OLDER_SAVES``).
+
+        Loading a slot takes a while and there may be many: the times are looked up in the files (``saved_when``), and only
+        the newest is loaded, then the next where that one doesn't."""
+        when = {slot: save_io.saved_when(self._load_path(slot)) for slot in self.list_saves()}
+        loads: set[str] = set()
+        while when:
+            slot = max(when, key=lambda name: when[name])
+            if slot in loads:
+                return slot
             path = self._load_path(slot)
             ok, data, _diags = save_io.load_and_validate_payload(
                 path, source=str(path), strict_schema=SLOT_POLICY.strict_schema,
                 aggregator=SaveDiagnosticsAggregator(), policy=SLOT_POLICY)
             if not ok or not isinstance(data, dict) or self._missing_room(data) is not None:
+                del when[slot]
                 continue
-            meta = data.get("meta")
-            key = (str(meta.get("timestamp") or "") if isinstance(meta, dict) else "", path.stat().st_mtime_ns)
-            if best is None or key > best[0]:
-                best = (key, slot)
-        if best is not None:
-            return best[1]
+            loads.add(slot)
+            meta = data.get("meta")  # (its time as loaded: what counts)
+            when[slot] = (str(meta.get("timestamp") or "") if isinstance(meta, dict) else "", path.stat().st_mtime_ns)
         older = [(path.stat().st_mtime_ns, name) for name, path in self.older_saves().items() if _older_reads(name, path)]
         return max(older)[1] if older else None
 

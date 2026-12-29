@@ -223,10 +223,13 @@ from engine.project_ops_quests import add_quest_to as add_quest_to
 from engine.project_ops_quests import answers_of as answers_of
 from engine.project_ops_quests import behaviour_flags as behaviour_flags
 from engine.project_ops_quests import deep_merge as deep_merge
+from engine.project_ops_quests import done_of as done_of
 from engine.project_ops_quests import event_uses as event_uses
 from engine.project_ops_quests import find_quest as find_quest
 from engine.project_ops_quests import free_id as free_id
+from engine.project_ops_quests import is_link as is_link
 from engine.project_ops_quests import link_quest_in as link_quest_in
+from engine.project_ops_quests import linked_answers as linked_answers
 from engine.project_ops_quests import links_of as links_of
 from engine.project_ops_quests import listened_answers as listened_answers
 from engine.project_ops_quests import missing_quest_warnings as missing_quest_warnings
@@ -234,11 +237,14 @@ from engine.project_ops_quests import quest_item_uses as quest_item_uses
 from engine.project_ops_quests import quest_uses as quest_uses
 from engine.project_ops_quests import quest_view as quest_view
 from engine.project_ops_quests import quest_warnings as quest_warnings
+from engine.project_ops_quests import quests_listening as quests_listening
 from engine.project_ops_quests import quests_of as quests_of
 from engine.project_ops_quests import remove_quest_from as remove_quest_from
 from engine.project_ops_quests import set_quest_in as set_quest_in
+from engine.project_ops_quests import set_step_done_in as set_step_done_in
 from engine.project_ops_quests import start_of as start_of
 from engine.project_ops_quests import steps_gone as steps_gone
+from engine.project_ops_quests import trigger_of as trigger_of
 from engine.project_ops_quests import unlink_in as unlink_in
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices

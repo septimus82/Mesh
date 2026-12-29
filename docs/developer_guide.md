@@ -460,7 +460,13 @@ By hand, edit `assets/data/items.json`. One that heals when used from the bag, f
 ```
 
 ### Adding Quests
-Edit `assets/data/quests.json` to add new quests.
+In Mesh Studio, start from the answer that takes the job: select the person, **Dialogue**, click the line, the choice ("I'll
+help"), then **Quest** > **None** > **+ New quest**: a title, and what there is to do first. Then the **Objects** tools,
+**Quests...**, the quest: click a step to say what finishes it (**An answer**, **A defeat**, **A flag is set**), **+ Step** for the
+next one, and what the player gets at the end. To have the person say something else once the quest runs: **+ Opening**,
+**Pick** > "Wolf Pelts is started". An item as pay goes on the answer that finishes the quest (its **Gives**).
+
+By hand, edit `assets/data/quests.json` ([quests.md](quests.md)).
 
 ### Quests (runtime)
 
