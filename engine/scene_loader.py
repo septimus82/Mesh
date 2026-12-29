@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set
@@ -188,6 +189,7 @@ class SceneLoader:
 
     def __init__(self) -> None:
         self.documents: Dict[str, Dict[str, Any]] = {}
+        self._room_read: Any = None  # (path, time, size) of the room file has_saved_room last read
         self.last_saved_from: str | None = None  # the room the last loaded save slot was made in
         self.last_room_idless: dict[tuple[Any, Any], int] | None = None
         self.last_player_facing: str | None = None  # the way the last loaded save slot's player faced (E18)
@@ -354,6 +356,23 @@ class SceneLoader:
                       f"({exc})", "engine.scene_loader", location=str(saved_from))
             return None
         return room if isinstance(room, dict) else None
+
+    def has_saved_room(self, saved_from: Any) -> bool:
+        """Whether ``saved_room`` gives a room. Every save asks: a file whose time and size are as they were
+        isn't read again (should one have changed unseen after all, the save lacks nothing: the room's part is the room's)."""
+        if not isinstance(saved_from, str) or not saved_from.strip():
+            return False
+        path = resolve_path(saved_from)
+        if self.documents.get(document_key(path)) is not None:
+            return True
+        try:
+            now = os.stat(path)
+        except OSError:
+            return False
+        mark = (path, now.st_mtime_ns, now.st_size)
+        if self._room_read != mark:
+            self._room_read = mark if self.saved_room(saved_from, warn=False) is not None else None
+        return self._room_read is not None
 
     def validate_scene_file(self, scene_path: str, strict: bool = False) -> ValidationReport:
         """Validate a scene JSON file without loading it into the engine."""

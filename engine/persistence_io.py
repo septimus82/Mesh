@@ -121,10 +121,12 @@ def write_json_atomic(
     trailing_newline: bool = True,
     encoding: str = "utf-8",
     durable: bool = False,
-) -> None:
+) -> str:
+    """Write ``payload`` to ``path``, whole or not at all; the text written."""
     _ = (indent, sort_keys, encoding)
     text = dumps_json_deterministic(payload, trailing_newline=trailing_newline)
     json_io.write_text_atomic(path, text, encoding="utf-8", durable=durable)
+    return text
 
 
 def read_json(path: Path | str, *, encoding: str = "utf-8") -> Any:
