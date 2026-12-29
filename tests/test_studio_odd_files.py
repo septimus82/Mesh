@@ -178,3 +178,61 @@ def test_every_button_and_box_beside_an_odd_value_works_or_says_why_not(
                 if name.removeprefix("button '").startswith(ELSEWHERE) and what not in ("conversation start", "conversation starts"):
                     assert repr(value) in repr(_is(panel)), f"{what} = {value!r}: lost by {name}"
         project._undo.clear()
+
+
+FIELDS = ("name", "description", "icon", "stackable", "max_stack", "slot", "tags", "effects", "layers")
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("value", ODD, ids=[repr(v)[:28] for v in ODD])
+def test_an_items_form_opens_on_an_odd_field_and_refuses_in_words(panel: rows.Panel, value: Any) -> None:
+    from engine.project_data import ITEMS
+
+    project, forms = panel.project, panel.studio.item_forms
+    clean = copy.deepcopy(project.data_document(ITEMS))
+    first = {"id": "odd", "name": "Odd", "stackable": True, "max_stack": 9, "tags": ["equipment"], "effects": {"defense": 1}, "slot": "armor"}
+    for field in FIELDS:
+        doc = {"items": [*clean["items"], {**first, field: value}]}
+        for act in [None, *range(30)]:
+            project.data[ITEMS] = copy.deepcopy(doc)
+            forms.open_items() if panel.studio.panel == "inspect" else forms._list_items()
+            forms.open_item("odd")
+            panel.studio.expanded = "item_more"
+            panel.build()
+            if act is None:
+                assert project.data[ITEMS] == doc and "Its id, which never changes: odd" in panel.words
+                boxes = [(commit, typed) for _text, commit in panel.boxes.values() for typed in ("2,5", "3", "x", "")]
+                clicks = [(action, None) for text, action in panel.buttons if text not in ("Choose picture...", "Import PNG...")]
+                acts = [*clicks, *boxes]
+            elif act < len(acts):
+                call, typed = acts[act]
+                call() if typed is None else call(typed)
+                assert field in SHOWN_OR_SET or project.data[ITEMS]["items"][-1].get(field) == value or panel.studio.panel != "item"
+        panel.studio.panel = "inspect"
+    project.data[ITEMS] = clean
+
+
+SHOWN_OR_SET = set(FIELDS) - {"layers"}  # (what the form sets may be replaced by typing it)
+
+
+@pytest.mark.fast
+def test_an_odd_field_refuses_a_change_of_use_beside_the_buttons(panel: rows.Panel) -> None:
+    from engine.project_data import ITEMS
+
+    for field, value in (("tags", None), ("effects", [1]), ("effects", None), ("slot", 5), ("max_stack", "9"), ("stackable", 1)):
+        panel.project.data[ITEMS] = {"items": [{"id": "odd", "name": "Odd", "tags": [], "effects": {}, field: value}]}
+        panel.studio.item_forms.open_item("odd")
+        next(action for text, action in panel.buttons if text == "Weapon")()
+        assert any(f"has a '{field}' that isn't" in t for t in panel.words), (field, panel.words)
+        assert panel.project.data[ITEMS]["items"][0][field] == value
+
+
+@pytest.mark.fast
+def test_a_place_this_game_hasnt_got_is_said(panel: rows.Panel) -> None:
+    from engine.project_data import ITEMS
+
+    panel.project.data[ITEMS] = {"items": [{"id": "cape", "name": "Cape", "tags": ["equipment"], "effects": {}, "slot": "back"}]}
+    panel.studio.item_forms.open_item("cape")
+    assert "Nobody can wear it there: this game has Weapon, Armor, Accessory." in panel.words
+    next(action for text, action in panel.buttons if text == "Armor")()
+    assert not any(t.startswith("Nobody") for t in panel.words)
