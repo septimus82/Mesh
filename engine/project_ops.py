@@ -218,6 +218,7 @@ from engine.project_ops_quests import QUEST_SETTINGS as QUEST_SETTINGS
 from engine.project_ops_quests import STARTS as STARTS
 from engine.project_ops_quests import add_quest_to as add_quest_to
 from engine.project_ops_quests import answers_of as answers_of
+from engine.project_ops_quests import behaviour_flags as behaviour_flags
 from engine.project_ops_quests import deep_merge as deep_merge
 from engine.project_ops_quests import event_uses as event_uses
 from engine.project_ops_quests import find_quest as find_quest

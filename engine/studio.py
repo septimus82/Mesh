@@ -1039,7 +1039,8 @@ class Studio(InspectorMixin, SoundMixin):
             return
 
         def change(scene: dict[str, Any]) -> dict[str, Any]:
-            out, new_id = ops.paste_entity(scene, self.project.current, clip, *at, elevation=elevation)
+            out, new_id = ops.paste_entity(scene, self.project.current, clip, *at, elevation=elevation,
+                                            listened=self.project.listened_answers())
             created.append(new_id)
             return out
 

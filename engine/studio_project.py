@@ -594,6 +594,7 @@ class Project:
         """Every flag name an answer of the project sets or clears."""
         found: set[str] = set()
         for _where, _who, entity in self._objects():
+            found |= ops.behaviour_flags(entity)
             for choice in ops.answers_of(entity):
                 held = choice.get("set_flags")
                 found |= {str(k) for k in held} if isinstance(held, dict) else set()
@@ -641,11 +642,11 @@ class Project:
             found = self.data_document(project_data.QUESTS)
             others = self._other_answers(current, key, entity_id) if current is not None else []
             reassigned = False
-            if current is not None and others and ops.links_of(found, current):
+            if quest is not None and current is not None and others and current in ops.listened_answers(found):
                 raise ops.OpError(f"The answer id '{current}' is on {len(others) + 1} answers ({'; '.join(others)}), and a "
                                   "quest listens to it, so it can't be told which answer is meant. Give the other answers "
                                   "ids of their own (or unlink the quest) first.")
-            if current is not None and not others and ops.links_of(found, current):
+            if current is not None and (quest is None or not others) and ops.links_of(found, current):
                 self._edit_data(project_data.QUESTS, lambda doc: (ops.unlink_in(doc, current), None))
             elif quest is None:
                 raise ops.OpError("That answer isn't linked to a quest, so there is nothing to unlink.")
@@ -670,6 +671,11 @@ class Project:
 
                 self._edit_data(project_data.QUESTS, link)
                 self.notices.extend(notes)
+                broken = self.unreadable_rooms()
+                if broken:
+                    self.notices.append(f"{', '.join(self.label(k) for k in broken)} can't be read, so its answers weren't "
+                                        "compared with this one: an answer there with the same id would start the quest too "
+                                        "once the file is repaired.")
                 if once and (current is None or reassigned):  # ("Choice once" is remembered by the id, or the words without one)
                     self.notices.append(f"The answer '{words}' is \"Choice once\" and now has an id for the quest "
                                         f"'{qentry.get('title') or qid}' to listen to: a player with an older save, who took "
