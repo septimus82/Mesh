@@ -172,7 +172,8 @@ def _studio_stub(cls: Any, **extra: Any) -> tuple[SimpleNamespace, list[str], di
         _preview_items=cls._preview_items, _preview_once_key=cls._preview_once_key, _end_preview=lambda: None, _preview_choose=lambda c: None,
         _preview_go=lambda n: None, _start_preview=lambda *a: None, _cancel_panel=lambda: None,
         item_forms=SimpleNamespace(answer_rows=lambda *a: None, pretend_rows=lambda *a: None, name=lambda item: item,
-                                   counters_text=lambda choice: "", set_counters=lambda *a: None), **extra)  # (engine.studio_items)
+                                   counters_text=lambda choice: "", set_counters=lambda *a: None),  # (engine.studio_items)
+        quest_forms=SimpleNamespace(answer_row=lambda *a: None, late_row=lambda *a: None), **extra)  # (engine.studio_quests)
     return stub, buttons, saved
 
 
