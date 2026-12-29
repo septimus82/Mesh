@@ -33,6 +33,9 @@ class QuestManager:
         self.window = window
         self._data_rel = data_path
         self.data_path = resolve_path(data_path)
+        # The project's quests as Mesh Studio holds them, unsaved changes included (``install_document``): what the play-test
+        # reads instead of the file. None: the file is what the game reads.
+        self._document: dict[str, Any] | None = None
         self._definitions: dict[str, dict[str, Any]] = {}
         self._stage_lookup: dict[str, dict[str, Any]] = {}
         self.load_definitions()
@@ -41,6 +44,16 @@ class QuestManager:
         """Read the quest definitions again, from the window's project (it changed: the main menu's project switch,
         #675), so the previous project's quests no longer drive the quest state the new project's saves keep."""
         self.data_path = resolve_path(self._data_rel)
+        self._document = None  # (the previous project's, as its editor held it)
+        self.load_definitions()
+
+    def install_document(self, document: dict[str, Any] | None) -> None:
+        """Read the project's own quests from ``document`` (the quests file as Mesh Studio holds it, saved or not) instead of
+        from the file, so the play-test uses the quests as edited; None: the file again. A packs' quests are still read
+        from the packs. The same document again changes nothing."""
+        if document == self._document:
+            return
+        self._document = deepcopy(document) if document is not None else None
         self.load_definitions()
 
     # ------------------------------------------------------------------
@@ -50,7 +63,7 @@ class QuestManager:
         """Load quest definitions from disk and reconcile runtime state."""
 
         # Load core quests
-        payload = self._load_json(self.data_path)
+        payload = self._document if self._document is not None else self._load_json(self.data_path)
         quests_root = payload.get("quests") if isinstance(payload, dict) else None
         normalized: dict[str, dict[str, Any]] = {}
 

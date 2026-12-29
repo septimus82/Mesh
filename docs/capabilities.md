@@ -510,6 +510,34 @@ without a line here.
   afterwards. `read_project` lists `items` (`data` holds the file's own entries; `items_error` says why there are none
   when the file can't be read). Limits: no forms yet; the game itself reads only the project's file, so items packs bring
   are neither listed nor in the way of a name; a separate game process reads the items when it starts.
+- **Quests for AI/CLI/Studio** - project edits `add_quest`, `set_quest`, `remove_quest` and `link_answer` change
+  `assets/data/quests.json` (a list of quests, or an object holding them by id: both are kept) through `authoring.apply`,
+  as the items do: validated, one transaction, one undo step (rooms and quests together), reviewed as "New quest: Wolf
+  Pelts" (what is removed is said first, nothing that changed is left out). `add_quest(title, description, start, steps,
+  gold, xp, flags)`: `steps` is the whole list (a quest needs one), each a title or an object like `{"title": "Bring the
+  pelts", "text": "Bring five pelts to the Hunter"}`; `start` is `answer` (default: an answer starts it, see `link_answer`) or
+  `game`; `gold`, `xp` and `flags` (names set) are paid at the end. The id is made from the title once and never changes, so
+  `set_quest(quest, ...)` (an id or a unique title) renames the title people see only; progress in saves is by id. It writes
+  exactly what it is given: fields no form knows (toasts, requirements, other events), a trigger no form knows (a zone, a
+  counter) and the order of the file stay; a step given with the id of one the quest has keeps that step's other fields;
+  `steps` replaces the list. `link_answer(entity_id, node_id, index, quest, step, room)` makes an answer of a person's
+  conversation start the quest (`step` `"start"`) or finish one of its steps (a step's id or title; `quest` none unlinks): the
+  answer gets a fixed id (one it has is kept) and the quest listens for that id, so rewording the answer or renaming the
+  person breaks nothing; the answer also sets the flag `<quest>_started` (or, finishing the last step, `<quest>_done`). A
+  step something else starts or finishes is refused, and named, never replaced. A "Choice once" answer that gets its id is
+  remembered by its id from then on, so a player with an older save who took it before can choose it once more: the answer
+  says so as a warning. An empty title, a quest with no step, a step with no title, two steps with one id, a reward the game
+  would drop, a negative or non-finite amount, a title with a line break and a flag name with a space are refused;
+  `remove_quest` is refused, with the places, while an object names the quest (`QuestGiver`, `QuestHook`,
+  `QuestProgressOnEvent`, a counter hook: `QUEST_SETTINGS`). Quests packs bring are listed (`pack`, `readonly`) and refused for
+  any change. A quest step or event filter that names an item (`item_id` in what the event carries) counts as a use of that
+  item: it keeps `remove_item` from removing it and an item that isn't there is a warning. A quest nothing starts is a
+  warning. An odd file (an entry that is no object, an id that isn't text) lists and edits what it can and keeps the rest as
+  it is; one that can't be used (not JSON, not an object holding quests) refuses every edit and is never replaced. While
+  Mesh Studio has the project open the old AI tools (`add_quest_definition`, `update_quest_definition`, `edit_quest`,
+  `delete_quest_definition`) are proposed there like the rest (with nothing open they write the file as before, through the
+  same operations); Studio's play-test uses unsaved quests. `read_project` lists `quests` (`quests_error` says why there are
+  none). Limits: no forms yet; `mesh validate <scene>` doesn't read quests.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file. The old editor's light keys (`color_rgba`, `cookie_id`, `cookie_scale`, `cookie_rotation_deg`, `cookie_offset_px`) are in the room format too. 2D rooms only: an HD-2D room draws neither planes nor cookies.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can

@@ -211,6 +211,25 @@ from engine.project_ops_hd2d import structures as structures
 from engine.project_ops_hd2d import terrain_anchoring as terrain_anchoring
 from engine.project_ops_hd2d import unique_river_id as unique_river_id
 from engine.project_ops_hd2d import unique_structure_id as unique_structure_id
+
+# The quests file's ops (engine.project_ops_quests), likewise.
+from engine.project_ops_quests import QUEST_SETTINGS as QUEST_SETTINGS
+from engine.project_ops_quests import STARTS as STARTS
+from engine.project_ops_quests import add_quest_to as add_quest_to
+from engine.project_ops_quests import answers_of as answers_of
+from engine.project_ops_quests import find_quest as find_quest
+from engine.project_ops_quests import free_id as free_id
+from engine.project_ops_quests import link_quest_in as link_quest_in
+from engine.project_ops_quests import links_of as links_of
+from engine.project_ops_quests import quest_item_uses as quest_item_uses
+from engine.project_ops_quests import quest_uses as quest_uses
+from engine.project_ops_quests import quest_view as quest_view
+from engine.project_ops_quests import quest_warnings as quest_warnings
+from engine.project_ops_quests import quests_of as quests_of
+from engine.project_ops_quests import remove_quest_from as remove_quest_from
+from engine.project_ops_quests import set_quest_in as set_quest_in
+from engine.project_ops_quests import start_of as start_of
+from engine.project_ops_quests import unlink_in as unlink_in
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
 
@@ -1933,6 +1952,45 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
                 choice[key] = [item if count == 1 else {"id": item, "count": count} for item, count in specs]
             else:
                 choice.pop(key, None)
+    return _checked(scene, out)
+
+
+def _choice_at(scene: Doc, entity_id: str, node_id: str, index: int) -> tuple[str | None, bool, str]:
+    """``(id, whether it is "Choice once", its words)`` of a conversation line's answer ``index`` (the id None: it has none),
+    read without changing the room."""
+    _config, _graph_doc, nodes = _graph(find_entity(copy.deepcopy(scene), entity_id))
+    choices = _node(nodes, node_id).get("choices") or []
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(choices):
+        raise OpError("That choice isn't there any more.")
+    choice = choices[index] if isinstance(choices[index], dict) else {"text": str(choices[index])}
+    own = choice.get("id")
+    return (own.strip() if isinstance(own, str) and own.strip() else None), bool(choice.get("once")), str(choice.get("text") or "")
+
+
+def _link_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, choice_id: str | None, flags_on: list[str],
+                 flags_off: list[str]) -> Doc:
+    """An answer made to be listened to by a quest (``Project.link_answer``): it gets ``choice_id`` (first in it; None: as it
+    is) and sets the flags in ``flags_on``, and no longer sets those in ``flags_off``. Nothing else of it changes."""
+    out = copy.deepcopy(scene)
+    _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
+    choices = _node(nodes, node_id).get("choices") or []
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(choices):
+        raise OpError("That choice isn't there any more.")
+    choice = choices[index] if isinstance(choices[index], dict) else {"text": str(choices[index])}
+    if choice_id is not None and choice.get("id") != choice_id:
+        choice = {"id": choice_id, **{k: v for k, v in choice.items() if k != "id"}}
+    flags = choice.get("set_flags")
+    if flags_on or flags_off:
+        if flags is not None and not isinstance(flags, dict):
+            raise OpError(f"This answer's set_flags isn't an object (it is {flags!r}), so it can't be changed here without "
+                          "losing what is there. Fix it in the room's file, then try again.")
+        flags = {name: value for name, value in (flags or {}).items() if name not in flags_off}
+        flags.update({name: True for name in flags_on})
+        if flags:
+            choice["set_flags"] = flags
+        else:
+            choice.pop("set_flags", None)
+    choices[index] = choice
     return _checked(scene, out)
 
 

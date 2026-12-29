@@ -182,9 +182,12 @@ def read_project(root: str | Path = ".") -> Doc:
     result = {"ok": True, "source": "files", "revision": None, "revision_id": None, "current_room": project.current,
               "world": docs["world"],
               "rooms": rooms, "player": docs["player"], "data": docs["data"], "items": authoring.items(project),
+              "quests": authoring.quests(project),
               "models": authoring.models(project)}
     if (why := authoring.items_error(project)) is not None:  # (no items listed because the file can't be read: said)
         result["items_error"] = why
+    if (why := authoring.quests_error(project)) is not None:  # (likewise the quests)
+        result["quests_error"] = why
     return result
 
 

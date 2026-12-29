@@ -410,42 +410,35 @@ class AIOps:
             index[entry_id] = position
         return index, ""
 
-    def edit_quest(self, quest_id: str, patch: dict[str, Any], quests_path: str = "assets/data/quests.json") -> AIOpsResult:
-        path = self._scene_path(quests_path)
-        payload = _load_json(path)
+    @staticmethod
+    def _quest_refusal(payload: Any, quest_id: str) -> AIOpsResult | None:
+        """Why the quests file can't have the quest ``quest_id`` edited or removed (None: it can): not an object holding quests,
+        a list with an entry that has no id or two with one, or no such quest. The shared operations
+        (``engine.project_ops_quests``) do the editing; these are the old tools' own refusals, kept as they were."""
         quests = payload.get("quests") if isinstance(payload, dict) else None
         if isinstance(quests, list):
-            index, why = self._quest_index(quests)
+            index, why = AIOps._quest_index(quests)
             if index is None:
                 return AIOpsResult(False, why)
-            if quest_id not in index:
-                return AIOpsResult(False, f"Quest '{quest_id}' not found")
-            entry = quests[index[quest_id]] = _deep_merge(quests[index[quest_id]], patch)
-            refused = self._reward_refusal(quest_id, entry)
-            if refused is not None:
-                return refused
-            _write_json(path, payload)
-            return AIOpsResult(True, f"Updated quest '{quest_id}'")
+            return None if quest_id in index else AIOpsResult(False, f"Quest '{quest_id}' not found")
         if not isinstance(quests, dict):
             return AIOpsResult(False, "quests.json missing quests object")
-        quest = quests.get(quest_id)
-        if not isinstance(quest, dict):
-            return AIOpsResult(False, f"Quest '{quest_id}' not found")
-        entry = quests[quest_id] = _deep_merge(quest, patch)
-        refused = self._reward_refusal(quest_id, entry)
+        return None if isinstance(quests.get(quest_id), dict) else AIOpsResult(False, f"Quest '{quest_id}' not found")
+
+    def edit_quest(self, quest_id: str, patch: dict[str, Any], quests_path: str = "assets/data/quests.json") -> AIOpsResult:
+        from . import project_ops as ops  # noqa: PLC0415
+
+        path = self._scene_path(quests_path)
+        payload = _load_json(path)
+        refused = self._quest_refusal(payload, quest_id)
         if refused is not None:
             return refused
-        _write_json(path, payload)
+        try:  # (the one operation Studio and the AI tools use: a reward the game would drop is refused there, #755)
+            edited = ops.set_quest_in(payload, quest_id, fields=patch)
+        except ops.OpError as err:
+            return AIOpsResult(False, str(err))
+        _write_json(path, edited)
         return AIOpsResult(True, f"Updated quest '{quest_id}'")
-
-    @staticmethod
-    def _reward_refusal(quest_id: str, entry: dict[str, Any]) -> AIOpsResult | None:
-        """A reward the game would drop (unknown field, negative or non-finite amount): the refusal; nothing is written
-        (#755). Otherwise None."""
-        from .quest_runtime.validation import validate_quest_definition  # noqa: PLC0415
-
-        bad = [str(e) for e in validate_quest_definition({"id": quest_id, **entry}) if e.code.startswith("reward")]
-        return AIOpsResult(False, f"Quest '{quest_id}' not written: " + "; ".join(bad)) if bad else None
 
     def add_or_update_quest_definition(
         self,
@@ -453,54 +446,45 @@ class AIOps:
         quest_data: dict[str, Any],
         quests_path: str = "assets/data/quests.json",
     ) -> AIOpsResult:
+        from . import project_ops as ops  # noqa: PLC0415
+
         path = self._scene_path(quests_path)
         # A project's first quest makes its quest list (#655); new projects have none.
         payload = _load_json(path) if os.path.lexists(path) else {"quests": []}
         if not isinstance(payload, dict):
             return AIOpsResult(False, "quests root must be an object")
-        quests = payload.setdefault("quests", {})
+        payload.setdefault("quests", {})
+        quests = payload["quests"]
         if isinstance(quests, list):  # the runtime loads a list of {"id": ...} too: keep it a list
             index, why = self._quest_index(quests)
             if index is None:
                 return AIOpsResult(False, why)
-            if quest_id in index:
-                entry = quests[index[quest_id]] = _deep_merge(quests[index[quest_id]], quest_data) | {"id": quest_id}
-            else:
-                entry = {"id": quest_id} | deepcopy(quest_data) | {"id": quest_id}
-                quests.append(entry)
-        elif isinstance(quests, dict):
-            existing = quests.get(quest_id, {})
-            if isinstance(existing, dict):
-                entry = quests[quest_id] = _deep_merge(existing, quest_data)
-            else:
-                entry = quests[quest_id] = quest_data
-        else:
+        elif not isinstance(quests, dict):
             return AIOpsResult(False, "quests must be an object or a list; refusing to touch quests.json")
-        refused = self._reward_refusal(quest_id, entry)
-        if refused is not None:
-            return refused
-        _write_json(path, payload)
+        try:  # (the one operation Studio and the AI tools use: it adds the quest, or merges into the one that has the id)
+            if any(found == quest_id for found, _key, _entry in ops.quests_of(payload)):
+                upserted = ops.set_quest_in(payload, quest_id, fields=quest_data)
+            else:
+                upserted = ops.add_quest_to(payload, quest_id=quest_id, fields=quest_data)[0]
+        except ops.OpError as err:
+            return AIOpsResult(False, str(err))
+        _write_json(path, upserted)
         return AIOpsResult(True, f"Upserted quest '{quest_id}'")
 
     def delete_quest_definition(self, quest_id: str, quests_path: str = "assets/data/quests.json") -> AIOpsResult:
+        from . import project_ops as ops  # noqa: PLC0415
+
         path = self._scene_path(quests_path)
         payload = _load_json(path)
-        quests = payload.get("quests") if isinstance(payload, dict) else None
-        if isinstance(quests, list):
-            index, why = self._quest_index(quests)
-            if index is None:
-                return AIOpsResult(False, why)
-            if quest_id not in index:
-                return AIOpsResult(False, f"Quest '{quest_id}' not found")
-            deleted = quests.pop(index[quest_id])
-            _write_json(path, payload)
-            return AIOpsResult(True, f"Deleted quest '{quest_id}'", {"deleted": deleted})
-        if not isinstance(quests, dict):
-            return AIOpsResult(False, "quests.json missing quests object")
-        if quest_id not in quests:
-            return AIOpsResult(False, f"Quest '{quest_id}' not found")
-        deleted = quests.pop(quest_id)
-        _write_json(path, payload)
+        refused = self._quest_refusal(payload, quest_id)
+        if refused is not None:
+            return refused
+        deleted = ops.find_quest(payload, quest_id)[2]
+        try:  # (this tool has no rooms to look through: what still names the quest is not checked, as before)
+            removed = ops.remove_quest_from(payload, quest_id, [])
+        except ops.OpError as err:
+            return AIOpsResult(False, str(err))
+        _write_json(path, removed)
         return AIOpsResult(True, f"Deleted quest '{quest_id}'", {"deleted": deleted})
 
     # --- world -------------------------------------------------------

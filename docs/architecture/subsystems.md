@@ -173,8 +173,8 @@ lives and who owns each decision.
 - **Owns:** named, validated edits to project documents, with undo, and applying them as one transaction for Studio,
   MCP and the CLI.
 - **Start here:** `engine.authoring`, `engine.authoring_session`, `engine.studio_project`, `engine.project_data`,
-  `engine.project_ops`, `engine.project_ops_base`, `engine.project_ops_data`, `engine.project_ops_environment`,
-  `engine.project_ops_hd2d`. Called from outside:
+  `engine.project_ops`, `engine.project_ops_base`, `engine.project_ops_data`, `engine.project_ops_quests`,
+  `engine.project_ops_environment`, `engine.project_ops_hd2d`. Called from outside:
   `engine.authoring.apply`, `engine.authoring.operations`, `engine.authoring_session.open_project`,
   `engine.authoring_session.apply`, `engine.studio_project.Project`.
 - **Where an op goes (T3c):** `engine.project_ops` is the permanent op namespace: `authoring` (by `getattr` over
@@ -189,7 +189,11 @@ lives and who owns each decision.
   `engine.project_ops_data` holds the items file's ops (`add_item`, `set_item`, `remove_item`: functions on the items
   document, run by `Project` through `Project.data`; it imports no op module but the base, and `engine.inventory`) and where rooms, templates and the shared player
   use items (`item_uses`, read by one table of behaviour settings, `ITEM_SETTINGS`; `item_warnings`). `engine.project_data` is how a data document is read and saved: only the changed
-  entries, spliced into the file as text, so its layout stays (the same all-or-none save as rooms).
+  entries, spliced into the file as text, so its layout stays (the same all-or-none save as rooms); it reads the quests
+  file in both forms (a list, or an object holding the quests by id). `engine.project_ops_quests` holds the quests file's
+  ops (`add_quest`, `set_quest`, `remove_quest`, `link_answer`'s part on the quests; it imports the base, the items'
+  module (`_settings`: where behaviour settings are written) and the game's own quest reading) and where behaviours name a
+  quest (`QUEST_SETTINGS`) or a step names an item (`quest_item_uses`).
   `engine.project_ops_hd2d` holds the room's `settings.hd2d` ops (structures, rivers and waterfalls, decoration
   motion, the look, camera, sun and shadows, terrain and scatter). It imports no op module but the base and
   `engine.project_ops_environment` (`water_of`, `rgb`); otherwise only `engine.player_identity`,
@@ -220,7 +224,8 @@ lives and who owns each decision.
     `set_world_start`), the plan executor, `mesh scene ...`, `entity_persist` (live editor, Creator Mode doors) and
     the legacy editor's model saves. Owner D4: no further operations are added to the catalogue, but the Studio forms'
     (2026-12-28): the items file's `add_item`, `set_item`, `remove_item` (`engine.project_ops_data`; the file's text is
-    written by `engine.project_data`, through `Project.data` and the same all-or-none save).
+    written by `engine.project_data`, through `Project.data` and the same all-or-none save) and the quests file's
+    `add_quest`, `set_quest`, `remove_quest`, `link_answer` (`engine.project_ops_quests`, likewise).
 - **Do not:** believe the old claim that every surface edits through `engine.authoring` (its docstring now says what
   does and doesn't). A new
   room or project edit needs its line in docs/capabilities.md (`tests/test_capabilities_catalogue.py`).

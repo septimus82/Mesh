@@ -39,6 +39,8 @@ _ALLOWED_ENGINE_IMPORTS = {
     "engine.project_ops_base": {"engine.project_context", "engine.scene_loader", "engine.schema_validation",
                                 "engine.prefabs"},  # (_behaviour_config: what the game gives an object, prefab included)
     "engine.project_ops_data": {"engine.project_ops_base", "engine.inventory"},  # (parse_item_specs: the game's own reading)
+    "engine.project_ops_quests": {"engine.project_ops_base", "engine.project_ops_data", "engine.project_data",
+                                  "engine.quest_runtime.normalize", "engine.quest_runtime.validation"},  # (the game's own reading)
     "engine.project_ops_environment": {"engine.project_ops_base", "engine.water", "engine.fire", "engine.sound_emitters",
                                        "engine.scene_particles", "engine.wind", "engine.lighting.flicker",
                                        "engine.surface_fx"},  # (_check_behaviour_config's SurfaceFX check)

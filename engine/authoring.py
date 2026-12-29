@@ -62,8 +62,14 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "add_item": Project.add_item,
     "set_item": Project.set_item,
     "remove_item": Project.remove_item,
+    "add_quest": Project.add_quest,
+    "set_quest": Project.set_quest,
+    "remove_quest": Project.remove_quest,
+    "link_answer": Project.link_answer,
 }
 ITEM_OPS = ("add_item", "set_item", "remove_item")  # the items file's operations (``engine.project_ops_data``)
+QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer")  # the quests file's (``engine.project_ops_quests``)
+ROOM_DATA_OPS = ("link_answer",)  # a project operation that also edits one room (named by ``room``) and its person (``entity_id``)
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self"}
 # The room edits: the ONLY ``project_ops`` functions an authoring change can name (A-03). Each is
@@ -154,6 +160,7 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
     lights: dict[str, set[int]] = {}  # room -> indexes of the lights this batch added (they sit at the end)
     watched = _watched(project, changes)
     was = _warnings(project, watched)
+    project.notices = []
     # (#391: its files, whatever the current folder; a prefab's values are this project's too)
     with project.transaction(), ops.in_project(project.root), using_content_roots(project_content_roots(project.root)):
         for index, change in enumerate(changes):
@@ -161,7 +168,8 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
             if made is not None:
                 created[index] = made
     result: Doc = {"ok": True, "applied": len(changes), "created": created}
-    new = [w for w in _warnings(project, watched) if w not in was]
+    new = [w for w in _warnings(project, watched) if w not in was] + project.notices  # (and what an operation said it did)
+    project.notices = []
     if new:  # (an item that isn't there, one that can't be carried in the number asked: said, never refused)
         result["warnings"] = new
         if warnings is not None:
@@ -171,7 +179,7 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
 
 def _warnings(project: Project, rooms: list[str] | None) -> list[str]:
     try:
-        return project.item_warnings(rooms)
+        return project.item_warnings(rooms) + project.quest_warnings()
     except (OSError, ValueError):  # (a room that can't be read is for the batch's own refusal to say, not a warning's)
         return []
 
@@ -196,6 +204,16 @@ def _apply_one(project: Project, index: int, change: Doc, created: dict[int, str
         raise ChangeError(index, name or "?", f"there is no operation '{name}'. describe() lists them.")
     args = {k: _deref(v, created, index, name) for k, v in change.items() if k not in ("op", "type", "room")}
     try:
+        if name in ROOM_DATA_OPS:  # (a room's answer and the quests file in one step: the room is named like any other change's)
+            room = str(change.get("room") or project.current)
+            if room not in {key for key, _label, _path in project.rooms()}:
+                raise ChangeError(index, name, f"there is no room '{room}'. Rooms: {', '.join(k for k, _, _ in project.rooms())}.")
+            if "entity_id" in args:
+                args["entity_id"] = _resolve_entity(project.scene(room), args["entity_id"], index, name)
+            args["room"] = room
+            if pins is not None:
+                pins.append(_pinned(change, room, args))
+            return _call_project_op(project, func, args, index, name)
         if name in _PROJECT_OPS:
             if pins is not None:
                 pins.append(copy.deepcopy(change))
@@ -391,6 +409,30 @@ def items_error(project: Project) -> str | None:
     return None
 
 
+def quests(project: Project) -> list[Doc]:
+    """The project's quests as AI tools read them (``read_project``'s ``quests``): id, title, description, how it starts, its
+    steps (as ``set_quest`` takes them back), gold, experience and flags at the end; then those packs bring, which carry
+    ``pack`` and ``readonly`` (they can't be changed). A quests file that can't be read lists none of the project's own:
+    ``quests_error`` says why."""
+    spec = project_data.DATA_FILES[project_data.QUESTS]
+    try:
+        mine = [ops.quest_view(q, e) for q, _key, e in project_data.members(project.data_document(project_data.QUESTS), spec)]
+    except ops.OpError:
+        mine = []
+    theirs = [ops.quest_view(q, e, pack) for pack, doc in project.pack_quests()
+              for q, _key, e in project_data.members(doc, spec)]
+    return mine + theirs
+
+
+def quests_error(project: Project) -> str | None:
+    """Why the project has no quests to list when its quests file can't be read (None: it can, or there is none)."""
+    try:
+        project.data_document(project_data.QUESTS)
+    except ops.OpError as err:
+        return str(err)
+    return None
+
+
 def prefabs(project: Project) -> list[Doc]:
     try:
         data = json.loads((project.root / "assets" / "prefabs.json").read_text(encoding="utf-8"))
@@ -513,6 +555,8 @@ def _value_at(doc: Any, path: tuple[Any, ...]) -> Any:
 def _conflict_words(path: tuple[Any, ...]) -> str:
     if len(path) >= 4 and path[0] == "data" and path[1] == project_data.ITEMS and str(path[3]).startswith("#"):
         return f"item {str(path[3]).lstrip('#')} {'/'.join(str(p) for p in path[4:]) or '(the whole item)'}"
+    if len(path) >= 4 and path[0] == "data" and path[1] == project_data.QUESTS:
+        return f"quest {str(path[3]).lstrip('#')} {'/'.join(str(p) for p in path[4:]) or '(the whole quest)'}"
     if len(path) >= 4 and path[0] == "rooms" and path[2] == "entities":
         return f"{path[1]}: object {str(path[3]).lstrip('#')} {_friendly(path[4:]) if len(path) > 4 else '(the whole object)'}"
     return _path_text(path)
@@ -591,7 +635,8 @@ def summarize(before: Doc, after: Doc, root: Path | None = None) -> list[str]:
     if isinstance(player_b, dict) and isinstance(player_a, dict):  # (as an object's changes read, a room's above)
         lines += [f"The player (every room): {_friendly(path)}: {_short(was)} -> {_short(now)}"
                   for path, (was, now) in changes_between(player_b, player_a).items()]
-    return lines + _item_lines(before.get("data") or {}, after.get("data") or {})
+    return lines + _item_lines(before.get("data") or {}, after.get("data") or {}) + _quest_lines(
+        before.get("data") or {}, after.get("data") or {})
 
 
 _ITEM_WORDS = {"max_stack": "carry", "icon": "picture", "stackable": "stacks"}
@@ -610,6 +655,58 @@ def _item_lines(before: Doc, after: Doc) -> list[str]:
                     and not (k == "stackable" and old[i].get("max_stack") != e.get("max_stack"))]  # (carry says it)
             lines.append(f"Changed item: {e.get('name') or i} ({'; '.join(what)})")
     return lines + [f"Removed item: {e.get('name') or i}" for i, e in old.items() if i not in new]
+
+
+_QUEST_WORDS = {"auto_start": "starts as the game starts", "stages": "steps", "set_flags": "flags at the end"}
+
+
+def _quest_lines(before: Doc, after: Doc) -> list[str]:
+    """The quests file's changes in words: "Removed quest: ...", what changed in one, "New quest: ...". What is taken away
+    comes first, in each, and nothing that changed is left out."""
+    spec = project_data.DATA_FILES[project_data.QUESTS]
+    old = {e["id"]: e for e in project_data.entries(before.get(project_data.QUESTS), spec)}
+    new = {e["id"]: e for e in project_data.entries(after.get(project_data.QUESTS), spec)}
+    lines = [f"Removed quest: {e.get('title') or i}" for i, e in old.items() if i not in new]
+    for i, e in new.items():
+        if i in old and old[i] != e:
+            lines.append(f"Changed quest: {e.get('title') or i} ({'; '.join(_quest_changes(old[i], e))})")
+    return lines + [f"New quest: {e.get('title') or i}" for i, e in new.items() if i not in old]
+
+
+def _quest_changes(old: Doc, new: Doc) -> list[str]:
+    """What differs between two versions of one quest, each as a few words: what is taken away, then what changes, then
+    what is added (steps one by one, the reward by its parts)."""
+    removed: list[str] = []
+    changed: list[str] = []
+    added: list[str] = []
+
+    def note(what: str, was: Any, now: Any) -> None:
+        line = f"{what} {_short(was, 120)} -> {_short(now, 120)}"  # (long enough to name an answer's id whole)
+        (removed if now is None else added if was is None else changed).append(line)
+
+    for key in [*new, *(k for k in old if k not in new)]:
+        was, now = old.get(key), new.get(key)
+        if was == now:
+            continue
+        if key == "stages" and isinstance(was, list) and isinstance(now, list) and _keyed(was) and _keyed(now):
+            before, after = {s["id"]: s for s in was}, {s["id"]: s for s in now}
+            removed += [f"removes step '{s.get('title') or i}'" for i, s in before.items() if i not in after]
+            for i, s in after.items():
+                if i not in before:
+                    added.append(f"adds step '{s.get('title') or i}'")
+                else:
+                    for field in [*s, *(k for k in before[i] if k not in s)]:
+                        if before[i].get(field) != s.get(field):
+                            note(f"step '{s.get('title') or i}' {field}", before[i].get(field), s.get(field))
+            if [s["id"] for s in was if s["id"] in after] != [s["id"] for s in now if s["id"] in before]:
+                changed.append("the steps are in a new order")
+        elif key == "reward" and isinstance(was or {}, dict) and isinstance(now or {}, dict):
+            for part in [*(now or {}), *(k for k in (was or {}) if k not in (now or {}))]:
+                if (was or {}).get(part) != (now or {}).get(part):
+                    note(_QUEST_WORDS.get(part, part), (was or {}).get(part), (now or {}).get(part))
+        else:
+            note(_QUEST_WORDS.get(key, key), was, now)
+    return removed + changed + added
 
 
 def _structure_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:
