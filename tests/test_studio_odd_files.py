@@ -26,6 +26,11 @@ BY_BEHAVIOUR = {"PickupCollectible": ("item_id", "item_amount", "item"), "Reward
                 "ConditionalActivator": ("require_flags", "forbid_flags"), "PictureByFlags": ("pictures",)}
 
 
+def _few_fast(values: list[Any]) -> list[Any]:
+    """Every odd value is tried in CI's shards; three kinds (a number, a list holding nothing, a huge number) in the fast lane."""
+    return [pytest.param(v, id=repr(v)[:28], marks=pytest.mark.fast if repr(v) in ("5", "[None]", repr(10**400)) else pytest.mark.integration) for v in values]
+
+
 def _talk(graph: Any, **config: Any) -> dict[str, Any]:
     return {"behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": graph, **config}}}
 
@@ -105,8 +110,7 @@ def _places(panel: rows.Panel, entity: dict[str, Any]) -> list[Any]:
     return [*found, tester]
 
 
-@pytest.mark.fast
-@pytest.mark.parametrize("value", ODD, ids=[repr(v)[:28] for v in ODD])
+@pytest.mark.parametrize("value", _few_fast(ODD))
 def test_every_panel_opens_on_an_odd_value_and_loses_nothing(panel: rows.Panel, value: Any) -> None:
     for what, entity in {**_talks(value), **_others(value)}.items():
         whole = _put(panel, entity)
@@ -183,8 +187,7 @@ def test_every_button_and_box_beside_an_odd_value_works_or_says_why_not(
 FIELDS = ("name", "description", "icon", "stackable", "max_stack", "slot", "tags", "effects", "layers")
 
 
-@pytest.mark.fast
-@pytest.mark.parametrize("value", ODD, ids=[repr(v)[:28] for v in ODD])
+@pytest.mark.parametrize("value", _few_fast(ODD))
 def test_an_items_form_opens_on_an_odd_field_and_refuses_in_words(panel: rows.Panel, value: Any) -> None:
     from engine.project_data import ITEMS
 
