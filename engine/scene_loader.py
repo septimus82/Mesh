@@ -1379,6 +1379,12 @@ def setting_warnings(scene: Dict[str, Any], loader: SceneLoader) -> list[str]:
             for i, light in enumerate(lights if isinstance(lights, list) else [])
             if isinstance(light, dict) and isinstance(light.get("cookie_id"), str) and light["cookie_id"]
             and light["cookie_id"] not in OLD_EDITOR_COOKIES and not resolve_path(light["cookie_id"]).exists()]
+    hd2d = (scene.get("settings") or {}).get("hd2d") if isinstance(scene.get("settings"), dict) else None
+    placed = hd2d.get("structures") if isinstance(hd2d, dict) else None
+    out += [f"structure '{st.get('id')}': its move goes nowhere (every offset is 0 metres)"
+            for st in (placed if isinstance(placed, list) else [])
+            if isinstance(st, dict) and isinstance(st.get("move"), dict) and isinstance(st["move"].get("to"), dict)
+            and not any(isinstance(v, (int, float)) and v for v in st["move"]["to"].values())]
     objects = scene.get("entities")
     objects = [entity for entity in objects if isinstance(entity, dict)] if isinstance(objects, list) else []
     built = [loader.apply_entity_defaults(entity) for entity in objects]

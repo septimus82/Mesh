@@ -60,8 +60,16 @@ without a line here.
   calls: keep the number that stay moved small), at its place it is batched with the rest. Limits: no turning and nobody is
   carried (a lift or cart under someone holds once it has risen a step, so it never carries them off); a solid floor stays solid down to the ground
   when it rises (use an open deck, kind floor); a lamp (an entry of the scene's `lights`) never moves with it: a lantern that rises leaves its light where it was, and a lamp post's own lantern still lets its light out while it is drawn on its own; two structures pass through each
-  other; not run online (a shared room with a `move` is refused); no room edit or Studio form yet (write it in the room
-  file); a malformed `move` fails the room's 3D like `show_when`.
+  other; not run online (a shared room with a `move` is refused); no Studio form yet; a malformed `move` fails the room's 3D like `show_when`.
+  **Making one**: the room edits `set_structure` and `place_structure` take `move=` (null or `{}` clears), through
+  `mesh author apply`, the MCP authoring tools and an AI's proposal, which Studio shows as "rises 3 m in 2 s when gate_open is
+  set" and undoes like any edit. A part given merges into the move it has (`{"seconds": 5}` keeps its `to` and `when`; a list
+  replaces whole; to take a part out, clear the move and give it whole again). It is checked in the settings' own words
+  (metres). Example: `{"op": "set_structure", "structure_id": "gate", "move": {"to": {"up": 3}, "seconds": 2, "when":
+  {"require_flags": ["gate_open"]}}}`. A `move` with no `when` moves only by the game's call; an empty `when` holds always, so it stands at its
+  moved place from the start. What checks what: the room edit refuses a malformed `move` (the settings' own words), and
+  `mesh validate` warns of a move whose offsets are all 0 metres; nothing checks that a flag a structure waits for is ever set
+  (the game's own code sets flags too, so such a check would often be wrong).
 - **Model sources** - the model catalogue, Studio's model picker and `place_structure` use the project's own `.glb` files;
   any folder holding `bundle_manifest.json` (an exported build kept inside the project) is never a model source, and a
   model there is refused; `mesh doctor` warns for a room's structure that already points into one. The catalogue notes

@@ -284,6 +284,20 @@ def _read_payload(path_or_text: Any) -> Any:
     return path_or_text
 
 
+def saved_when(path: Path) -> tuple[str, int]:
+    """When the slot ``path`` was saved (the time inside it, then its file's), without parsing the rest: ``meta`` is where
+    ``write_json_pretty_atomic`` puts it (two spaces in is the file's own key; no text in it holds a line break). A file
+    that isn't written so counts as the newest there is: it must be loaded to know."""
+    try:
+        raw, changed = path.read_bytes(), path.stat().st_mtime_ns
+        if not raw.startswith(b'{\n  "') or raw.count(b'\n  "meta":') != 1:  # (written again by hand or another tool)
+            raise ValueError("not written so")
+        start = raw.index(b'\n  "meta": {') + len(b'\n  "meta": ')
+        return str(json.loads(raw[start:raw.index(b"\n  }", start) + 4]).get("timestamp") or ""), changed
+    except (OSError, ValueError, RecursionError):
+        return chr(0x10FFFF), 0
+
+
 def load_and_validate_payload(
     path_or_text: Any,
     *,
