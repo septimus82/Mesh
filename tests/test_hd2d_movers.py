@@ -676,3 +676,45 @@ def test_whoever_is_put_out_of_a_gate_comes_out_on_the_side_they_were_on(offset:
     assert abs(side) < 1.0, "a step out of the wall, not across the room"
     if offset != 0.0:
         assert (side > 0) == (offset > 0), f"on the side they were on ({side:+.2f} m from {offset:+.2f} m)"
+
+
+@pytest.mark.parametrize("behaviour", ["Dialogue", "DialogueRunner", "NpcSchedule", "QuestGiver", "SequencePlayer", "Vendor"])
+def test_a_villager_who_only_stands_holds_a_gate_and_a_sign_does_not(behaviour: str) -> None:
+    villager = walker(*GATE_AT, name="villager")
+    villager.mesh_behaviours = [behaviour]
+    del villager.mesh_hd2d_floor  # (never moved: the room has not marked it)
+    sign = walker(GATE_AT[0] + 1.0, GATE_AT[1], name="sign")
+    sign.mesh_behaviours = ["Interactable"]
+    del sign.mesh_hd2d_floor
+    room = Room([_gate()], villager, sign, flags={"gate_up": True})
+    _holding(room)
+    assert 1.4 < room.up() < 1.7 and room.events[-1].payload["who"] == ["villager"]
+
+
+def _shut_on(who: Walker, how: str) -> Room:
+    """A room where a gate comes down on ``who`` (put in it by a script) while a cutscene runs."""
+    who.mesh_hd2d_floor = "ground"
+    room = Room([_gate()], who, flags={"gate_up": how == "afterwards"})
+    room.window.cutscene_controller.is_running = True
+    room.tick()
+    if how == "afterwards":
+        room.world.set_pose("gate", (0.0, 0.0, 1.0))  # (a script put them in it: nothing could wait for them)
+        room.world.settle()
+        move_structure(room.window, "gate", up=0.0, seconds=0.5)
+        room.tick(30)
+    assert room.up() == 0.0 and not room.world.stands(who), "left in the wall while the cutscene runs"
+    return room
+
+
+@pytest.mark.parametrize("how", ["afterwards", "entered_during_a_cutscene"])
+@pytest.mark.parametrize("kind", ["player_without_a_mark", "villager", "walker_back_where_it_stood"])
+def test_whoever_a_cutscene_left_in_a_gate_is_put_out_once_it_is_over(kind: str, how: str) -> None:
+    who = walker(*GATE_AT, player=kind == "player_without_a_mark", name="who")
+    if kind == "villager":
+        who.mesh_behaviours = ["Dialogue"]
+    room = _shut_on(who, how)
+    room.tick(5)
+    assert not room.world.stands(who), "still while the cutscene runs"
+    room.window.cutscene_controller.is_running = False
+    room.tick(2)
+    assert room.world.stands(who), "put out when it is over"

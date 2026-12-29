@@ -57,6 +57,7 @@ class Movers:
         self.by_id = {sid: Mover(sid, st.move) for sid, st in world._placed.items() if st.move is not None}
         self.names = tuple(sorted({n for m in self.by_id.values() if m.move and m.move.when for part in m.move.when
                                    for n in part}))
+        self.owed: set[str] = set()  # structures that arrived while a cutscene ran: whoever is in them is still to be freed
         self.first, self.seen = True, object()  # (the first frame puts each where its flags say, with no events)
 
 
@@ -93,6 +94,10 @@ def advance_structures(window: BehaviourWindow, dt: float, get_flag: Callable[..
     if first:  # (whoever a gate shuts on in a room entered or loaded: on the side they were on, whichever gate it is)
         for m in list(state.by_id.values()):
             _free(window, world, m.sid)
+    if state.owed and getattr(window.cutscene_controller, "is_running", False) is not True:
+        owed, state.owed = state.owed, set()
+        for sid in owed:
+            _free(window, world, sid)
     for m in list(state.by_id.values()):  # (a list: a handler may move a structure that has no move of its own)
         if world_of(window) is not world:
             return  # (a handler left the room: this loop is the old room's)
@@ -131,6 +136,7 @@ def _free(window: BehaviourWindow, world: World, sid: str) -> None:
     at a time (the side they were on: the room's own search takes half a metre and the south one), and nobody while a
     cutscene runs (it may hold them in the air: the room puts them down when it is over)."""
     if getattr(window.cutscene_controller, "is_running", False) is True:
+        world.movers.owed.add(sid)  # (when it is over)
         return
     for sprite in _in_the_way(window, world.box_of(sid)):
         if not world.stands(sprite):

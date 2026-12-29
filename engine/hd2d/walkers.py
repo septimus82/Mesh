@@ -15,8 +15,13 @@ WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "
 PICKUPS = frozenset(("CoinPickup", "Collectible", "PickupCollectible", "RewardChest"))
 
 
+# Who may only stand there and talk or trade, never having walked: a person all the same. Whoever adds a behaviour that gives a
+# character a body to stand in the world (a new kind of villager, a guard post) must add its name here, or a gate shuts on it.
+PEOPLE = frozenset(("Dialogue", "DialogueRunner", "NpcSchedule", "QuestGiver", "SequencePlayer", "Vendor"))
+
+
 def walks(sprite: Any) -> bool:
     """Whether it can be in a gate's way: it carries a walking behaviour (a guard that has never taken a step does), or the
     room has stood it on a floor (a villager a sequence, a schedule or a game's code moved), and it is no pickup or chest."""
     names = getattr(sprite, "mesh_behaviours", None) or ()
-    return PICKUPS.isdisjoint(names) and (not WALKERS.isdisjoint(names) or hasattr(sprite, "mesh_hd2d_floor"))
+    return PICKUPS.isdisjoint(names) and (not (WALKERS | PEOPLE).isdisjoint(names) or hasattr(sprite, "mesh_hd2d_floor"))

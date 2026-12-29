@@ -26,10 +26,10 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tooling"))
 
 
-def _differing(a: Any, b: Any) -> int:
+def _differing(a: Any, b: Any, top: int = 190) -> int:
     import numpy as np
 
-    rows = slice(190, None)  # (below the HUD's toasts)
+    rows = slice(top, None)  # (below the HUD's toasts; the lantern is above them: top=0)
     return int((np.asarray(a.convert("RGB")).astype(int)[rows] != np.asarray(b.convert("RGB")).astype(int)[rows]).any(axis=2).sum())
 
 
@@ -41,6 +41,7 @@ def test_a_structure_with_a_move_goes_with_its_flag_and_a_loaded_save_starts_it_
     scene = json.loads(start.read_text(encoding="utf-8"))
     cottage = REPO / "assets" / "hd2d_starter" / "models" / "cottage.glb"  # (it has floors and walls to collide with)
     (project / "assets/models/cottage.glb").write_bytes(cottage.read_bytes())
+    scene["entities"] = [e for e in scene["entities"] if e.get("id") != "outpost_keeper"]  # (a person who stands there holds a rising floor)
     first = scene["settings"]["hd2d"]["structures"][0]
     first.update(model="assets/models/cottage.glb", id="outpost", move={"to": {"up": 4.0}, "seconds": 1.0, "when": {"require_flags": ["lift"]}})
     scene["settings"]["hd2d"]["structures"].append({"id": "crate", "model": first["model"], "x": 560.0, "y": 380.0,
@@ -119,6 +120,7 @@ def test_a_hot_reload_starts_the_room_where_its_flags_say_and_a_lamp_stays_where
     scene = json.loads(start.read_text(encoding="utf-8"))
     (project / "assets/models/cottage.glb").write_bytes(
         (REPO / "assets" / "hd2d_starter" / "models" / "cottage.glb").read_bytes())
+    scene["entities"] = [e for e in scene["entities"] if e.get("id") != "outpost_keeper"]  # (a person who stands there holds a rising floor)
     first = scene["settings"]["hd2d"]["structures"][0]
     first.update(model="assets/models/cottage.glb", id="outpost",
                  move={"to": {"up": 4.0}, "seconds": 1.0, "when": {"require_flags": ["lift"]}})
@@ -180,11 +182,11 @@ def test_a_lamp_post_drawn_on_its_own_still_lights_its_lantern_still_and_moving(
         hd.set_live_ids({"lamp_a"})  # (drawn on its own, at its place: what a plain move does from its first step)
         game.draw()
         assert len(hd._live_glow) == 1, "the glow of its lamp head goes with it"
-        assert _differing(still, game.draw()) < 1, "its lantern does not shade its own light, nor lose its glow"
+        assert _differing(still, game.draw(), 0) < 1, "its lantern does not shade its own light, nor lose its glow"
         x, y = 8.0 * 32, 8.0 * 32
         hd.set_live("lamp_a", x + 0.003, y, 0.1, 0.0, 1.0)  # (a tenth of a millimetre... and a little up)
         moved = game.draw()
-        assert _differing(still, moved) < 50, "moving a little does not put the pool of light out"
+        assert _differing(still, moved, 0) < 500, "moving a little does not put the pool of light out (it was 200,000 pixels)"
         hd.set_live("lamp_a", x, y, 0.0, 0.0, 1.0)
         hd.set_live_ids(set())
         assert _differing(still, game.draw()) == 0
