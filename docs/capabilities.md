@@ -371,6 +371,15 @@ without a line here.
   effect (in `mesh play` and Studio's Play also why) and nothing is used up; every other effect, or a `heal` that isn't
   such a number, does nothing (the old editor's item form refuses a bad `heal`; `mesh validate <scene>` warns about items a scene names that its project doesn't have, or asks for more than can be carried, and doesn't read an item's `heal`); no
   cooldown; no healing in online rooms (no health, no bag).
+- **Armour that cannot swallow a blow** - config `defense_least_share` (0 to 1, default 0: nothing changes): the share of a
+  blow that always gets through the player's defence (`Health.apply_damage`, the one place every blow goes through: melee,
+  projectiles, travel attacks, hazards, thorns, damage over time). The damage is the larger of "the blow minus defence" and
+  "the share x the blow"; with a share above 0 a blow of 1 or more lets at least one whole point through, and a blow under 1
+  keeps the exact share (health is a number with decimals; a damage number shows at least 1). At defence 2
+  and 20 %: a blow of 1 does 1 (0 before), 2 does 1 (0), 3 does 1 (1), 10 does 8 (8). A blow that armour still swallows
+  whole (the share is 0) is the same `combat_miss` as ever, now with `reason: "armour"` in its payload, so a game or a sound
+  can tell it from a miss; the number shown is still "Miss" and the event tells the reason. Wrong values (above 1, below 0, not a number) are refused by the config's schema when the game starts and when an
+  export is made. Not applied online (the server has no armour).
 - **Floating damage numbers** - config `damage_numbers` (off by default): a number rises and fades over whoever is hit,
   bigger for crits, another colour for damage the player takes, "Miss" for a blocked hit; 2D and HD-2D rooms. Colours:
   `damage_number_colors` (`normal`, `crit`, `taken`: `[r, g, b]`). Freezes while paused; cleared on room change.
