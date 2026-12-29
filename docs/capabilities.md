@@ -37,6 +37,31 @@ without a line here.
   player and whoever has moved on the room's floors. Limits: not run online (a shared room with `show_when` is
   refused); lamps and fixtures attached to a structure ignore it; a malformed `show_when` fails the room's 3D (played in
   2D, like `cutaway`).
+  **Moving structures** (a gate that rises, a cart that rolls): `move` on a structure,
+  `{"to": {"x": m, "y": m, "up": m}, "seconds": s, "when": {"require_flags": [...], "forbid_flags": [...]}}`. The offsets are
+  in METRES from where the structure is placed (its own x and y are pixels); `when` is a `show_when`'s; it goes there over
+  `seconds` while the flags hold and back when they don't (a reversal goes on from where it is, at the same speed); a
+  `move` without `when` moves only by a game's call, `engine.hd2d.movers.move_structure(window, id, x=, y=, up=, seconds=)`
+  (all three left out: back to what its flags say; forgotten when the room is left or a save is loaded: only flags are
+  saved). Its floors and walls move with the picture every frame, so a gate opens the way where its lower edge clears the
+  head; routes, the minimap and who stands where take the new layout when the movement has ended. Whoever could stand
+  where it is going and could not once it is there (alive, shown, anything that walks: judged by its feet, whatever its height,
+  a guard that has not taken a step too; not a coin, a drop or a chest: under a closed gate they are there when it opens again)
+  holds it where it is until they step out, so a coming-down gate waits for them, for ever if they never do (nobody is crushed:
+  `structure_move_held` (`id`, `who`) is sent once for each wait, with one log line; listen for it, or lead people away first; a
+  gate that must shut whatever happens: hide and show it); those already stuck in it are not waited for, and when a movement
+  ends (or a room is entered or loaded with the gate shut on them) whoever cannot stand there is put on a free spot as `show_when` does, the player too, on the side of it they were on, and nobody while a cutscene runs (it may hold them in the air). Whoever walks, whoever the room has stood on a floor, and whoever has a person's behaviour (`Dialogue`, `Vendor`, `QuestGiver`, `NpcSchedule`, `SequencePlayer`) holds a gate; a pickup, a chest or a sign does not. People a cutscene left in a gate are put out once it is over. While a gate shuts, routes lead
+  through it until it is down; a deck rising under somebody goes on while they shuffle their feet. Only a structure's OWN
+  flags, when they change, take it back from a call; a frame of no length does nothing; `seconds: 0` goes there at once.
+  A room entered or loaded with its flags set starts at the moved place: no movement, no events. That happens in the room's first update, so a frame drawn between loading and that update shows the structures at their places. `structure_move_started`
+  (`id`, `to`) and `structure_move_finished` (`id`, `at`: "home", "moved" or "place") go to the event bus, one pair for each
+  movement (finished is sent a frame after it is there, late while somebody is in the way, and not at all when the room is
+  left meanwhile); a cutscene can `wait` the move's seconds. Away from its place a structure is drawn on its own (a few draw
+  calls: keep the number that stay moved small), at its place it is batched with the rest. Limits: no turning and nobody is
+  carried (a lift or cart under someone holds once it has risen a step, so it never carries them off); a solid floor stays solid down to the ground
+  when it rises (use an open deck, kind floor); a lamp (an entry of the scene's `lights`) never moves with it: a lantern that rises leaves its light where it was, and a lamp post's own lantern still lets its light out while it is drawn on its own; two structures pass through each
+  other; not run online (a shared room with a `move` is refused); no room edit or Studio form yet (write it in the room
+  file); a malformed `move` fails the room's 3D like `show_when`.
 - **Model sources** - the model catalogue, Studio's model picker and `place_structure` use the project's own `.glb` files;
   any folder holding `bundle_manifest.json` (an exported build kept inside the project) is never a model source, and a
   model there is refused; `mesh doctor` warns for a room's structure that already points into one. The catalogue notes
@@ -590,8 +615,8 @@ without a line here.
   many, or an amount of gold; the chance in percent); the conversation tester's pretend items. The picker
   searches as you type (Enter takes the first), and **+ New item** makes one there (a name, and what it is for: just an item,
   eat/drink, weapon, worn), used where it was asked for in the same undo step. A number that can't work is refused in words
-  beside its box, which keeps it to correct (a comma is a decimal point in every number box of Studio, `2,5`; `1,000` is
-  refused, as it could be a thousand or one); an item the project doesn't have, more of it than can be carried and an object
+  beside its box, which keeps it to correct (a comma is a decimal point in every number box of Studio, `2,5`; `1,500` and
+  `1.000` are refused, as they could be thousands); an item the project doesn't have, more of it than can be carried and an object
   with no picture (E doesn't reach one) are said, not refused. What a row can't show is named "made in the file" and kept as it is, also
   when a row beside it changes. Limits: a new item starts with its kind's defaults (the Items panel changes them); a setting
   written beside the behaviour in `behaviours`, or on the object itself, is named and not changed there; coin pictures (`DropTable` `coins`) are still typed as JSON.

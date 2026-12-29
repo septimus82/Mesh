@@ -173,15 +173,18 @@ def test_leaving_the_item_in_any_way_ends_putting_one_in_the_room(opened: Any) -
     before = len(s.project.scene()["entities"])
     ways = {"Esc": lambda: d.key(k.ESCAPE), "< Items": lambda: d.button("< Items"), "the button": lambda: d.button("Items..."),
             "Close": lambda: (d.button("< Items"), d.button("Close")), "another tab": lambda: d.button("Terrain"),
-            "Flags": lambda: d.button("Flags"), "undo": lambda: d.key(k.Z, k.MOD_CTRL), "Delete": lambda: d.button("Delete")}
+            "Flags": lambda: d.button("Flags"), "Lighting": lambda: d.button("Lighting"), "the picture browser": lambda: d.button("Choose picture..."),
+            "undo": lambda: d.key(k.Z, k.MOD_CTRL), "Delete": lambda: d.button("Delete")}
     for name, leave in ways.items():
         d.button("Objects")
         s.project.add_item(f"Rock {name}") if name == "undo" else None
         _armed(d, "gem")
         leave()
-        assert s.place_prefab is None, name
+        assert s.place_prefab is None and "Click on the map" not in s.message, (name, s.message)
+        if name in ("Esc", "another tab", "Flags", "Lighting", "the button"):
+            assert s.message == "Not placed.", (name, s.message)
         if name == "Esc":
-            assert s.panel == "item" and s.message == "Not placed."  # (that first; the next one leaves the item)
+            assert s.panel == "item"  # (that first; the next one leaves the item)
         d.click(*forms.spot(d, 230, 230))
         assert len(s.project.scene()["entities"]) == before, f"{name}: placed all the same"
         s.panel = "inspect"
@@ -194,6 +197,32 @@ def test_leaving_the_item_in_any_way_ends_putting_one_in_the_room(opened: Any) -
     s._after_change()
     d.click(*forms.spot(d, 230, 230))
     assert s.place_prefab is None and len(s.project.scene()["entities"]) == before
+
+
+def test_an_item_ready_to_be_placed_is_placed_as_it_is_now_or_not(opened: Any) -> None:
+    sign, other = "assets/sprites/starter_sign.png", "assets/sprites/starter_villager.png"
+    d = opened([{"id": "gem", "name": "Gem", "icon": sign}, {"id": "rag", "name": "Rag", "icon": "assets/sprites/gone.png"}])
+    s = d.studio
+    _armed(d, "gem")
+    d.type_into("item_called", "Ruby")
+    s.project.set_item("gem", picture=other)  # (as an AI's edit does, the form open)
+    s._after_change()
+    d.click(*forms.spot(d, 230, 230))
+    assert made(d, "Ruby")["sprite"] == other and s.message.startswith("Placed Ruby."), "its name and picture as they are now"
+    s.item_forms.open_items()
+    d.type_into("item_search", "ruby")
+    d.button("Put one in this room")
+    d.button("No picture")
+    assert s.place_prefab is None, "nothing to draw it with any more"
+    before = len(s.project.scene()["entities"])
+    d.click(*forms.spot(d, 330, 230))
+    assert len(s.project.scene()["entities"]) == before
+    s.item_forms.open_items()
+    forms.types(d, "rag", over=True)
+    d.key(d.arcade.key.ENTER)
+    assert "Its picture isn't in the project any more (assets/sprites/gone.png): choose another." in panel(d)
+    d.button("Put one in this room")
+    assert s.place_prefab is None and "Choose a picture first: the player can't pick up what isn't drawn." in panel(d)
 
 
 def test_the_list_is_found_again_as_it_was_left(opened: Any) -> None:
@@ -235,7 +264,9 @@ def test_a_damaged_room_is_said_and_ends_nothing(opened: Any) -> None:
     d.button("Rooms")
     for name in ("Village", "Moor"):
         d.button(name)
-        assert s.project.current == "start" and s.message.startswith(f"The room {name} can't be read") and not s.message_ok
+        path = f"packs/core_regions/scenes/{name.lower()}.json"
+        assert s.project.current == "start" and not s.message_ok and s.message == (
+            f"The room {name} can't be read. It was left as it is: repair or restore {path}. Still editing Start.")
     assert (root / "packs/core_regions/scenes/village.json").read_text(encoding="utf-8") == '{"name": '
 
 
