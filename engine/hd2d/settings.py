@@ -59,6 +59,17 @@ def _refused(where: str, said: str, unknown: Iterable[str] = ()) -> Hd2dSettings
 
 
 @dataclass(frozen=True)
+class Move:
+    """``move`` of a structure: it goes ``to`` (metres from where it is placed: x, y, up) over ``seconds`` while ``when``
+    (a ``show_when``: flags that must be set, flags that must be clear) holds, and back when it does not. No ``when``
+    (None): only a game's call (engine.hd2d.movers.move_structure) moves it."""
+
+    to: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    seconds: float = 1.0
+    when: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+
+
+@dataclass(frozen=True)
 class Structure:
     model: str  # project-relative path to a .glb
     x: float
@@ -76,6 +87,7 @@ class Structure:
     # (flags that must be set, flags that must be clear) for it to be there at all (``show_when`` in the room file, the
     # keys of an entity's ConditionalActivator); a hidden structure is neither drawn nor collided with. () and (): always
     show_when: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+    move: Move | None = None  # where it goes (and when): see Move
 
     def shown(self, get_flag: Callable[[str, bool], bool] | None) -> bool:
         """Whether the flags (``window.get_flag``) leave it there: the entities' own test (engine.scene_entity_gating)."""
@@ -241,6 +253,32 @@ def parse_show_when(raw: Any, where: str) -> tuple[tuple[str, ...], tuple[str, .
     return out[0], out[1]
 
 
+MOVE_LIMIT_M, MOVE_MAX_SECONDS = 1000.0, 60.0
+
+
+def parse_move(raw: Any, where: str) -> Move | None:
+    """A structure's ``move``: ``{"to": {"x": m, "y": m, "up": m}, "seconds": s, "when": {...}}``; offsets are in METRES from
+    where the structure is placed (its own x and y are pixels), ``when`` as ``show_when``. None or {} : none."""
+    if raw is None or raw == {}:
+        return None
+    if not isinstance(raw, dict):
+        raise _refused(where, "must be an object with to, seconds and when")
+    extra = set(raw) - {"to", "seconds", "when"}
+    if extra:
+        raise _refused(where, f"has unknown keys: {', '.join(sorted(extra))} (turning is not supported yet)", extra)
+    to = raw.get("to")
+    if not isinstance(to, dict) or set(to) - {"x", "y", "up"}:
+        raise _refused(f"{where}.to", f"must be an object with x, y and up, in metres (got {to!r})")
+    try:
+        offset = tuple(_number(to, key, f"{where}.to", 0.0, -MOVE_LIMIT_M, MOVE_LIMIT_M) for key in ("x", "y", "up"))
+    except Hd2dSettingsError as exc:
+        exc.args = (f"{exc.args[0]} (metres)",)
+        raise
+    seconds = _number(raw, "seconds", where, 1.0, 0.0, MOVE_MAX_SECONDS)
+    when = None if raw.get("when") is None else parse_show_when(raw["when"], f"{where}.when")
+    return Move((offset[0], offset[1], offset[2]), seconds, when)
+
+
 def _number(block: dict, key: str, where: str, default: float, lo: float | None = None, hi: float | None = None) -> float:
     value = block.get(key, default)
     if not _finite(value):
@@ -335,7 +373,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         where = f"settings.hd2d.structures[{i}]"
         if not isinstance(item, dict):
             raise _refused(where, "must be an object")
-        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway", "surface", "show_when"}
+        extra = set(item) - {"id", "model", "x", "y", "elevation", "rotation", "scale", "cutaway", "surface", "show_when", "move"}
         if extra:
             raise _refused(where, f"has unknown keys: {', '.join(sorted(extra))}", extra)
         model = item.get("model")
@@ -363,7 +401,7 @@ def parse_hd2d(raw: Any, *, map_size_px: tuple[float, float] | None = None, leni
         structures.append(Structure(model, _number(item, "x", where, 0.0), _number(item, "y", where, 0.0),
                                     _number(item, "elevation", where, 0.0), _number(item, "rotation", where, 0.0),
                                     _number(item, "scale", where, 1.0, 0.01, 100.0), sid, cutaway, surface,
-                                    show_when))
+                                    show_when, parse_move(item.get("move"), f"{where}.move")))
     ground = None
     if raw.get("ground") is not None:
         g = raw["ground"]
