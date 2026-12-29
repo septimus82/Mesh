@@ -632,6 +632,14 @@ without a line here.
   also refuses while an encounter set or a pack's variant names it. `template_plan` gives the same plan and `notices()`.
   Limits: no form yet; objects placed before this have no note and stay unconnected; a variant (`variant_id`) may set some of
   the settings on top (said); `mesh validate` doesn't read templates.
+- **Templates in Studio** - on every object one row says what it was made from: **Made from Wolf (7 in 3 rooms)**, or **Follows Wolf**; a click opens Wolf's page. **Make a
+  template from this...** makes one of anything placed, also of something placed from another template (a wolf begins as a Person): it is made from the new one then and that is
+  at once among the objects to place, saved or not. **Use this one's settings for every Wolf...** lists what this one has that the template hasn't, each with a tick, how many change and,
+  by name, who keeps their own (Health 14), what stays with each one (walking route, whom it follows); **Change them** does just that, one undo step over every room. **What it says**
+  isn't ticked at first. On one of the pieces a project starts with (Person, Sign), a template of its own is offered first, and it is said when every Person would look and act like this one.
+  **Templates...** (Objects tools) lists them with a search: rename, where they are, put one in this room, delete (it asks; what is placed stays). Looking changes nothing. The same edits
+  as `make_template`, `update_template`, `rename_template`, `remove_template`. Limits: objects placed before the template was made aren't found; the tabs of one that follows show empty boxes
+  where the template gives the value.
 - **Items panel** - Studio, Objects tools, **Items...**: the project's items with their pictures and a search; **+ New item**; a
   click opens an item's form: name, picture, what it is for, how much it heals / its attack / its defence, where it is worn
   (the game's `equipment_slots`), how many can be carried, and where it is used. **Put one in this room**: a click on the map

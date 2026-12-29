@@ -248,6 +248,7 @@ from engine.project_ops_quests import unlink_in as unlink_in
 from engine.project_ops_templates import MISSING as MISSING
 from engine.project_ops_templates import PLACE_KEYS as PLACE_KEYS
 from engine.project_ops_templates import PLACE_WHOLE as PLACE_WHOLE
+from engine.project_ops_templates import NothingToTake as NothingToTake
 from engine.project_ops_templates import Plan as Plan
 from engine.project_ops_templates import Setting as Setting
 from engine.project_ops_templates import Spot as Spot

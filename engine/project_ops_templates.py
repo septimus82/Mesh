@@ -41,6 +41,12 @@ from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug
 from engine.project_ops_quests import answers_of, free_id
 
 SPEC = project_data.DATA_FILES[project_data.PREFABS]
+
+
+class NothingToTake(OpError):
+    """The object has its template's settings already."""
+
+
 MISSING: Any = object()  # (a setting the object doesn't have)
 
 NEVER = frozenset({"id", "name", "x", "y", "elevation", "patrol_points", "patrol_speed", "placed_from", "prefab_id",
@@ -191,16 +197,14 @@ def add_template_to(doc: Doc, name: Any, source: Doc, packs: Mapping[str, str] |
     """``doc`` with a new template (last) made from the object ``source``: its settings but for who and where it is and what
     belongs to its place. Returns ``(document, id)``; the id is made from the name once and never changes, and isn't one
     an object's note still names (``named``: a template that was removed leaves copies that name it). ``heard``: answer ids
-    a quest listens to: the template's conversation doesn't take them (that quest stays with the original)."""
+    a quest listens to: the template's conversation doesn't take them (that quest stays with the original). A copy of another
+    template may become one of its own (whatever Studio places is a copy: a wolf begins as a Person); a tied object may not."""
     no_twins(doc)
     no_params(source)
     title = _name(name)
     if source.get("prefab_id"):
         raise OpError(f"This object already follows the template '{source.get('prefab_id')}': change that one, or place "
                       "an object from it.")
-    if source.get("placed_from"):
-        raise OpError(f"This object was made from the template '{source.get('placed_from')}' (update_template changes it "
-                      "from this object); a new template is made from an object that has none.")
     if title.lower() in _taken_names(doc):
         raise OpError(f"There is a template called '{title}' already: give the new one another name.")
     taken = {i for i, _e in templates_of(doc)} | set(packs or {}) | set(named)
@@ -362,6 +366,9 @@ def settings_of(entity: Doc, *, room_bound: bool = False) -> dict[str, Any]:
             for key, value in cfg.items():
                 if _bound(str(name), str(key)) is room_bound:
                     out[f"{name}.{key}"] = copy.deepcopy(value)
+    talk = out.get("Dialogue.dialogue")
+    if isinstance(talk, dict) and "speaker" in talk and talk["speaker"] == entity.get("name"):
+        del talk["speaker"]  # (who speaks is the object itself, as when nothing is said about it: its own name isn't a setting)
     return out
 
 
@@ -544,7 +551,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
     apply_settings(probe, [(s.label, settings_of(held_links).get(s.label, MISSING)) for s in found])
     plan = Plan(tid, str(entry.get("display_name") or tid), found, left, unlinked=without_links(probe, heard)[1])
     if not found and not left:
-        raise OpError(f"There is nothing to take: this object has the template '{plan.title}'s settings already.")
+        raise NothingToTake(f"There is nothing to take: this object has the template '{plan.title}'s settings already.")
     builds = [i for i, e in templates if any(e.get(k) == tid for k in _INHERITS)]
     for key, scene in rooms.items():
         every = entities(scene) if found else []

@@ -762,7 +762,8 @@ class Project:
         """Make a template from an object (``room``: default the current one; ``entity_id``: its id or unique name), and the
         template's id (made from the name once and never changed). The object is noted as made from it (``placed_from``), so
         ``update_template`` can change every copy later. Its place, name, height, walking route and what belongs to its room
-        aren't part of the template. One undo step."""
+        aren't part of the template. An object made from another template is made from this one then; one that follows a template
+        (``prefab_id``) is refused. One undo step."""
         key = room or self.current
         if key not in {k for k, _label, _path in self.rooms()}:
             raise ops.OpError(f"There is no room '{key}'.")
