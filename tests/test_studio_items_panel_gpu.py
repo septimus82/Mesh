@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from engine import optional_arcade
+from engine import optional_arcade, paths
 from tests import _studio_forms as forms
 from tests import test_studio_items_gpu as items_gpu
 from tests._studio_forms import ITEMS, Game, made, panel
@@ -142,8 +143,11 @@ def test_a_change_of_use_says_first_what_it_takes_away(opened: Any) -> None:
     assert dagger == want
     d.button("Accessory")
     assert _item(d, "Healing Dagger")["slot"] == "accessory"  # type: ignore[index]
+    d.type_into("item_amount", "2,5")
+    assert _item(d, "Healing Dagger")["effects"]["damage"] == 2.5  # type: ignore[index]
+    d.type_into("item_amount", "4")
     for key, text_, why in (("item_called", "Old Key", "There is already an item called 'Old Key'"),
-                            ("item_called", "", "An item needs a name."), ("item_amount", "strong", "Attack must be a number, like 5."),
+                            ("item_called", "", "An item needs a name."), ("item_amount", "strong", "Attack must be a number, like 2.5."),
                             ("item_carry", "0", "How many can be carried must be a whole number from 1")):
         d.type_into(key, text_)
         assert any(t.startswith(why) for t in panel(d)) and s._focusable[key].text == text_, (key, panel(d))
@@ -151,6 +155,112 @@ def test_a_change_of_use_says_first_what_it_takes_away(opened: Any) -> None:
         assert not any(t.startswith(why) for t in panel(d))
     d.key(k.ESCAPE)
     assert s.item_forms.listing(), "Esc: back to the list"
+
+
+def _armed(d: Any, item: str) -> None:
+    """The item's form open, "Put one in this room" clicked: a click on the map would place it."""
+    s = d.studio
+    if not s.item_forms.listing():
+        s.item_forms.open_items()
+    d.type_into("item_search", item)
+    d.button("Put one in this room")
+    assert s.place_prefab is not None and "Esc cancels" in s.message
+
+
+def test_leaving_the_item_in_any_way_ends_putting_one_in_the_room(opened: Any) -> None:
+    d = opened([{"id": "gem", "name": "Gem", "icon": "assets/sprites/starter_sign.png", "stackable": True, "max_stack": 9}])
+    s, k = d.studio, d.arcade.key
+    before = len(s.project.scene()["entities"])
+    ways = {"Esc": lambda: d.key(k.ESCAPE), "< Items": lambda: d.button("< Items"), "the button": lambda: d.button("Items..."),
+            "Close": lambda: (d.button("< Items"), d.button("Close")), "another tab": lambda: d.button("Terrain"),
+            "Flags": lambda: d.button("Flags"), "undo": lambda: d.key(k.Z, k.MOD_CTRL), "Delete": lambda: d.button("Delete")}
+    for name, leave in ways.items():
+        d.button("Objects")
+        s.project.add_item(f"Rock {name}") if name == "undo" else None
+        _armed(d, "gem")
+        leave()
+        assert s.place_prefab is None, name
+        if name == "Esc":
+            assert s.panel == "item" and s.message == "Not placed."  # (that first; the next one leaves the item)
+        d.click(*forms.spot(d, 230, 230))
+        assert len(s.project.scene()["entities"]) == before, f"{name}: placed all the same"
+        s.panel = "inspect"
+        s._rebuild()
+    assert _item(d, "Gem") is None
+    d.key(k.Z, k.MOD_CTRL)
+    _armed(d, "gem")
+    s.project.undo()  # (gone some other way: nothing is placed that isn't there)
+    s.project.remove_item("gem")
+    s._after_change()
+    d.click(*forms.spot(d, 230, 230))
+    assert s.place_prefab is None and len(s.project.scene()["entities"]) == before
+
+
+def test_the_list_is_found_again_as_it_was_left(opened: Any) -> None:
+    d = opened(items_gpu.MANY)
+    s = d.studio
+    s.item_forms.open_items()
+    forms.types(d, "thing")
+    d.button("Thing 30")
+    scroll = s.item_forms.last[1]
+    d.button("< Items")
+    assert scroll > 0 and (s._focusable["item_search"].text, s.panel_scroll) == ("thing", scroll) and "Thing 30" in panel(d)
+
+
+def test_a_damaged_room_is_said_and_ends_nothing(opened: Any) -> None:
+    from hd2d_studio_demo import WORLD
+
+    d = opened()
+    s, root = d.studio, d.studio.project.root
+    world = json.loads((root / WORLD).read_text(encoding="utf-8"))
+    for key, text in (("village", '{"name": '), ("moor", "[1]")):
+        path = f"packs/core_regions/scenes/{key}.json"
+        world["scenes"][key] = {**world["scenes"]["start"], "label": key.title(), "path": path}
+        (root / path).write_text(text, encoding="utf-8")
+    s.project.world["scenes"].update(world["scenes"])
+    s._rebuild()
+    s.item_forms.open_items()
+    d.button("Old Key")
+    assert {"Village: can't be read", "Moor: can't be read"} <= set(panel(d))
+    d.button("Delete")
+    assert any(t.startswith("It wasn't removed: Moor, Village can't be read") for t in panel(d)), panel(d)
+    assert _item(d, "Old Key") is not None
+    d.button("Flags")
+    assert s.panel == "flags"
+    d.button("Rooms")
+    for name in ("Village", "Moor"):
+        d.button(name)
+        assert s.project.current == "start" and s.message.startswith(f"The room {name} can't be read") and not s.message_ok
+    assert (root / "packs/core_regions/scenes/village.json").read_text(encoding="utf-8") == '{"name": '
+
+
+def test_an_item_put_on_a_terrace_stands_there(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.project_scaffold import create_project
+
+    monkeypatch.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
+    create_project(tmp_path / "high", "high", "hd2d_rpg")
+    doc = json.loads((tmp_path / "high" / ITEMS).read_text(encoding="utf-8"))
+    doc["items"][0]["icon"] = "assets/sprites/starter_sign.png"
+    (tmp_path / "high" / ITEMS).write_text(json.dumps(doc), encoding="utf-8")
+    d = forms.studio(tmp_path / "high")
+    try:
+        s = d.studio
+        world = d.window.hd2d_world
+        x, y, height = next((x / 2, y / 2, h) for y in range(4, 120) for x in range(4, 120)
+                            for h, _surface in world.heights_at(x / 2, y / 2)
+                            if h > 1.0 and all(any(abs(h - other) < 0.01 for other, _s in world.heights_at(x / 2 + dx, y / 2 + dy))
+                                               for dx in (-1.5, 1.5) for dy in (-1.5, 1.5)))
+        _armed(d, doc["items"][0]["name"])
+        assert s.hd2d.camera is not None
+        s.hd2d.camera.target = (x, y, height)
+        d.advance(2)
+        d.click(*d.screen((x, y, height)))
+        placed = s._entity(s.selected)
+        assert placed is not None and placed["behaviour_config"]["PickupCollectible"]["item_id"] == doc["items"][0]["id"], s.message
+        assert placed["elevation"] == pytest.approx(height * 32, abs=2)
+    finally:
+        d.close()
+        paths._project_changed()
 
 
 def test_pictures_can_be_left_without_losing_the_form(opened: Any) -> None:

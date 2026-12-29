@@ -258,8 +258,9 @@ class InspectorMixin:
         self._rebuild()
 
     def _flag_uses(self) -> dict[str, list[str]]:
-        rooms = {key: (label, self.project.scene(key)) for key, label, _path in self.project.rooms()}
-        return ops.flag_uses(rooms)
+        unread = self.project.unreadable_rooms()
+        return ops.flag_uses({key: (label, self.project.scene(key)) for key, label, _path in self.project.rooms()
+                              if key not in unread})
 
     def _image_size(self, rel: str) -> tuple[int, int] | None:
         image = self._image(str(self.project.root / rel)) if rel else None

@@ -515,7 +515,7 @@ without a line here.
   click opens an item's form: name, picture, what it is for, how much it heals / its attack / its defence, where it is worn
   (the game's `equipment_slots`), how many can be carried, and where it is used. **Put one in this room**: a click on the map
   places it to be picked up (it needs a picture). **Delete** is refused, with the places, while something uses it; undo brings a deleted
-  one back. A change of what it is for says first what the item would lose (its healing, where it is worn). **More** has the
+  one back (and while a room's file can't be read: "Village: can't be read"). A change of what it is for says first what the item would lose (its healing, where it is worn). **More** has the
   description, names what else the file holds for it (bonuses, layers, tags: kept, changed only in the file) and its id, which never
   changes. The same edits as `add_item`, `set_item` and `remove_item`; looking changes nothing.
 - **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;

@@ -163,6 +163,7 @@ class ItemForms:
         self.item: str | None = None  # the item whose form is open (its id)
         self.asking: tuple[str, str] | None = None  # a change of use that would lose something: the use, what is lost
         self.refused = ""  # why it wasn't deleted, or put in the room
+        self.last: tuple[str, int] = ("", 0)  # what the list was searched for and scrolled to when an item was opened
 
     # ---------------------------------------------------------------- the project's items
     def _items(self) -> tuple[list[Doc], str]:
@@ -578,7 +579,7 @@ class ItemForms:
         if self.studio.panel == "item":
             self.asking, asked = None, self.asking
             if asked is None:
-                self._list_items()
+                self._list_again()
                 return
         elif self.new is not None:
             self.new, self.studio._focus_after_build = None, "item_search"
@@ -593,6 +594,7 @@ class ItemForms:
 
     def _take(self, item: str) -> None:
         """The item picked, used where the picker was opened; refused there: back too, with the reason."""
+        self.last = (self.query, self.studio.panel_scroll) if self.listing() else self.last
         if not self._back()["choose"](item):
             why = self.studio.message
             self.studio._rebuild()
@@ -756,6 +758,17 @@ class ItemForms:
             self.pick["back"], self.pick["scroll"] = "inspect", 0
         self.studio._say("Click an item to change it. Esc closes the list.")
 
+    def _list_again(self) -> None:
+        """From an item back to the list as it was left: the same search, the same place."""
+        query, scroll = self.last
+        self._list_items()
+        self.query, self.studio.panel_scroll = query, scroll
+        self.studio._rebuild()
+
+    def gone(self, prefab: Doc | None) -> bool:
+        """Whether what is ready to be placed is an item that isn't there any more (undone, deleted)."""
+        return (prefab or {}).get("built_in") == "pickup" and not self._known(str((prefab or {}).get("id")))
+
     def open_item(self, item: str) -> bool:
         self.item, self.asking, self.refused = item, None, ""
         self.studio.panel, self.studio.panel_scroll = "item", 0
@@ -777,7 +790,7 @@ class ItemForms:
         """The open item: everything a person sets, each box an edit of its own."""
         studio = self.studio
         row = gui.UIBoxLayout(vertical=False, space_between=6)
-        row.add(studio._button("< Items", self.leave, width=90))
+        row.add(studio._button("< Items", self._list_again, width=90))
         rows.add(row)
         items, why = self._items()
         entry = next((e for e in items if e["id"] == self.item), None)
@@ -787,10 +800,10 @@ class ItemForms:
             return
         view = ops.item_view(entry)
 
-        def box(label: str, key: str, text: str, commit: Callable[[str], object], wide: int = 0) -> None:
+        def box(label: str, key: str, text: str, commit: Callable[[str], object], wide: int = 0, number: bool = False) -> None:
             line = gui.UIBoxLayout(vertical=False, space_between=4)
             line.add(studio._label(label, color=C_MUTED, size=10, width=LABEL_W))
-            line.add(studio._field(text, commit, width=wide or width - LABEL_W - 4, key=f"item_{key}"))
+            line.add(studio._field(text, commit, width=wide or width - LABEL_W - 4, key=f"item_{key}", number=number))
             rows.add(line)
             self._refused(rows, f"item_{key}", width)
 
@@ -801,7 +814,7 @@ class ItemForms:
         for pair in (uses[:2], uses[2:]):
             row = gui.UIBoxLayout(vertical=False, space_between=4)
             for use, title in pair:
-                row.add(studio._button(title, partial(self._choose_use, entry, use), width=half,
+                row.add(studio._button(title, partial(self._choose_use, use), width=half,
                                        style=S_ACTIVE if view["use"] == use else S_BUTTON))
             rows.add(row)
         if self.asking is not None:
@@ -812,10 +825,10 @@ class ItemForms:
             rows.add(row)
         if view["use"] in EFFECTS:
             label = EFFECTS[view["use"]][1]
-            box(label, "amount", "" if view["amount"] is None else str(view["amount"]), partial(self._set_amount, label), 80)
+            box(label, "amount", "" if view["amount"] is None else str(view["amount"]), partial(self._set_amount, label), 80, True)
         if view["use"] in ("weapon", "worn"):
             self._slot_rows(rows, view, width)
-        box("Can carry", "carry", str(view["carry"]), self._set_carry, 80)
+        box("Can carry", "carry", str(view["carry"]), self._set_carry, 80, True)
         rows.add(gui.UISpace(height=4))
         row = gui.UIBoxLayout(vertical=False, space_between=6)
         row.add(studio._button("Put one in this room", partial(self._place, view), width=170))
@@ -844,6 +857,7 @@ class ItemForms:
             space = gui.UISpace(width=60, height=60)
             studio._thumbs.append((space, str(studio.project.root / picture)))
             row.add(space)
+        lost = isinstance(picture, str) and not (studio.project.root / picture).is_file()
         buttons = gui.UIBoxLayout(vertical=True, space_between=4)
         buttons.add(studio._button("Choose picture...", partial(studio._open_picker_images, "Choose the item's picture", chosen,
                                                                 "item"), width=150))
@@ -851,12 +865,18 @@ class ItemForms:
                     studio._button("No picture", partial(chosen, None), width=150))
         row.add(buttons)
         rows.add(row)
-        rows.add(studio._label("Shown where it lies on the ground, and in these lists. The bag is a list of names.", color=C_MUTED,
-                               size=9, width=width))
+        rows.add(studio._label(f"Its picture isn't in the project any more ({picture}): choose another." if lost else
+                               "Shown where it lies on the ground, and in these lists. The bag is a list of names.",
+                               color=C_WARN if lost else C_MUTED, size=9, width=width))
 
-    def _choose_use(self, entry: Doc, use: str) -> None:
+    def _choose_use(self, use: str) -> None:
         """Another use: at once, unless it would take something away that was set; then that is said first."""
-        after = ops.find_item(ops.set_item_in({"items": [entry]}, entry["id"], use=use), entry["id"])
+        try:  # (the item as it is now: a box left by this very click has changed it)
+            entry = ops.find_item(self.studio.project.data_document(ITEMS), self.item)
+            after = ops.find_item(ops.set_item_in({"items": [entry]}, entry["id"], use=use), entry["id"])
+        except ops.OpError as err:
+            self._refuse(str(err))
+            return
         words = dict(EFFECTS.values())
         had, has = entry.get("effects") or {}, after.get("effects") or {}
         lost = [f"{words.get(name, name)} {value}" for name, value in had.items() if name not in has]
@@ -872,7 +892,7 @@ class ItemForms:
         try:
             amount = float(text.strip())
         except ValueError:
-            self.studio._say(f"{label} must be a number, like 5.", ok=False)
+            self.studio._say(f"{label} must be a number, like 2.5.", ok=False)
             return
         self._set(amount=int(amount) if amount.is_integer() else amount)
 
@@ -902,7 +922,8 @@ class ItemForms:
 
     def _place(self, view: Doc) -> None:
         """Arm it for a click in the room: an object with its picture that the player picks up."""
-        if not view["picture"]:
+        picture = view["picture"]
+        if not isinstance(picture, str) or not (self.studio.project.root / picture).is_file():
             self._refuse("Choose a picture first: the player can't pick up what isn't drawn.")
             return
         self.studio.arm_place({"id": view["id"], "display_name": view["name"], "built_in": "pickup",

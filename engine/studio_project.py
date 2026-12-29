@@ -205,12 +205,18 @@ class Project:
         """A room as stored: the shared player is a reference."""
         if key not in self.scenes:
             path = self.root / self.path(key)
-            raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"name": self.label(key), "entities": []}
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"name": self.label(key), "entities": []}
+                with ops.retired_ids(()):  # (an older room's missing ids are filled in as always, whenever it is read)
+                    room = ops.ensure_entity_ids(raw, key)
+                ids = _ids(key, room)
+            except (AttributeError, KeyError, OSError, TypeError, ValueError) as err:
+                raise ops.OpError(f"The room {self.label(key)} can't be read ({self.path(key)}: {err}). It was left as it is: "
+                                  "repair or restore that file.") from err
             if path.is_file():
                 self._seen_on_disk[self.path(key)] = path.stat().st_mtime
-            with ops.retired_ids(()):  # (an older room's missing ids are filled in as always, whenever it is read)
-                self.scenes[key] = ops.ensure_entity_ids(raw, key)
-            self.ids_seen.update(_ids(key, self.scenes[key]))
+            self.scenes[key] = room
+            self.ids_seen.update(ids)
             if key not in self._as_read:  # (the copy every undo step holds too, until the room is first changed)
                 self._as_read[key] = self._freeze(key, self.scenes[key])
         return self.scenes[key]
@@ -404,10 +410,21 @@ class Project:
                     found.append((str(entry.get("display_name") or entry.get("id") or "a template"), entry["entity"]))
         return found
 
+    def unreadable_rooms(self) -> list[str]:
+        """The rooms (their keys) whose file can't be read: what goes through every room says so of these and goes on."""
+        found = []
+        for key, _label, _path in self.rooms():
+            try:
+                self._room(key)
+            except ops.OpError:
+                found.append(key)
+        return found
+
     def _uses_of_items(self, keys: Iterable[str]) -> list[Doc]:
-        """Where ``keys``' rooms, the templates and the shared player name an item (``project_ops_data.item_uses``)."""
-        labels = {key: label for key, label, _path in self.rooms()}
-        return ops.item_uses({key: self._room(key) for key in keys}, labels, self._templates(), self.player)
+        """Where ``keys``' rooms (those that can be read), the templates and the shared player name an item
+        (``project_ops_data.item_uses``)."""
+        labels, unread = {key: label for key, label, _path in self.rooms()}, self.unreadable_rooms()
+        return ops.item_uses({key: self._room(key) for key in keys if key not in unread}, labels, self._templates(), self.player)
 
     def add_item(self, name: str, use: str = "nothing", amount: Any = ops._UNSET, slot: Any = ops._UNSET,
                  carry: Any = ops._UNSET, description: str = "", picture: str | None = None) -> str:
@@ -443,12 +460,23 @@ class Project:
         """Remove an item (its id or name). Refused, with the places, while a room still gives, asks for, sells, drops or
         holds it: a save of the game that holds one keeps it, but nothing can use it."""
         uses = self._uses_of_items(key for key, _label, _path in self.rooms())
-        self._edit_data(project_data.ITEMS, lambda doc: (ops.remove_item_from(doc, item_id, uses), None))
+
+        def without(doc: Doc) -> tuple[Doc, None]:
+            out, unread = ops.remove_item_from(doc, item_id, uses), [self.label(key) for key in self.unreadable_rooms()]
+            if unread:
+                raise ops.OpError(f"It wasn't removed: {', '.join(unread)} can't be read, so Mesh doesn't know whether something "
+                                  "there uses it. Repair or restore that room's file first.")
+            return out, None
+
+        self._edit_data(project_data.ITEMS, without)
 
     def item_uses(self, item_id: str) -> list[Doc]:
         """Every place that names the item ``item_id``, in all rooms, the templates and the shared player
-        (``project_ops_data.item_uses``): what keeps it from being removed."""
-        return [use for use in self._uses_of_items(key for key, _label, _path in self.rooms()) if use["item"] == item_id]
+        (``project_ops_data.item_uses``): what keeps it from being removed. A room that can't be read is one too
+        ("Village: can't be read"): it may name it."""
+        uses = [use for use in self._uses_of_items(key for key, _label, _path in self.rooms()) if use["item"] == item_id]
+        return uses + [{"item": item_id, "place": f"{self.label(key)}: can't be read", "who": self.label(key), "kind": "unread",
+                        "count": 1} for key in self.unreadable_rooms()]
 
     def item_warnings(self, rooms: Iterable[str] | None = None) -> list[str]:
         """What looks wrong about how ``rooms`` (default: all) use the items, in plain words: an item that isn't there, one

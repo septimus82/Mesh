@@ -520,6 +520,7 @@ class Studio(InspectorMixin, SoundMixin):
             self._say(f"{self.message} Correct the box, or click it and press Esc to put back what it was; until then "
                       "nothing else is done.", ok=False)
             return
+        self._stop_placing_item()
         if tab != self.left_tab:
             self.left_tab, self.left_scroll = tab, 0
         self.show_left, self._compact_side = True, "left"
@@ -672,6 +673,11 @@ class Studio(InspectorMixin, SoundMixin):
     def switch_room(self, key: str) -> None:
         if not self._settle_fields():
             return
+        try:
+            self.project.scene(key)
+        except ops.OpError as err:  # (its file is damaged: the room being edited stays)
+            self._say(f"{err} Still editing {self.project.label(self.project.current)}.", ok=False)
+            return
         left = self.project.current
         kept = (self.selected, self.place_prefab, self.stroke, self.lighting.light, self.panel, self.tool, list(self.cam),
                 self.zoom)
@@ -722,6 +728,7 @@ class Studio(InspectorMixin, SoundMixin):
     def undo(self) -> None:
         if not self._settle_fields():
             return
+        self._stop_placing_item()
         if self.hd2d.brush.cancel_stroke("Stroke cancelled (undo): the ground is as it was."):  # mid-stroke: only that
             return
         if self.hd2d.river.cancel_edit("River edit cancelled (undo): the river is as it was."):
@@ -738,6 +745,7 @@ class Studio(InspectorMixin, SoundMixin):
     def redo(self) -> None:
         if not self._settle_fields():
             return
+        self._stop_placing_item()
         try:
             redone = self.project.redo()
         except ops.OpError as err:  # (#462 S4: a room's map file couldn't be written again: nothing redone)
@@ -756,6 +764,13 @@ class Studio(InspectorMixin, SoundMixin):
             target = self.selected
             self.selected = None
             self._edit(lambda s: ops.remove_entity(s, target), f"Deleted {name}.")
+
+    def _stop_placing_item(self) -> bool:
+        """End "Put one in this room" (engine.studio_items), if it is on; whether it was."""
+        if (self.place_prefab or {}).get("built_in") != "pickup":
+            return False
+        self.place_prefab = None
+        return True
 
     def arm_place(self, prefab: dict[str, Any]) -> None:
         self._flush_fields()
@@ -1553,6 +1568,8 @@ class Studio(InspectorMixin, SoundMixin):
     def _rebuild(self) -> None:
         if self.mode != "edit":
             return
+        if self.panel != "item" or self.item_forms.gone(self.place_prefab):
+            self._stop_placing_item()  # (it is armed from its form: whatever leaves that ends it)
         self.ui.clear()
         self._fields, self._focusable, self._says_beside = [], {}, set()
         self._windows, self._rows_as_of = {}, None
@@ -2939,6 +2956,9 @@ class Studio(InspectorMixin, SoundMixin):
             self._close_choice("cancel")
         elif symbol == k.ESCAPE and self.panel == "route":
             self.routes.finish_route()
+        elif symbol == k.ESCAPE and self._stop_placing_item():
+            self._rebuild()
+            self._say("Not placed.")
         elif symbol == k.ESCAPE and self.panel in ("pick_item", "item"):
             self.item_forms.leave()
         elif symbol == k.ESCAPE and self.panel == "pick_image":
