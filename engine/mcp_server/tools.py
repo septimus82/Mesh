@@ -613,7 +613,7 @@ def _owned_ops(root: str, held: Any) -> Any:
         try:  # (a project that can't be read isn't "no uses found": refused, naming the file, nothing written)
             return authoring_session.open_project(root).quest_uses(payload, unread=True)
         except authoring.ChangeError as err:
-            raise OpError(f"{err} Nothing was written.") from err
+            raise OpError(f"{err.reason} Nothing was written.") from err
 
     if isinstance(held, Ownership):
         return AIOps(base_dir=root, owner=held, quest_uses_of=uses)

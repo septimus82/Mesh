@@ -128,7 +128,7 @@ def test_a_project_that_cant_be_read_refuses_naming_the_file(tmp_path: Path, wha
     target = _damage(root, what)
     before = _digest(root)
     result = _delete(root, "wolf")
-    assert result["results"][0]["ok"] is False and Path(target).name in _text(result["results"][0]["message"])
+    assert result["results"][0]["ok"] is False and Path(target).name in _text(result["results"][0]["message"]) and "Change 0" not in _text(result)
     assert _digest(root) == before
     mixed = tools.apply_ops([{"type": "delete_quest_definition", "quest_id": "wolf"},
                              {"type": "edit_quest", "quest_id": "o", "patch": {"description": "Y"}}], root=str(root))
@@ -162,7 +162,6 @@ def _validated(root: Path) -> list[str]:
     return [w for w in result["data"]["warnings"] if "names the quest" in w]
 
 
-@pytest.mark.fast
 def test_validation_says_a_quest_nobody_has_and_the_cli_says_the_same(tmp_path: Path) -> None:
     root = _project(tmp_path, "gone", LISTED, giver="wolf")
     assert _validated(root) == []
@@ -183,3 +182,35 @@ def test_validation_names_only_exact_references(tmp_path: Path) -> None:
                              "behaviour_config": {"Interactable": {"requires_flag": "quest_ghost_done", "quest": "ghost"}}})
     (root / ROOM).write_bytes(json.dumps(room).encode("utf-8"))
     assert _validated(root) == []
+
+
+def _world_path(root: Path) -> Path:
+    return root / WORLD
+
+
+def test_a_world_scene_key_is_not_silently_given_another_path(tmp_path: Path) -> None:
+    root = _project(tmp_path, "world", LISTED)
+    key = next(iter(json.loads(_world_path(root).read_text(encoding="utf-8"))["scenes"]))
+    before = _digest(root)
+    same = tools.apply_ops([{"type": "add_world_scene", "scene_key": key, "path": ROOM}], root=str(root))
+    assert same["results"][0]["ok"] is True and _digest(root) == before
+    other = tools.apply_ops([{"type": "add_world_scene", "scene_key": key, "path": "scenes/other.json"}], root=str(root))
+    assert other["results"][0]["ok"] is False and key in other["results"][0]["message"] and _digest(root) == before
+    new = tools.apply_ops([{"type": "add_world_scene", "scene_key": "fresh", "path": "scenes/fresh.json"}], root=str(root))
+    assert new["results"][0]["ok"] is True
+    linked = tools.apply_ops([{"type": "link_world_scenes", "from_key": key, "to_key": "nowhere"}], root=str(root))
+    assert linked["results"][0]["ok"] is True and "no scene 'nowhere'" in linked["results"][0]["message"]
+
+
+def test_two_cutscenes_with_one_id_refuse_update_and_delete(tmp_path: Path) -> None:
+    root = _project(tmp_path, "cuts", LISTED)
+    step = {"type": "wait", "duration": 1}
+    (root / "cutscenes.json").write_bytes(json.dumps({"cutscenes": [{"id": "c", "steps": [step]}, {"id": "c", "steps": [step]},
+                                                                   {"id": "d", "steps": [step]}]}).encode("utf-8"))
+    before = _digest(root)
+    for op in ({"type": "update_cutscene", "id": "c", "steps": [step, step]},
+               {"type": "delete_cutscene", "id": "c"}):
+        result = tools.apply_ops([op], root=str(root))["results"][0]
+        assert result["ok"] is False and "2 cutscenes are called 'c'" in result["message"]
+        assert _digest(root) == before
+    assert tools.apply_ops([{"type": "delete_cutscene", "id": "d"}], root=str(root))["results"][0]["ok"] is True

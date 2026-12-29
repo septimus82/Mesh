@@ -244,6 +244,14 @@ class AIOps:
             raise ValueError(f"Cutscene file 'cutscenes' must be an array: {path}")
         return path, payload
 
+    @staticmethod
+    def _twin_cutscenes(payload: dict[str, Any], cutscene_id: str) -> AIOpsResult | None:
+        """The refusal when two cutscenes have the id (which one is meant can't be told; as the quests say it)."""
+        twins = sum(1 for e in payload.get("cutscenes") or [] if isinstance(e, dict) and e.get("id") == cutscene_id)
+        if twins > 1:
+            return AIOpsResult(False, f"{twins} cutscenes are called '{cutscene_id}'; use an id. Nothing was written.")
+        return None
+
     def _save_cutscene_store(self, path: Path, payload: dict[str, Any]) -> None:
         _write_json(path, payload)
 
@@ -520,6 +528,11 @@ class AIOps:
     ) -> AIOpsResult:
         world_file, world = self._load_world_json(world_path)
         scenes = world.setdefault("scenes", {})
+        held = scenes.get(scene_key)
+        if isinstance(held, dict) and held.get("path") != path:
+            return AIOpsResult(False, f"The world already has a scene '{scene_key}' (path {held.get('path')}); it was left as it is.")
+        if isinstance(held, dict):
+            return AIOpsResult(True, f"World scene '{scene_key}' is already there", {"scene_key": scene_key, "world_path": str(world_file)})
         scenes[scene_key] = {
             "path": path,
             "label": label or scene_key,
@@ -550,7 +563,9 @@ class AIOps:
         if bidirectional:
             _append(to_key, from_key, via)
         self._save_world_json(world_file, world)
-        return AIOpsResult(True, f"Linked {from_key}->{to_key}", {"world_path": str(world_file)})
+        unknown = [k for k in (from_key, to_key) if k not in (world.get("scenes") or {})]
+        warning = "".join(f" Warning: the world has no scene '{k}'." for k in unknown)
+        return AIOpsResult(True, f"Linked {from_key}->{to_key}{warning}", {"world_path": str(world_file)})
 
     def set_world_start(
         self,
@@ -689,6 +704,8 @@ class AIOps:
         cutscenes_path: str | None = None,
     ) -> AIOpsResult:
         path, payload = self._load_cutscene_store(cutscenes_path)
+        if (twins := self._twin_cutscenes(payload, cutscene_id)) is not None:
+            return twins
         steps = steps or []
         cutscene_list = payload.setdefault("cutscenes", [])
         verb = "Added"
@@ -707,6 +724,8 @@ class AIOps:
 
     def delete_cutscene(self, cutscene_id: str, *, cutscenes_path: str | None = None) -> AIOpsResult:
         path, payload = self._load_cutscene_store(cutscenes_path)
+        if (twins := self._twin_cutscenes(payload, cutscene_id)) is not None:
+            return twins
         cutscene_list = payload.get("cutscenes") or []
         for idx, entry in enumerate(cutscene_list):
             if isinstance(entry, dict) and entry.get("id") == cutscene_id:
