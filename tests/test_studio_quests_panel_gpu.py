@@ -279,6 +279,9 @@ def test_it_fits_the_smallest_window(opened: Any) -> None:
     d.button("Wolf")
     d.type_into("quest_gold", "7")
     d.button("+ Step")
+    forms.types(d, "Tell the smith", over=True)
+    d.key(d.arcade.key.ENTER)
+    assert _quests(d)[-1]["stages"][1]["title"] == "Tell the smith", "a new step is in view, its title ready to type"
     d.button("Take it out")
     d.button("Leave it as it is")
     d.button("> More")

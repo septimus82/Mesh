@@ -600,6 +600,8 @@ class QuestForms:
                                    "the file.", color=C_WARN, size=9, width=width))
         for i, stage in enumerate(stages):
             title = _words(stage.get("title")) or f"Step {i + 1}"
+            if i == self.step:
+                rows.anchor("quest_step")
             rows.add(studio._button(f"{i + 1}. {_short(title, 24)} ({_short(self._done_words(stage), 20)})", partial(self._open_step, i),
                                     width=width, style=S_ACTIVE if i == self.step else S_BUTTON))
             if i == self.step:
@@ -609,13 +611,15 @@ class QuestForms:
 
     def _open_step(self, index: int) -> None:
         self.step, self.flag_step, self.asking, self.refused = None if self.step == index else index, False, None, None
+        self.studio._scroll_to = "quest_step"
         self.studio._rebuild()
 
     def _add_step(self) -> None:
         stages = self._stages()
         if self._change("steps", "A new step: say what the player has to do.", lambda: self.studio.project.set_quest(
                 str(self.quest), steps=[*map(_same, stages), {"title": f"Step {len(stages) + 1}"}])):
-            self.step, self.flag_step, self.studio._focus_after_build = len(stages), False, "quest_step"
+            self.step, self.flag_step = len(stages), False
+            self.studio._scroll_to, self.studio._focus_after_build = "quest_step", "quest_step"
             self.studio._rebuild()
 
     def _step(self, rows: Rows, i: int, stage: Doc, width: int) -> None:
@@ -630,6 +634,7 @@ class QuestForms:
             rows.add(studio._label(f"  Log says: {IN_FILE}.", color=C_MUTED, size=9, width=width))
         else:
             self._box(rows, "  Log says", "log", _words(stage.get("text")), partial(write, "text"), width)
+        rows.anchor("quest_done")
         rows.add(studio._label("  Done when", color=C_MUTED, size=10))
         kind, value = ops.done_of(stage)
         if kind == "other":
@@ -704,7 +709,7 @@ class QuestForms:
         return [Option(name, partial(finish, name), f"In {', '.join(dict.fromkeys(rooms))}") for name, rooms in self._beaten().items()]
 
     def _choose_flag(self) -> None:
-        self.flag_step, self.studio._focus_after_build = True, "quest_done_flags"
+        self.flag_step, self.studio._scroll_to, self.studio._focus_after_build = True, "quest_done", "quest_done_flags"
         self.studio._rebuild()
 
     def _set_flags(self, text: str) -> None:
