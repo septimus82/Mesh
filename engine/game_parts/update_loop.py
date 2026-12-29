@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import engine.optional_arcade
+from engine import gl_checks
 from engine.encounter_debug import get_encounter_debug_lines
 from engine.game_runtime import tick as game_tick
 from engine.logging_tools import get_logger
@@ -51,6 +52,7 @@ def _draw_debug_overlay(self) -> None:
 def on_draw(self) -> None:
     self.perf_stats.mark_draw_start()
     game_tick.on_draw(self)
+    gl_checks.frame(self.player_hud)
     self.perf_stats.mark_draw_end()
 
 

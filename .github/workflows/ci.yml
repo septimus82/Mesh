@@ -18,6 +18,7 @@ concurrency:
 env:
   PIP_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
   PIP_BUILD_CONSTRAINT: ${{ github.workspace }}/tooling/ci_constraints.txt
+  MESH_GL_CHECK: "1"  # every OpenGL call is checked in CI, in tools too (engine/gl_checks.py)
 
 jobs:
   arcade3-canary:
