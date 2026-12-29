@@ -171,7 +171,7 @@ def test_the_form_says_what_is_missing_and_makes_it_in_one_undo_step(panel: rows
     panel.boxes["errand_gold"][1]("-3")
     refused("Gold can't be below 0")
     panel.boxes["errand_gold"][1]("20")
-    assert not any("below 0" in w for w in panel.words), "said until something else is typed"
+    assert studio.message_ok and not any("below 0" in w for w in panel.words), "said until something else is typed"
     _click(panel, "+ Item")
     studio.item_forms.query = "rusty"
     studio.item_forms.take_first()

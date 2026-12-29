@@ -371,6 +371,7 @@ class QuestForms:
         form.update({box: text, "why": ""})
         if said:
             self.studio._rebuild()
+            self.studio._say("Changed. Click Make it when it is all there.")
 
     def _fill_in(self, **chosen: Any) -> bool:
         if self.errand is not None:
