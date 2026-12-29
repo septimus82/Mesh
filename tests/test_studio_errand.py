@@ -197,15 +197,21 @@ def test_somebody_made_from_a_template_keeps_what_the_template_says(project: Pro
         "name": "Smith", "tag": "npc", "behaviours": ["Dialogue", "Health"], "behaviour_config": {
         "Health": {"max_hp": 7}, "Dialogue": {"once": False, "dialogue": {"start": "root", "nodes": {"root": {"text": "Hot work."}}}}}}}
     try:
-        file.write_text(json.dumps([*json.loads(held), talks]), encoding="utf-8")
+        old = {"id": "old_kind", "display_name": "Old", "tags": [], "entity": {"name": "Old", "behaviours": ["Dialogue"], "behaviour_config": {
+            "Dialogue": {"dialogue_text": "Listen."}}}}
+        file.write_text(json.dumps([*json.loads(held), talks, old]), encoding="utf-8")
         with using_content_roots(project_content_roots(project.root)):
             get_prefab_manager().load(force=True)
-            project.edit_scene(lambda s: {**s, "entities": [*s["entities"], {"id": "made", "prefab_id": "smith_kind", "x": 1, "y": 1}]})
+            project.edit_scene(lambda s: {**s, "entities": [*s["entities"], {"id": "made", "prefab_id": "smith_kind", "x": 1, "y": 1},
+                                                            {"id": "listen", "prefab_id": "old_kind", "x": 9, "y": 1}]})
+            with pytest.raises(ops.OpError, match="What Old says is made in the file"):
+                project.add_errand("listen", "Wolf Pelt")
             quest = project.add_errand("made", "Wolf Pelt")
             seen, errand = with_prefab(ops.find_entity(project.scene(), "made")), project.errand_of(quest)
         nodes = seen["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]
         assert nodes["root"] == {"text": "Hot work."} and {n["text"] for n in nodes.values()} >= {"Can you bring me Wolf Pelt?", "Thank you!"}
         assert seen["behaviour_config"]["Health"] == {"max_hp": 7} and errand.who == "Smith"
+        assert ops.find_quest(project.data_document(QUESTS), quest)[2]["stages"][0]["text"] == "Bring Wolf Pelt to Smith."
     finally:
         file.write_bytes(held)
         get_prefab_manager().load(force=True)
