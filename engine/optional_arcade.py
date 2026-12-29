@@ -80,6 +80,9 @@ if HAS_ARCADE and not ARCADE_PROBLEM:
         import arcade.gl as _arcade_gl
     except ImportError:
         _arcade_gl = None
+    from . import gl_checks
+
+    gl_checks.install()  # (after arcade: whatever was set before pyglet loaded, and whoever loaded it)
     from pyglet.media.drivers.base import AbstractAudioPlayer
 
     # A game that asked for more (before importing the engine) keeps it.
