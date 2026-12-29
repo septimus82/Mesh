@@ -389,8 +389,8 @@ class Project:
         mine = [n for n, entry in enumerate(held if isinstance(held, list) else [])
                 if isinstance(entry, dict) and entry.get("id") == ops.PLAYER_PREFAB]
         if mine:  # (an entry of the player twice, by hand: the change goes into each, each keeping its other fields)
-            if all(held[n].get("entity") == self.player for n in mine):
-                return doc
+            if not self.player_dirty or all(held[n].get("entity") == self.player for n in mine):
+                return doc  # (nobody changed the player: not a byte of either entry is written)
             out = copy_json(doc)
             for n in mine:
                 out["prefabs"][n] = {**held[n], "entity": copy_json(self.player)}

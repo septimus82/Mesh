@@ -801,6 +801,30 @@ def test_two_player_entries_both_get_the_players_change_and_it_is_said_once(root
         "assets/sprites/other.png"]
 
 
+def test_two_different_player_entries_are_left_alone_until_the_player_changes(root: Path) -> None:
+    entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    twin = copy.deepcopy(entries[0])
+    twin["entity"]["scale"] = 3.0  # (the second differs from the first)
+    (root / PREFABS).write_text(json.dumps([*entries, twin], indent=2) + "\n", encoding="utf-8")
+    start = (root / PREFABS).read_bytes()
+    project = _open(root)
+    assert not project.is_dirty  # (just opened: nothing to save)
+    a, _b = _place(project, 2)  # a room edit only
+    project.save()
+    assert (root / PREFABS).read_bytes() == start  # (both player entries, and the whole file, byte for byte)
+    _do(project, {"op": "set_entity_fields", "entity_id": a, "fields": {"scale": 2.0}})
+    _do(project, {"op": "update_template", "template": "person", "entity_id": a})  # a template only
+    project.save()
+    after = json.loads((root / PREFABS).read_text(encoding="utf-8"))
+    assert [e for e in after if e["id"] == "player"] == [entries[0], twin]  # (each exactly as it was)
+    assert next(e for e in after if e["id"] == "person")["entity"]["scale"] == 2.0
+    player = next(e for e in project.scene()["entities"] if e.get("tag") == "player")
+    project.edit_scene(lambda s: ops.set_picture(s, player["id"], "assets/sprites/hero.png"))
+    project.save()  # now the player changed: both have it
+    both = [e for e in json.loads((root / PREFABS).read_text(encoding="utf-8")) if e["id"] == "player"]
+    assert len(both) == 2 and all(e["entity"]["sprite"] == "assets/sprites/hero.png" for e in both)
+
+
 def test_a_behaviour_with_its_settings_beside_its_name_is_refused_in_words(root: Path) -> None:  # r2 P2-1
     project = _open(root)
     a, _b = _place(project, 2)

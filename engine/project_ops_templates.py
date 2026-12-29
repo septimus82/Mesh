@@ -105,7 +105,7 @@ def templates_of(doc: Doc) -> list[tuple[str, Doc]]:
 def no_twins(doc: Doc) -> None:
     """A change to the templates is refused while two of them have one id (the game uses one of them; which one an edit would
     mean isn't known). Saving a player's change and the rooms still works: only an edit of the templates is refused."""
-    ids = [i for i, _e in templates_of(doc)]
+    ids = [i for i, _e in templates_of(doc) if i != PLAYER_PREFAB]  # (the player isn't a template: saving handles two of it)
     twice = next((i for i in ids if ids.count(i) > 1), None)
     if twice is not None:
         raise OpError(f"{SPEC.rel} has two templates with the id '{twice}', so a template can't be changed until one of them is "
