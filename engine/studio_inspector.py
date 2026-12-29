@@ -1056,7 +1056,7 @@ class InspectorMixin:
         rows.add(self._label("Lines", bold=True, size=11))
         for node_id in order:
             node = nodes[node_id]
-            flow = " ?" if node.get("choices") else (f" > {number[node['next']]}" if node.get("next") in number else " (end)")
+            flow = " (asks)" if node.get("choices") else (f" > {number[node['next']]}" if node.get("next") in number else " (end)")
             text = f"{number[node_id]}. {_short(node.get('text', ''), 30)}{flow}"
             rows.add(self._button(text, partial(self._select_line, node_id), width=width,
                                   style=S_ACTIVE if node_id == self.dlg_line else S_BUTTON))
