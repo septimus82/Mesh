@@ -73,6 +73,12 @@ def members(doc: Any, spec: DataFile) -> list[tuple[str, str | None, Doc]]:
     return []
 
 
+def keys_of(doc: Any, spec: DataFile) -> set[str]:
+    """Every name an object holding the entries by id has (whatever it holds under it: a null, a number); none for a list."""
+    found = doc.get(spec.key) if isinstance(doc, dict) else None
+    return {str(k) for k in found} if spec.keyed and isinstance(found, dict) else set()
+
+
 def entries(doc: Any, spec: DataFile) -> list[Doc]:
     """The entries of ``doc`` that have an id, each with it (one held by its key in an object holding them by id, with no
     id of its own, comes as a copy that has it)."""
@@ -88,7 +94,10 @@ def add_entries(doc: Doc, spec: DataFile, new: list[Doc]) -> None:
             continue
         found = doc.get(spec.key)
         if isinstance(found, dict):
-            found[entry["id"]] = entry
+            name, n = entry["id"], 2
+            while name in found:  # (a name something holds already, a null too, is never written over: the entry keeps its id)
+                name, n = f"{entry['id']}_{n}", n + 1
+            found[name] = entry
         else:
             doc.setdefault(spec.key, []).append(entry)
         held.add(entry["id"])
@@ -277,7 +286,14 @@ def _splice(text: str, spec: DataFile, put: dict[str, Doc], drop: set[str], adde
         else:
             shown = text[s:e]
         pieces.append([shown, None if last else text[e:spans[n + 1][0]]])
-    pieces += [[(json.dumps(i) + ": " if keyed else "") + render(put[i], i if keyed else None), None] for i in added]
+    if keyed:
+        twice = next((i for i in added if i in {k for k in keys if k is not None}), None)
+        if twice is not None:  # (a name the file has since got from something else: never written twice, never over it)
+            raise EntryClash(f"{spec.rel} has an entry named '{twice}' that something else added since Studio read the file, "
+                             "and the one made here would have been written under the same name, so nothing was written. "
+                             "Add it again under another name, or reopen the project.")
+    pieces += [[(json.dumps(i, ensure_ascii=False) + ": " if keyed else "") + render(put[i], i if keyed else None), None]
+               for i in added]
     default = next((p[1] for p in pieces if p[1]), None) or ("," + (new_line + base if unit is not None or not spans else " "))
     lead = text[start + 1:spans[0][0]] if spans else (new_line + base)
     trail = text[spans[-1][1]:close] if spans else (new_line + line_indent)

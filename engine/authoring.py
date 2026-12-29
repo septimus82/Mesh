@@ -657,7 +657,8 @@ def _item_lines(before: Doc, after: Doc) -> list[str]:
     return lines + [f"Removed item: {e.get('name') or i}" for i, e in old.items() if i not in new]
 
 
-_QUEST_WORDS = {"auto_start": "starts as the game starts", "stages": "steps", "set_flags": "flags at the end"}
+_QUEST_WORDS = {"auto_start": "starts as the game starts", "stages": "steps", "set_flags": "flags at the end",
+                "start_flags": "flags at the start"}
 
 
 def _quest_lines(before: Doc, after: Doc) -> list[str]:
@@ -669,7 +670,7 @@ def _quest_lines(before: Doc, after: Doc) -> list[str]:
     lines = [f"Removed quest: {e.get('title') or i}" for i, e in old.items() if i not in new]
     for i, e in new.items():
         if i in old and old[i] != e:
-            lines.append(f"Changed quest: {e.get('title') or i} ({'; '.join(_quest_changes(old[i], e))})")
+            lines.append(f"Changed quest: {e.get('title') or i} ({'; '.join(_quest_changes(old[i], e)) or 'empty fields taken away'})")
     return lines + [f"New quest: {e.get('title') or i}" for i, e in new.items() if i not in old]
 
 
@@ -700,6 +701,13 @@ def _quest_changes(old: Doc, new: Doc) -> list[str]:
                             note(f"step '{s.get('title') or i}' {field}", before[i].get(field), s.get(field))
             if [s["id"] for s in was if s["id"] in after] != [s["id"] for s in now if s["id"] in before]:
                 changed.append("the steps are in a new order")
+        elif key == "stages" and isinstance(was, list) and isinstance(now, list):  # (steps with no id of their own: by title)
+            titles = lambda steps: [str(s.get("title") or "a step") if isinstance(s, dict) else "?" for s in steps]  # noqa: E731
+            gone = [t for t in titles(was) if t not in titles(now)]
+            removed += [f"removes step '{t}'" for t in gone]
+            added += [f"adds step '{t}'" for t in titles(now) if t not in titles(was)]
+            if not gone and titles(was) == titles(now):
+                changed.append("a step changed")
         elif key == "reward" and isinstance(was or {}, dict) and isinstance(now or {}, dict):
             for part in [*(now or {}), *(k for k in (was or {}) if k not in (now or {}))]:
                 if (was or {}).get(part) != (now or {}).get(part):

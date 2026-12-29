@@ -214,9 +214,13 @@ def start_stage(
         if callable(getter):
             if not can_activate_quest(getter, quest):
                 return
+    first_start = state.get("status") == "inactive"
     state["status"] = "active"
     state["current_stage"] = stage["id"]
     state["awaiting_stage"] = None
+    if first_start:  # (``start_flags``: set as the quest starts, the way ``reward.set_flags`` is as it ends)
+        for flag, value in (quest.get("start_flags") or {}).items():
+            manager.window.set_flag(flag, bool(value))
     if source != "auto":  # (a quest starting on its own at load isn't progress; one moving on was stamped as it did)
         touch(manager, state)
     _emit(

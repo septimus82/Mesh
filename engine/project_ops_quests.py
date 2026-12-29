@@ -15,8 +15,11 @@ one the quest has keeps that step's other fields. A trigger a form doesn't know 
 replaced by ``link_answer``: it refuses and names it.
 
 ``link_answer`` gives an answer of a conversation a fixed id (an id it has already is kept), and the quest listens for
-that id (not for the person's name or the answer's words): the first step starts on it, or a step is finished by it; the
-answer also sets the flag ``<quest>_started`` or, on the last step, ``<quest>_done``.
+that id (not for the person's name or the answer's words): the first step starts on it, or a step is finished by it. The
+answer sets no flag: the quest does (``start_flags`` as it starts, ``reward.set_flags`` as it ends); the first link gives a
+quest that has none of its own ``<quest>_started`` and ``<quest>_done``, true whoever starts it, and unlinking leaves them.
+A link is exactly the trigger Mesh writes (``{"type": "dialogue_choice", "payload": {"choice_id": ...}}``): any other trigger
+of a step (an answer of one person, a zone, a counter) is named and left as it is.
 
 Also here: where quests are named by behaviours (``QUEST_SETTINGS``), where quest steps and event filters name an item
 (``quest_item_uses``, counted with the places items are used), and the words about what looks wrong (``quest_warnings``).
@@ -29,12 +32,11 @@ from __future__ import annotations
 import copy
 import math
 import re
-import unicodedata
 from typing import Any, Iterable, Iterator, Mapping
 
 from engine import project_data
 from engine.project_ops_base import _UNSET, Doc, OpError, slug
-from engine.project_ops_data import _settings
+from engine.project_ops_data import _settings, _text
 from engine.quest_runtime.normalize import normalize_event_trigger, normalize_stages
 from engine.quest_runtime.validation import validate_quest_definition
 
@@ -92,27 +94,18 @@ def quest_view(qid: str, entry: Doc, pack: str | None = None) -> Doc:
     reward = reward if isinstance(reward, dict) else {}
     flags: Doc = reward.get("set_flags") or {}
     flags = flags if isinstance(flags, dict) else {}
+    started: Doc = entry.get("start_flags") or {}
+    started = started if isinstance(started, dict) else {}
     stages = entry.get("stages")
     return {"id": qid, "title": entry.get("title") or qid, "description": entry.get("description") or "",
             "start": start_of(entry), "steps": copy.deepcopy([s for s in (stages if isinstance(stages, list) else [])
                                                                 if isinstance(s, dict)]),
             "gold": reward.get("gold"), "xp": reward.get("xp"), "flags": [n for n, v in flags.items() if v is True],
+            "start_flags": [n for n, v in started.items() if v is True],
             "pack": pack, "readonly": pack is not None}
 
 
 # --- checks -------------------------------------------------------------------------------------------------------
-def _text(value: Any, what: str, *, lines: bool = False) -> str:
-    """Text a person typed, as the file may hold it: no half characters (they can't be written), no control characters
-    (a line break in a title); ``lines``: line breaks and tabs are fine (a description)."""
-    if not isinstance(value, str):
-        raise OpError(f"{what} must be text, not {value!r}.")
-    for ch in value:
-        kind = unicodedata.category(ch)
-        if kind == "Cs" or (kind == "Cc" and not (lines and ch in "\n\r\t")):
-            raise OpError(f"{what} can't hold the character {ch!r}: type plain text{'' if lines else ' on one line'}.")
-    return value
-
-
 def _title(value: Any) -> str:
     if value is None or (isinstance(value, str) and not value.strip()):
         raise OpError("A quest needs a title.")
@@ -149,19 +142,21 @@ def _flags(value: Any) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _check_entry(qid: str, entry: Doc) -> None:
-    """Refuse to edit a quest whose fields aren't what the game reads: it is kept exactly as it is."""
+def _check_entry(qid: str, entry: Doc, *, stages: bool = True, reward: bool = True) -> None:
+    """Refuse to edit what the game wouldn't read in a quest (the ``stages`` if ``stages``, the ``reward`` if ``reward``):
+    it is kept exactly as it is. What an edit doesn't touch is not looked at (a title is changed in a quest with an odd
+    reward)."""
     for field, kind, words in (("stages", list, "a list"), ("reward", dict, "an object")):
-        if field in entry and not isinstance(entry[field], kind):
+        if (stages if field == "stages" else reward) and field in entry and not isinstance(entry[field], kind):
             raise OpError(f"The quest '{entry.get('title') or qid}' has a '{field}' that isn't {words} (it is "
                           f"{entry[field]!r}), so it can't be changed here without losing what is there. Fix it in "
                           f"{SPEC.rel}, then try again.")
-    reward = entry.get("reward")
-    if isinstance(reward, dict) and "set_flags" in reward and not isinstance(reward["set_flags"], dict):
+    held = entry.get("reward")
+    if reward and isinstance(held, dict) and "set_flags" in held and not isinstance(held["set_flags"], dict):
         raise OpError(f"The quest '{entry.get('title') or qid}' has a reward 'set_flags' that isn't an object (it is "
-                      f"{reward['set_flags']!r}), so it can't be changed here without losing what is there. Fix it in "
+                      f"{held['set_flags']!r}), so it can't be changed here without losing what is there. Fix it in "
                       f"{SPEC.rel}, then try again.")
-    if isinstance(entry.get("stages"), list) and any(not isinstance(s, dict) for s in entry["stages"]):
+    if stages and isinstance(entry.get("stages"), list) and any(not isinstance(s, dict) for s in entry["stages"]):
         raise OpError(f"The quest '{entry.get('title') or qid}' has a step that isn't an object, so it can't be changed "
                       f"here without losing what is there. Fix it in {SPEC.rel}, then try again.")
 
@@ -179,10 +174,11 @@ def _refuse_new_problems(qid: str, before: Doc | None, after: Doc, *, everything
         raise OpError(f"Quest '{qid}' not written: " + "; ".join(message for _code, _path, message in new))
 
 
-def _deep_merge(dest: Doc, src: Doc) -> Doc:
+def deep_merge(dest: Doc, src: Doc) -> Doc:
+    """``dest`` with ``src`` merged in: objects into objects, anything else replaced (copies; the editor's merge too)."""
     merged = dict(dest)
     for key, value in src.items():
-        merged[key] = _deep_merge(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) \
+        merged[key] = deep_merge(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) \
             else copy.deepcopy(value)
     return merged
 
@@ -210,17 +206,27 @@ def _steps(value: Any, old: list[Doc]) -> list[Doc]:
         raise OpError("A quest needs at least one step: give steps as a list of titles, or of objects like "
                       "{\"title\": \"Bring the pelts\", \"text\": \"Bring five pelts to the Hunter\"}.")
     had = {s["id"]: s for s in old if isinstance(s, dict) and isinstance(s.get("id"), str)}
+    bare = [s for s in old if isinstance(s, dict) and not isinstance(s.get("id"), str)]  # (no id: the game gives it its own, by place)
+    given_ids = {s.get("id") for s in value if isinstance(s, dict)}
     out: list[Doc] = []
     used: set[str] = set()
+    kept: list[Doc] = []
     for n, raw in enumerate(value, 1):
         given = {"title": raw} if isinstance(raw, str) else raw
         if not isinstance(given, dict):
             raise OpError(f"Step {n} must be a title or an object, not {raw!r}.")
         given = dict(given)
         sid = given.pop("id", None)
-        if sid is not None and (not isinstance(sid, str) or not sid.strip()):
+        held = next((s for s in old if isinstance(s, dict) and "id" in s and not isinstance(s["id"], str) and s["id"] == sid), None)
+        if sid is not None and (not isinstance(sid, str) or not sid.strip()) and held is None:
             raise OpError(f"Step {n}'s id must be text, not {sid!r}.")
-        step = copy.deepcopy(had.get(sid.strip(), {})) if sid is not None else {}
+        step = copy.deepcopy(had.get(sid.strip(), {})) if isinstance(sid, str) else copy.deepcopy(held) if held else {}
+        kept_bare = False
+        if sid is None:  # (a step given back with no id, as it was listed, is that step: its progress in saves is by its id)
+            same = next((s for s in bare if s.get("title") == given.get("title") and all(s is not o for o in kept)), None)
+            if same is not None:
+                step, kept_bare = copy.deepcopy(same), True
+                kept.append(same)
         for key, field in given.items():
             if field is None:
                 step.pop(key, None)
@@ -232,27 +238,35 @@ def _steps(value: Any, old: list[Doc]) -> list[Doc]:
         _text(title, f"Step {n}'s title")
         if "text" in step:
             _text(step["text"], f"Step {n}'s text", lines=True)
+        if held is not None:  # (an id that is no text, given back as it was listed: the step is kept as it is)
+            out.append(step)
+            continue
         if sid is not None:
             found = sid.strip()
             if found in used:
                 raise OpError(f"Two steps have the id '{found}': each step needs an id of its own (leave it out to have one made).")
+        elif kept_bare:
+            out.append({k: v for k, v in step.items() if k != "id"})
+            continue
         else:
             base = slug(title) if slug(title) != "room" or title.strip().lower() == "room" else "step"
-            found, k = base, 2
-            while found in used or found in had or found in {s.get("id") for s in value if isinstance(s, dict)}:
-                found, k = f"{base}_{k}", k + 1
+            found = free_id(base, used | set(had) | {i for i in given_ids if isinstance(i, str)})
         used.add(found)
         out.append({"id": found, **{k: v for k, v in step.items() if k != "id"}})
     return out
 
 
 # --- the operations -----------------------------------------------------------------------------------------------
-def _write(doc: Doc, qid: str, key: str | None, entry: Doc, position: int | None) -> Doc:
-    """``doc`` with ``entry`` as the quest ``qid``: where it stands (list: at ``position``; object: under ``key``), or last."""
+def _write(doc: Doc, qid: str, key: str | None, entry: Doc, position: int | None, *, new: bool = False) -> Doc:
+    """``doc`` with ``entry`` as the quest ``qid``: where it stands (list: at ``position``; object: under ``key``), or last.
+    ``new``: it is added, so what an object holds under that name (a quest, a null, anything) is never written over."""
     out = copy.deepcopy(doc)
     found = out.get(SPEC.key)
     if isinstance(found, dict):
-        found[key if key is not None else qid] = entry
+        name = key if key is not None else qid
+        if new and name in found:
+            raise OpError(f"{SPEC.rel} already has an entry named '{name}': give the new quest another title or id.")
+        found[name] = entry
     else:
         quests = out.setdefault(SPEC.key, [])
         if position is None:
@@ -282,8 +296,11 @@ def _reward(entry: Doc, gold: Any, xp: Any, flags: Any) -> None:
     if flags is not _UNSET:
         touched = True
         names = _flags(flags)
-        if names:
-            reward["set_flags"] = {name: True for name in names}
+        kept = {k: v for k, v in (reward.get("set_flags") or {}).items() if v is not True and k not in names} \
+            if isinstance(reward.get("set_flags"), dict) else {}  # (a flag set to false isn't in the list given back: it stays)
+        both = {**{name: True for name in names}, **kept}
+        if both:
+            reward["set_flags"] = both
         else:
             reward.pop("set_flags", None)
     if touched:
@@ -293,10 +310,22 @@ def _reward(entry: Doc, gold: Any, xp: Any, flags: Any) -> None:
             entry.pop("reward", None)
 
 
+def _start_flags(entry: Doc, value: Any) -> None:
+    """The flags the quest sets as it starts (``start_flags``): ``value`` is the list of names, as ``flags`` is for the end."""
+    names = _flags(value)
+    held = entry.get("start_flags")
+    kept = {k: v for k, v in held.items() if v is not True and k not in names} if isinstance(held, dict) else {}
+    both = {**{name: True for name in names}, **kept}
+    if both:
+        entry["start_flags"] = both
+    else:
+        entry.pop("start_flags", None)
+
+
 def _apply(qid: str, entry: Doc, title: Any, description: Any, start: Any, steps: Any, gold: Any, xp: Any, flags: Any,
-           fields: Any) -> None:
+           fields: Any, start_flags: Any = _UNSET) -> None:
     if fields is not _UNSET:
-        entry.update(_deep_merge(entry, fields))
+        entry.update(deep_merge(entry, fields))
     if title is not _UNSET:
         entry["title"] = _title(title)
     if description is not _UNSET:
@@ -307,22 +336,24 @@ def _apply(qid: str, entry: Doc, title: Any, description: Any, start: Any, steps
             entry.pop("description", None)
     if steps is not _UNSET:
         entry["stages"] = _steps(steps, entry["stages"] if isinstance(entry.get("stages"), list) else [])
-    if start is not _UNSET:
+    if start is not _UNSET and _start(start) != (start_of(entry) == "game"):  # (what it has already is not written again)
         entry["auto_start"] = _start(start)
+    if start_flags is not _UNSET:
+        _start_flags(entry, start_flags)
     _reward(entry, gold, xp, flags)
     entry["id"] = qid  # (never changed)
 
 
 def add_quest_to(doc: Doc, title: Any = _UNSET, description: Any = _UNSET, start: Any = _UNSET, steps: Any = _UNSET,
                  gold: Any = _UNSET, xp: Any = _UNSET, flags: Any = _UNSET, quest_id: Any = None, fields: Any = _UNSET,
-                 packs: Mapping[str, str] | None = None) -> tuple[Doc, str]:
+                 packs: Mapping[str, str] | None = None, start_flags: Any = _UNSET) -> tuple[Doc, str]:
     """``doc`` with a new quest last, and its id (made from the title, one no quest has, unless ``quest_id`` says one).
     Made from settings (``title`` and ``steps`` are needed, and it starts ``with an answer`` unless said), or from
     ``fields``, a quest in the file's own form, which is what the old AI tools give; both may be given."""
     fields = _fields(fields)
     if fields is _UNSET and (title is _UNSET or steps is _UNSET):
         raise OpError("A quest needs a title and at least one step.")
-    taken = [r[0] for r in quests_of(doc)] + list(packs or ())
+    taken = [r[0] for r in quests_of(doc)] + sorted(project_data.keys_of(doc, SPEC)) + list(packs or ())  # (every name an object has)
     if quest_id is not None:
         qid = str(quest_id).strip()
         if fields is _UNSET and not _ID.fullmatch(qid):  # (the old tools' own ids are theirs to choose)
@@ -336,11 +367,11 @@ def add_quest_to(doc: Doc, title: Any = _UNSET, description: Any = _UNSET, start
     if start is _UNSET and fields is _UNSET:
         start = "answer"
     entry: Doc = {"id": qid}
-    _apply(qid, entry, title, description, start, steps, gold, xp, flags, fields)
+    _apply(qid, entry, title, description, start, steps, gold, xp, flags, fields, start_flags)
     _refuse_new_problems(qid, None, entry, everything=fields is _UNSET)
     if isinstance(doc.get(SPEC.key), dict):  # (in an object holding the quests by id, the key is the id: as the old tools wrote it)
         entry = {k: v for k, v in entry.items() if k != "id"}
-    return _write(doc, qid, qid, entry, None), qid
+    return _write(doc, qid, qid, entry, None, new=True), qid
 
 
 def _fields(value: Any) -> Any:
@@ -353,21 +384,35 @@ def _fields(value: Any) -> Any:
 
 def set_quest_in(doc: Doc, ref: Any, *, title: Any = _UNSET, description: Any = _UNSET, start: Any = _UNSET,
                  steps: Any = _UNSET, gold: Any = _UNSET, xp: Any = _UNSET, flags: Any = _UNSET, fields: Any = _UNSET,
-                 packs: Mapping[str, str] | None = None) -> Doc:
+                 packs: Mapping[str, str] | None = None, start_flags: Any = _UNSET) -> Doc:
     """``doc`` with the settings given changed on the quest ``ref`` names, and nothing else (``doc`` comes back equal when
     nothing differs), the rest of the quest as it was. Never its id."""
     qid, key, entry = find_quest(doc, ref, packs)
-    _check_entry(qid, entry)
+    raw = _fields(fields)
+    _check_entry(qid, entry, stages=steps is not _UNSET or raw is not _UNSET or start is not _UNSET,
+                 reward=any(v is not _UNSET for v in (gold, xp, flags)) or raw is not _UNSET)
     new = copy.deepcopy(entry)
     own_id = "id" in entry  # (an object holding the quests by id may leave the id to the key: it stays so)
-    raw = _fields(fields)
-    _apply(qid, new, title, description, start, steps, gold, xp, flags, raw)
+    _apply(qid, new, title, description, start, steps, gold, xp, flags, raw, start_flags)
     if not own_id:
         new.pop("id", None)
     if new == entry:
         return doc
     _refuse_new_problems(qid, entry, new, everything=raw is _UNSET)
     return _write(doc, qid, key, new, _position(doc, entry))
+
+
+def steps_gone(before: Doc, after: Doc, ref: Any, packs: Mapping[str, str] | None = None) -> list[str]:
+    """The titles of the steps the quest ``ref`` had in ``before`` and no longer has in ``after`` (by id, else by title)."""
+    qid, _key, old = find_quest(before, ref, packs)
+    new = next((e for i, _k, e in quests_of(after) if i == qid), {})
+
+    def names(entry: Doc) -> list[tuple[Any, str]]:
+        return [(s.get("id"), str(s.get("title") or s.get("id") or "a step")) for s in _list(entry.get("stages"))
+                if isinstance(s, dict)]
+
+    kept = {(i or t) for i, t in names(new)}
+    return [t for i, t in names(old) if (i or t) not in kept]
 
 
 def remove_quest_from(doc: Doc, ref: Any, uses: list[Doc], packs: Mapping[str, str] | None = None) -> Doc:
@@ -413,11 +458,15 @@ def _trigger_of(stage: Doc, keys: tuple[str, ...]) -> tuple[str, Any]:
 
 
 def _is_link(trigger: Any, choice_id: str | None = None) -> bool:
-    """Whether ``trigger`` is one an answer makes: a choice made (``dialogue_choice``), of the answer ``choice_id`` if said."""
-    spec = normalize_event_trigger(trigger)
-    if spec is None or spec["type"] != "dialogue_choice":
+    """Whether ``trigger`` is exactly the one Mesh writes for an answer (``{"type": "dialogue_choice", "payload":
+    {"choice_id": X}}``, nothing else), for the answer ``choice_id`` if said. A trigger that asks for more (a person, the
+    words) or in another way is somebody's own."""
+    if not isinstance(trigger, dict) or set(trigger) != {"type", "payload"} or trigger["type"] != "dialogue_choice":
         return False
-    return choice_id is None or (spec.get("payload") or {}).get("choice_id") == choice_id
+    payload = trigger["payload"]
+    if not isinstance(payload, dict) or set(payload) != {"choice_id"} or not isinstance(payload["choice_id"], str):
+        return False
+    return choice_id is None or payload["choice_id"] == choice_id
 
 
 def _list(value: Any) -> list[Any]:
@@ -439,10 +488,28 @@ def links_of(doc: Doc, choice_id: str | None) -> list[tuple[str, str, bool]]:
     return found
 
 
-def link_quest_in(doc: Doc, ref: Any, step: Any, choice_id: str, packs: Mapping[str, str] | None = None) -> tuple[Doc, str | None]:
+def _flag_names(doc: Doc, skip: str | None = None) -> set[str]:
+    """Every flag the quests of ``doc`` (but ``skip``) set, ask for or block."""
+    found: set[str] = set()
+    for qid, _key, entry in quests_of(doc):
+        if qid == skip:
+            continue
+        reward = entry.get("reward")
+        for held in (entry.get("start_flags"), reward.get("set_flags") if isinstance(reward, dict) else None):
+            found |= {str(k) for k in held} if isinstance(held, dict) else set()
+        for field in ("requires_flags", "blocks_flags"):
+            found |= {str(f) for f in _list(entry.get(field))}
+    return found
+
+
+def link_quest_in(doc: Doc, ref: Any, step: Any, choice_id: str, packs: Mapping[str, str] | None = None,
+                  used_flags: Iterable[str] = ()) -> tuple[Doc, list[str]]:
     """``doc`` with the quest ``ref`` listening for the answer ``choice_id``: ``step`` ``"start"`` (the first step starts on
-    it) or the id or title of a step (it is finished by it); and the flag the answer then sets (None: none). A step
-    that something else starts or finishes (a trigger that isn't an answer) is refused, and named."""
+    it) or the id or title of a step (it is finished by it); and what that says (the flag names the quest was given, if
+    not the usual ones). A step that something else starts or finishes (a trigger that isn't exactly the one Mesh writes) is
+    refused, and named, never replaced. A quest that sets no flag as it starts or ends is given ``<quest>_started`` and
+    ``<quest>_done`` (a name in ``used_flags``, or another quest's, gets a free one): the quest owns them, true whoever
+    starts it."""
     qid, key, entry = find_quest(doc, ref, packs)
     _check_entry(qid, entry)
     stages = entry.get("stages")
@@ -459,66 +526,163 @@ def link_quest_in(doc: Doc, ref: Any, step: Any, choice_id: str, packs: Mapping[
         names = ", ".join(f"'{s.get('id')}'" for s in pool)
         raise OpError(f"The quest '{entry.get('title') or qid}' has no step '{text}'. Its steps: {names}; or \"start\" "
                       "for the answer that starts it.")
+    if not starts and not isinstance(target.get("id"), str):
+        raise OpError(f"The step '{target.get('title')}' of '{entry.get('title') or qid}' has no id of its own, and the "
+                      f"game keeps a player's progress by it: give it one in {SPEC.rel}, then link the answer.")
     new = copy.deepcopy(entry)
-    stage = next(s for s in new["stages"] if isinstance(s, dict) and s.get("id") == target.get("id") and s.get("title") == target.get("title"))
+    stage = new["stages"][next(n for n, s in enumerate(stages) if s is target)]
     keys = _START_KEYS if starts else _DONE_KEYS
     used, trigger = _trigger_of(stage, keys)
     if trigger and not _is_link(trigger):
         kind = (normalize_event_trigger(trigger) or {}).get("type") or "something"
         raise OpError(f"The step '{target.get('title') or target.get('id')}' of '{entry.get('title') or qid}' is "
-                      f"{'started' if starts else 'finished'} by something else ({kind}), which Mesh doesn't replace. "
-                      "Change that in " + SPEC.rel + ", or link the answer to another step.")
+                      f"{'started' if starts else 'finished'} by something else ({kind}{_asks(trigger)}), which Mesh "
+                      "doesn't replace. Change that in " + SPEC.rel + ", or link the answer to another step.")
     stage[used] = {"type": "dialogue_choice", "payload": {"choice_id": choice_id}}
     if starts and new.get("auto_start") is True:
         new["auto_start"] = False  # (an answer starts it now, not the start of the game)
-    last = stage is new["stages"][-1]
-    out = doc if new == entry else _write(doc, qid, key, new, _position(doc, entry))
-    return out, _flag_for(qid, last, starts)
+    notes: list[str] = []
+    taken = set(used_flags) | _flag_names(doc, qid)
+    base = re.sub(r"[^A-Za-z0-9_]", "_", qid)
+    reward = new.get("reward")
+    if not new.get("start_flags"):
+        name = free_id(f"{base}_started", taken)
+        new["start_flags"] = {name: True}
+        taken.add(name)
+        if name != f"{base}_started":
+            notes.append(f"The flag '{base}_started' is used elsewhere in the project, so the quest sets '{name}' as it starts.")
+    if not (isinstance(reward, dict) and reward.get("set_flags")):
+        name = free_id(f"{base}_done", taken)
+        new["reward"] = {**(reward if isinstance(reward, dict) else {}), "set_flags": {name: True}}
+        if name != f"{base}_done":
+            notes.append(f"The flag '{base}_done' is used elsewhere in the project, so the quest sets '{name}' as it ends.")
+    return (doc if new == entry else _write(doc, qid, key, new, _position(doc, entry))), notes
 
 
-def unlink_in(doc: Doc, choice_id: str | None) -> tuple[Doc, list[str]]:
-    """``doc`` with no quest listening for the answer ``choice_id`` (the triggers it made are taken away; any other stays),
-    and the flags that answer set for them."""
+def _asks(trigger: Any) -> str:
+    """What else a trigger asks for, in words (a person, the words of an answer): ``", asking for entity 'Miller'"``."""
+    spec = normalize_event_trigger(trigger) or {}
+    asked = {k: v for k, v in (spec.get("payload") or {}).items() if k != "choice_id"}
+    if spec.get("payload_field"):
+        asked[spec["payload_field"]] = spec.get("payload_value")
+    return ", asking for " + ", ".join(f"{k} '{v}'" for k, v in asked.items()) if asked else ""
+
+
+def unlink_in(doc: Doc, choice_id: str | None) -> Doc:
+    """``doc`` with no quest listening for the answer ``choice_id`` by the trigger Mesh writes (any other trigger of a step
+    stays, and so do the flags of the quest: they are about the quest, true whoever starts it)."""
     out = copy.deepcopy(doc)
-    flags: list[str] = []
-    for qid, key, entry in quests_of(out) if choice_id else ():
-        stages = _list(entry.get("stages"))
-        for stage in stages:
+    for _qid, _key, entry in quests_of(out) if choice_id else ():
+        for stage in _list(entry.get("stages")):
             if not isinstance(stage, dict):
                 continue
-            last = stage is stages[-1]
-            for keys, starts in ((_START_KEYS, True), (_DONE_KEYS, False)):
+            for keys in (_START_KEYS, _DONE_KEYS):
                 used, trigger = _trigger_of(stage, keys)
                 if _is_link(trigger, choice_id):
                     del stage[used]
-                    if (name := _flag_for(qid, last, starts)) is not None:
-                        flags.append(name)
-    return out, flags
+    return out
 
 
-# --- where quests are named, and what looks wrong ---------------------------------------------------------------
-def quest_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: Iterable[tuple[str, Doc]] = (),
-               player: Doc | None = None) -> list[Doc]:
-    """Every behaviour that names a quest, as ``{"quest", "place"}``: in the rooms, in the ``templates`` (``(name, entity)``)
-    and in the shared ``player``, read wherever settings are written (``QUEST_SETTINGS``)."""
-    found: list[Doc] = []
+# --- where quests (and items) are named by events ---------------------------------------------------------------
+_QUEST_KEYS = ("quest_id", "quest")  # what an event filter names a quest by (``quest_completed`` carries ``quest_id``)
+_FILTERS = ("event_filter", "payload_filter", "payload", "event_payload")  # where a behaviour holds the payload it asks for
 
-    def scan(entity: Any, label: str, who: str) -> None:
-        for behaviour, settings in _settings(entity) if isinstance(entity, dict) else ():
-            name = QUEST_SETTINGS.get(behaviour)
-            value = settings.get(name) if name else None
-            if isinstance(value, str) and value.strip():
-                found.append({"quest": value.strip(), "place": f"{label}: {who} ({behaviour})"})
 
+def _filter_names(payload: Any = None, field: Any = None, value: Any = None) -> list[tuple[str, str]]:
+    """``(kind, name)`` of what an event filter names: an item (``item_id``, ``item``) or a quest (``quest_id``,
+    ``quest``), in the payload it asks for or as the value of a ``payload_field`` of those. The one reader for both."""
+    held: Doc = payload if isinstance(payload, dict) else {}
+    found: list[tuple[str, str]] = []
+    for kind, keys in (("item", _ITEM_KEYS), ("quest", _QUEST_KEYS)):
+        names = [held.get(k) for k in keys] + ([value] if field in keys else [])
+        found += [(kind, n.strip()) for n in names if isinstance(n, str) and n.strip()]
+    return found
+
+
+def _entities(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: Iterable[tuple[str, Doc]],
+              player: Doc | None) -> Iterator[tuple[str, str, Doc]]:
+    """``(where, who, object)`` of every object of the rooms, the templates and the shared player."""
     for key, room in rooms.items():
         for entity in room.get("entities") or []:
             if isinstance(entity, dict):
-                scan(entity, labels.get(key) or key, str(entity.get("name") or entity.get("id") or "an object"))
+                yield labels.get(key) or key, str(entity.get("name") or entity.get("id") or "an object"), entity
     for name, entity in templates:
-        scan(entity, "Templates", name)
+        yield "Templates", name, entity
     if player is not None:
-        scan(player, "The player", str(player.get("name") or "Player"))
+        yield "The player", str(player.get("name") or "Player"), player
+
+
+def event_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: Iterable[tuple[str, Doc]] = (),
+               player: Doc | None = None, docs: Iterable[tuple[str, Doc]] = ()) -> list[Doc]:
+    """Every place an event filter names an item or a quest, as ``{"kind": "item" or "quest", "name", "place", "by", "what"}``:
+    in a behaviour's own filter (``payload_field`` and ``payload_value``, ``event_filter``...: ``_settings``), in a trigger
+    of a step of a quest or an event it sends (``docs``: ``(where the quests are from, a quests document)``; the project's
+    own is ``("", doc)``; ``by``: the quest it is in). One reader, whatever it names."""
+    found: list[Doc] = []
+
+    def add(kind: str, name: str, place: str, by: str | None, what: str) -> None:
+        use = {"kind": kind, "name": name, "place": place, "by": by, "what": what}
+        if use not in found:
+            found.append(use)
+
+    for where, who, entity in _entities(rooms, labels, templates, player):
+        for behaviour, settings in _settings(entity):
+            names = _filter_names(None, settings.get("payload_field"), settings.get("payload_value"))
+            for field in _FILTERS:
+                names += _filter_names(settings.get(field))
+            for kind, name in names:
+                add(kind, name, f"{where}: {who} ({behaviour})", None, "an event filter")
+    for source, doc in docs:
+        for qid, _key, entry in quests_of(doc):
+            title = str(entry.get("title") or qid)
+            for stage in _list(entry.get("stages")):
+                if not isinstance(stage, dict):
+                    continue
+                step = str(stage.get("title") or stage.get("id") or "a step")
+                for what, spec in _triggers(stage):
+                    for kind, name in _filter_names(spec.get("payload"), spec.get("payload_field"), spec.get("payload_value")):
+                        add(kind, name, f"{source + ' ' if source else ''}Quest '{title}', step '{step}'", qid, what)
     return found
+
+
+def quest_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: Iterable[tuple[str, Doc]] = (),
+               player: Doc | None = None, doc: Doc | None = None) -> list[Doc]:
+    """Every place that names a quest, as ``{"quest", "place"}``: a behaviour that names it (``QUEST_SETTINGS``), an event
+    filter that does (``event_uses``), a step of another quest, and, with the project's quests ``doc``, an answer a step of
+    it listens to. In the rooms, the ``templates`` (``(name, entity)``) and the shared ``player``, read wherever settings
+    are written."""
+    found: list[Doc] = []
+    templates = list(templates)
+    for where, who, entity in _entities(rooms, labels, templates, player):
+        for behaviour, settings in _settings(entity):
+            name = QUEST_SETTINGS.get(behaviour)
+            value = settings.get(name) if name else None
+            if isinstance(value, str) and value.strip():
+                found.append({"quest": value.strip(), "place": f"{where}: {who} ({behaviour})"})
+    own = [("", doc)] if doc is not None else []
+    for use in event_uses(rooms, labels, templates, player, own):
+        if use["kind"] == "quest" and use["by"] != use["name"]:  # (a quest that names itself is no reason to keep it)
+            found.append({"quest": use["name"], "place": use["place"]})
+    if doc is not None:
+        listened = {(qid, cid): None for qid, cid in _listens(doc)}
+        for where, who, entity in _entities(rooms, labels, templates, player):
+            for choice in answers_of(entity):
+                for qid, cid in listened:
+                    if choice.get("id") == cid:
+                        found.append({"quest": qid, "place": f"{where}: {who} (answer '{choice.get('text')}', linked)"})
+    return found
+
+
+def _listens(doc: Doc) -> list[tuple[str, str]]:
+    """``(quest id, answer id)`` of every link of the quests of ``doc``."""
+    out: list[tuple[str, str]] = []
+    for qid, _key, entry in quests_of(doc):
+        for stage in _list(entry.get("stages")):
+            for keys in (_START_KEYS, _DONE_KEYS) if isinstance(stage, dict) else ():
+                trigger = _trigger_of(stage, keys)[1]
+                if _is_link(trigger):
+                    out.append((qid, trigger["payload"]["choice_id"]))
+    return out
 
 
 def _triggers(stage: Doc) -> Iterator[tuple[str, Doc]]:
@@ -533,30 +697,12 @@ def _triggers(stage: Doc) -> Iterator[tuple[str, Doc]]:
             yield "sends", spec
 
 
-def quest_item_uses(docs: Iterable[tuple[str, Doc]]) -> list[Doc]:
-    """Every place a quest step or event filter names an item, as ``{"item", "place", "who", "kind", "count"}`` (the shape
-    ``item_uses`` has): the item an event filter holds (``item_id`` or ``item`` in what the event carries, or the value of a
-    ``payload_field`` of those), in a trigger of a step, or in an event it sends. ``docs``: ``(where the quests are
-    from, a quests document)``; the project's own is ``("", doc)``."""
-    found: list[Doc] = []
-    for source, doc in docs:
-        for qid, _key, entry in quests_of(doc):
-            title = str(entry.get("title") or qid)
-            for stage in _list(entry.get("stages")):
-                if not isinstance(stage, dict):
-                    continue
-                step = str(stage.get("title") or stage.get("id") or "a step")
-                for what, spec in _triggers(stage):
-                    payload: Doc = spec.get("payload") or {}
-                    payload = payload if isinstance(payload, dict) else {}
-                    named = [payload.get(k) for k in _ITEM_KEYS]
-                    if spec.get("payload_field") in _ITEM_KEYS and "payload_value" in spec:
-                        named.append(spec["payload_value"])
-                    for item in named:
-                        if isinstance(item, str) and item.strip():
-                            place = f"{source + ' ' if source else ''}Quest '{title}', step '{step}'"
-                            found.append({"item": item.strip(), "place": place, "who": place, "kind": what, "count": 1})
-    return found
+def quest_item_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: Iterable[tuple[str, Doc]] = (),
+                    player: Doc | None = None, docs: Iterable[tuple[str, Doc]] = ()) -> list[Doc]:
+    """Every place an event filter or a quest step names an item, as ``{"item", "place", "who", "kind", "count"}`` (the
+    shape ``item_uses`` has): see ``event_uses``."""
+    return [{"item": u["name"], "place": u["place"], "who": u["place"], "kind": u["what"], "count": 1}
+            for u in event_uses(rooms, labels, templates, player, docs) if u["kind"] == "item"]
 
 
 def quest_warnings(doc: Doc, uses: list[Doc]) -> list[str]:

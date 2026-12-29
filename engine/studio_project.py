@@ -407,8 +407,10 @@ class Project:
     def _uses_of_items(self, keys: Iterable[str]) -> list[Doc]:
         """Where ``keys``' rooms, the templates and the shared player name an item (``project_ops_data.item_uses``)."""
         labels = {key: label for key, label, _path in self.rooms()}
-        found = ops.item_uses({key: self._room(key) for key in keys}, labels, self._templates(), self.player)
-        return found + ops.quest_item_uses(self._quest_documents())  # (a quest step or event filter that names an item)
+        rooms = {key: self._room(key) for key in keys}
+        found = ops.item_uses(rooms, labels, self._templates(), self.player)
+        # (an event filter of an object, a step of a quest or an event it sends that names an item)
+        return found + ops.quest_item_uses(rooms, labels, self._templates(), self.player, self._quest_documents())
 
     def add_item(self, name: str, use: str = "nothing", amount: Any = ops._UNSET, slot: Any = ops._UNSET,
                  carry: Any = ops._UNSET, description: str = "", picture: str | None = None) -> str:
@@ -481,18 +483,19 @@ class Project:
 
     def add_quest(self, title: Any = ops._UNSET, description: Any = ops._UNSET, start: Any = ops._UNSET,
                   steps: Any = ops._UNSET, gold: Any = ops._UNSET, xp: Any = ops._UNSET, flags: Any = ops._UNSET,
-                  quest_id: Any = None, fields: Any = ops._UNSET) -> str:
+                  quest_id: Any = None, fields: Any = ops._UNSET, start_flags: Any = ops._UNSET) -> str:
         """A new quest last in the project's quests, and its id, made from the title (unique, never changed: renaming a
         quest changes only the title people see). ``steps``: the whole list, each a title or an object like
         {"title": "Bring the pelts", "text": "Bring five pelts to the Hunter"} (a quest needs at least one);
         ``start``: ``answer`` (default: an answer is linked to it, see ``link_answer``) or ``game``; ``gold``, ``xp``:
-        paid at the end; ``flags``: names set at the end. ``quest_id`` and ``fields`` (a quest in the file's own form)
-        are what the old AI tools give."""
+        paid at the end; ``flags``: names set at the end, ``start_flags``: names set as it starts (the quest sets them,
+        whoever starts it). ``quest_id`` and ``fields`` (a quest in the file's own form) are what the old AI tools give."""
         spec = project_data.DATA_FILES[project_data.QUESTS]
         packs = self._pack_quest_ids()
 
         def make(doc: Doc) -> tuple[Doc, str]:
-            out, new = ops.add_quest_to(doc, title, description, start, steps, gold, xp, flags, quest_id, fields, packs)
+            out, new = ops.add_quest_to(doc, title, description, start, steps, gold, xp, flags, quest_id, fields, packs,
+                                       start_flags)
             clash = [e for e in project_data.outside_entries(self.root, spec, doc) if e["id"] == new]
             if clash:  # (something else put one with that id on the file since it was read: not written over unseen)
                 raise ops.OpError(f"{spec.rel} already has a quest with the id '{new}' ('{clash[0].get('title') or new}'), "
@@ -505,27 +508,62 @@ class Project:
 
     def set_quest(self, quest: str, title: Any = ops._UNSET, description: Any = ops._UNSET, start: Any = ops._UNSET,
                   steps: Any = ops._UNSET, gold: Any = ops._UNSET, xp: Any = ops._UNSET, flags: Any = ops._UNSET,
-                  fields: Any = ops._UNSET) -> None:
+                  fields: Any = ops._UNSET, start_flags: Any = ops._UNSET) -> None:
         """Change what is given of a quest (its id or title; the id itself never changes). Fields Mesh's forms don't know
         (toasts, requirements, special triggers) are kept; ``steps`` is the whole list, and a step given with the id of one
         the quest has keeps that step's other fields. See ``add_quest`` for the settings. A quest a pack brings can't be
         changed."""
         packs = self._pack_quest_ids()
-        self._edit_data(project_data.QUESTS, lambda doc: (ops.set_quest_in(
-            doc, quest, title=title, description=description, start=start, steps=steps, gold=gold, xp=xp, flags=flags,
-            fields=fields, packs=packs), None))
+        gone: list[str] = []
+
+        def change(doc: Doc) -> tuple[Doc, None]:
+            out = ops.set_quest_in(doc, quest, title=title, description=description, start=start, steps=steps, gold=gold,
+                                   xp=xp, flags=flags, fields=fields, packs=packs, start_flags=start_flags)
+            gone[:] = ops.steps_gone(doc, out, quest, packs)
+            return out, None
+
+        self._edit_data(project_data.QUESTS, change)
+        if gone:  # (saved games keep their progress by step: said when it happens, as it is the panel's one click)
+            self.notices.append(f"The step{'s' if len(gone) > 1 else ''} {', '.join(repr(t) for t in gone)} of the quest "
+                                f"'{quest}' {'are' if len(gone) > 1 else 'is'} gone: a player whose save is at "
+                                f"{'one' if len(gone) > 1 else 'it'} goes on at the next step that is still open, and if there is "
+                                "none the quest stays active in that save.")
 
     def remove_quest(self, quest: str) -> None:
         """Remove a quest (its id or title). Refused, with the places, while an object still names it (a quest giver, a
         hook...); a save of the game that has progress on it drops that progress when it loads."""
         packs = self._pack_quest_ids()
-        uses = self._uses_of_quests()
-        self._edit_data(project_data.QUESTS, lambda doc: (ops.remove_quest_from(doc, quest, uses, packs), None))
+        self._edit_data(project_data.QUESTS, lambda doc: (ops.remove_quest_from(doc, quest, self.quest_uses(doc), packs), None))
+
+    def quest_uses(self, doc: Doc | None = None) -> list[Doc]:
+        """Every place that names a quest, as ``{"quest", "place"}``: an object's setting or event filter, a step of
+        another quest, an answer linked to it. ``doc``: the quests to read (default: the project's own, if it can be read)."""
+        labels = {key: label for key, label, _path in self.rooms()}
+        if doc is None and project_data.QUESTS in self._readable_data():
+            doc = self.data[project_data.QUESTS]
+        return ops.quest_uses({key: self._room(key) for key, _label, _path in self.rooms()}, labels, self._templates(),
+                              self.player, doc)
 
     def _uses_of_quests(self) -> list[Doc]:
-        labels = {key: label for key, label, _path in self.rooms()}
-        return ops.quest_uses({key: self._room(key) for key, _label, _path in self.rooms()}, labels, self._templates(),
-                              self.player)
+        return self.quest_uses()
+
+    def _answer_flags(self) -> set[str]:
+        """Every flag name an answer of the project sets or clears."""
+        found: set[str] = set()
+        for _where, _who, entity in self._objects():
+            for choice in ops.answers_of(entity):
+                held = choice.get("set_flags")
+                found |= {str(k) for k in held} if isinstance(held, dict) else set()
+                clears = choice.get("clear_flags")
+                found |= {str(k) for k in clears} if isinstance(clears, list) else set()
+        return found
+
+    def _objects(self) -> list[tuple[str, str, Doc]]:
+        """``(room key or "", who, object)`` of every object of the rooms, the templates and the shared player."""
+        found = [(key, str(e.get("name") or e.get("id") or "an object"), e)
+                 for key, _label, _path in self.rooms() for e in self._room(key).get("entities") or [] if isinstance(e, dict)]
+        found += [("", name, e) for name, e in self._templates() if isinstance(e, dict)]
+        return found + ([("", "The player", self.player)] if self.player else [])
 
     def _answers(self) -> dict[str, list[Doc]]:
         """Every answer with an id of every conversation of the project (rooms, templates, the shared player), by id."""
@@ -543,9 +581,12 @@ class Project:
         """Make an answer of a conversation (``room``: default the current one; ``entity_id``: the person; ``node_id``: the
         line; ``index``: the answer, the first is 0) start a quest (``step`` ``"start"``) or finish one of its steps (a
         step's id or title). The answer gets a fixed id (one it has is kept) and the quest listens for it, so rewording
-        the answer or renaming the person breaks nothing; it also sets the flag ``<quest>_started`` (or, finishing the last
-        step, ``<quest>_done``). ``quest`` None unlinks the answer. An answer that was linked is linked here instead. A
-        step something else starts or finishes (a zone, a counter) is refused: those aren't replaced."""
+        the answer or renaming the person breaks nothing. The answer sets no flag: the quest does (``start_flags`` as it
+        starts, ``reward.set_flags`` as it ends; a quest with none gets ``<quest>_started`` and ``<quest>_done``). ``quest``
+        None unlinks the answer (the quest keeps its flags). An answer that was linked is linked here instead. A step
+        something else starts or finishes (a zone, a counter, a person's own answer) is refused: those aren't replaced.
+        An answer id another person's answer has too is never listened to for one of them: if nothing listens to it this
+        answer gets an id of its own, else it is refused, naming who."""
         key = room or self.current
         if key not in {k for k, _label, _path in self.rooms()}:
             raise ops.OpError(f"There is no room '{key}'.")
@@ -553,36 +594,55 @@ class Project:
         with self.transaction():
             current, once, words = ops._choice_at(self.scene(key), entity_id, node_id, index)
             found = self.data_document(project_data.QUESTS)
-            off: list[str] = []
-            if current is not None and ops.links_of(found, current):
-                off = ops.unlink_in(found, current)[1]
-                self._edit_data(project_data.QUESTS, lambda doc: (ops.unlink_in(doc, current)[0], None))
+            others = self._other_answers(current, key, entity_id) if current is not None else []
+            reassigned = False
+            if current is not None and others and ops.links_of(found, current):
+                raise ops.OpError(f"The answer id '{current}' is on {len(others) + 1} answers ({'; '.join(others)}), and a "
+                                  "quest listens to it, so it can't be told which answer is meant. Give the other answers "
+                                  "ids of their own (or unlink the quest) first.")
+            if current is not None and not others and ops.links_of(found, current):
+                self._edit_data(project_data.QUESTS, lambda doc: (ops.unlink_in(doc, current), None))
             elif quest is None:
                 raise ops.OpError("That answer isn't linked to a quest, so there is nothing to unlink.")
-            on: list[str] = []
             choice_id = current
             if quest is not None:
                 qid, _qkey, qentry = ops.find_quest(self.data_document(project_data.QUESTS), quest, packs)
                 text = str(step if step is not None else "start").strip()
                 slot = "start" if text.lower() == "start" else next(
-                    (s["id"] for s in qentry.get("stages") or [] if isinstance(s, dict) and text in (s.get("id"), s.get("title"))), text)
-                taken = set(self._answers()) - ({current} if current else set())
-                choice_id = current or ops.free_id(f"{qid}_{'start' if slot == 'start' else slot + '_done'}", taken)
-                flag: list[str | None] = []
+                    (s["id"] for s in qentry.get("stages") or [] if isinstance(s, dict) and isinstance(s.get("id"), str)
+                     and text in (s.get("id"), s.get("title"))), text)
+                taken = set(self._answers()) - ({current} if current and not others else set())
+                if current is None or others:  # (no id, or one another answer has too: this one gets an id of its own)
+                    choice_id = ops.free_id(f"{qid}_{'start' if slot == 'start' else slot + '_done'}", taken)
+                    reassigned = current is not None
+                notes: list[str] = []
+                used = self._answer_flags()
 
                 def link(doc: Doc) -> tuple[Doc, None]:
-                    out, name = ops.link_quest_in(doc, quest, step, str(choice_id), packs)
-                    flag.append(name)
+                    out, said = ops.link_quest_in(doc, quest, step, str(choice_id), packs, used)
+                    notes.extend(said)
                     return out, None
 
                 self._edit_data(project_data.QUESTS, link)
-                on = [name for name in flag if name]
-                if current is None and once:  # (a "Choice once" answer is remembered by its words until it has an id)
+                self.notices.extend(notes)
+                if once and (current is None or reassigned):  # ("Choice once" is remembered by the id, or the words without one)
                     self.notices.append(f"The answer '{words}' is \"Choice once\" and now has an id for the quest "
                                         f"'{qentry.get('title') or qid}' to listen to: a player with an older save, who took "
-                                        "it before it had an id, can choose it once more.")
-            self.edit_scene(lambda s: ops._link_choice(s, entity_id, node_id, index, choice_id=choice_id, flags_on=on,
-                                                       flags_off=[n for n in off if n not in on]), key)
+                                        "it before it had this id, can choose it once more.")
+            if choice_id is not None and choice_id != current:
+                self.edit_scene(lambda s: ops._link_choice(s, entity_id, node_id, index, choice_id=choice_id), key)
+
+    def _other_answers(self, choice_id: str, room: str, entity_id: str) -> list[str]:
+        """Where answers other than this person's have the id ``choice_id``, as "Room: Person (answer 'words')"."""
+        labels = {k: label for k, label, _path in self.rooms()}
+        found: list[str] = []
+        for where, who, entity in self._objects():
+            if where == room and entity.get("id") == entity_id:
+                continue
+            for choice in ops.answers_of(entity):
+                if choice.get("id") == choice_id:
+                    found.append(f"{labels.get(where) or where or 'Templates'}: {who} (answer '{choice.get('text')}')")
+        return found
 
     def quest_warnings(self) -> list[str]:
         """What looks wrong about the quests, in plain words: one nothing starts. A warning never refuses an edit."""

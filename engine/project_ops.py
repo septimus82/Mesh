@@ -217,6 +217,8 @@ from engine.project_ops_quests import QUEST_SETTINGS as QUEST_SETTINGS
 from engine.project_ops_quests import STARTS as STARTS
 from engine.project_ops_quests import add_quest_to as add_quest_to
 from engine.project_ops_quests import answers_of as answers_of
+from engine.project_ops_quests import deep_merge as deep_merge
+from engine.project_ops_quests import event_uses as event_uses
 from engine.project_ops_quests import find_quest as find_quest
 from engine.project_ops_quests import free_id as free_id
 from engine.project_ops_quests import link_quest_in as link_quest_in
@@ -229,6 +231,7 @@ from engine.project_ops_quests import quests_of as quests_of
 from engine.project_ops_quests import remove_quest_from as remove_quest_from
 from engine.project_ops_quests import set_quest_in as set_quest_in
 from engine.project_ops_quests import start_of as start_of
+from engine.project_ops_quests import steps_gone as steps_gone
 from engine.project_ops_quests import unlink_in as unlink_in
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
@@ -333,6 +336,8 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     while name in names:
         name, n = f"{base} {n}", n + 1
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
+    for answer in answers_of(pasted):  # (a copy of a person doesn't take their answers' ids: a quest listens to the original)
+        answer.pop("id", None)
     if elevation is not None:
         pasted.pop("elevation", None)
         if elevation:
@@ -1967,30 +1972,16 @@ def _choice_at(scene: Doc, entity_id: str, node_id: str, index: int) -> tuple[st
     return (own.strip() if isinstance(own, str) and own.strip() else None), bool(choice.get("once")), str(choice.get("text") or "")
 
 
-def _link_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, choice_id: str | None, flags_on: list[str],
-                 flags_off: list[str]) -> Doc:
-    """An answer made to be listened to by a quest (``Project.link_answer``): it gets ``choice_id`` (first in it; None: as it
-    is) and sets the flags in ``flags_on``, and no longer sets those in ``flags_off``. Nothing else of it changes."""
+def _link_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, choice_id: str) -> Doc:
+    """An answer made to be listened to by a quest (``Project.link_answer``): it gets ``choice_id`` (first in it). Nothing
+    else of it changes: the quest sets the flags, not the answer."""
     out = copy.deepcopy(scene)
     _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
     choices = _node(nodes, node_id).get("choices") or []
     if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(choices):
         raise OpError("That choice isn't there any more.")
     choice = choices[index] if isinstance(choices[index], dict) else {"text": str(choices[index])}
-    if choice_id is not None and choice.get("id") != choice_id:
-        choice = {"id": choice_id, **{k: v for k, v in choice.items() if k != "id"}}
-    flags = choice.get("set_flags")
-    if flags_on or flags_off:
-        if flags is not None and not isinstance(flags, dict):
-            raise OpError(f"This answer's set_flags isn't an object (it is {flags!r}), so it can't be changed here without "
-                          "losing what is there. Fix it in the room's file, then try again.")
-        flags = {name: value for name, value in (flags or {}).items() if name not in flags_off}
-        flags.update({name: True for name in flags_on})
-        if flags:
-            choice["set_flags"] = flags
-        else:
-            choice.pop("set_flags", None)
-    choices[index] = choice
+    choices[index] = {"id": choice_id, **{k: v for k, v in choice.items() if k != "id"}}
     return _checked(scene, out)
 
 

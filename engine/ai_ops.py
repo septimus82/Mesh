@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 from contextlib import contextmanager
-from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
@@ -15,6 +14,7 @@ from .prefabs import DEFAULT_PREFAB_PATH, load_prefab_palette
 
 # TD4 L-a: the prefab builder lives in engine.project_ops_base; the same object here, for its importers.
 from .project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition
+from .project_ops_quests import deep_merge
 from .scene_loader import SceneLoader
 from .schema_validation import SchemaValidationError
 
@@ -49,14 +49,7 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     json_io.write_json_atomic(path, payload)
 
 
-def _deep_merge(dest: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
-    merged = dict(dest)
-    for key, value in src.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
-            merged[key] = _deep_merge(merged[key], value)
-        else:
-            merged[key] = deepcopy(value)
-    return merged
+_deep_merge = deep_merge  # (the one merge: the editor's and the quest operations')
 
 
 def _unknown_light_settings(settings: dict[str, Any]) -> str | None:
@@ -160,13 +153,15 @@ class AIOpsResult:
 class AIOps:
     """Small, stable set of scene/content operations for AI tools."""
 
-    def __init__(self, base_dir: str | Path = ".", *, owner: Any = None, bare: bool = False) -> None:
+    def __init__(self, base_dir: str | Path = ".", *, owner: Any = None, bare: bool = False,
+                 quest_uses_of: Callable[[Any], list[dict[str, Any]]] | None = None) -> None:
         """``owner``: the ``project_ownership.Ownership`` its caller holds (#462 R4/R5): a file it doesn't cover
         (``Ownership.owns``: outside its project, in a project nested in it, or once that project changed) is
         refused, never read for a write or written. ``bare``: ``base_dir`` is in no Mesh project, so nothing is held
         (#917 T1c-2): a file that is in a project (one nested in the folder) is refused the same way."""
         self.base_dir = Path(base_dir)
         self.owner = owner
+        self.quest_uses_of = quest_uses_of  # (what the rooms and templates say of a quest: given by a caller above the core)
         self.bare = bare
 
     def _contain(self, path: Path, original: str | None) -> Path:
@@ -423,7 +418,20 @@ class AIOps:
             return None if quest_id in index else AIOpsResult(False, f"Quest '{quest_id}' not found")
         if not isinstance(quests, dict):
             return AIOpsResult(False, "quests.json missing quests object")
-        return None if isinstance(quests.get(quest_id), dict) else AIOpsResult(False, f"Quest '{quest_id}' not found")
+        found = isinstance(quests.get(quest_id), dict) or any(i == quest_id for i, _k, _e in AIOps._members(payload))
+        return None if found else AIOpsResult(False, f"Quest '{quest_id}' not found")
+
+    @staticmethod
+    def _members(payload: Any) -> list[tuple[str, str | None, dict[str, Any]]]:
+        from . import project_ops as ops  # noqa: PLC0415
+
+        return list(ops.quests_of(payload))
+
+    @staticmethod
+    def _quest_ref(payload: Any, quest_id: str) -> str:
+        """The id of the quest an object holding them by id has under the name ``quest_id`` (as the old tools found it: by
+        its name), else ``quest_id``."""
+        return next((i for i, key, _e in AIOps._members(payload) if key == quest_id), quest_id)
 
     def edit_quest(self, quest_id: str, patch: dict[str, Any], quests_path: str = "assets/data/quests.json") -> AIOpsResult:
         from . import project_ops as ops  # noqa: PLC0415
@@ -434,7 +442,7 @@ class AIOps:
         if refused is not None:
             return refused
         try:  # (the one operation Studio and the AI tools use: a reward the game would drop is refused there, #755)
-            edited = ops.set_quest_in(payload, quest_id, fields=patch)
+            edited = ops.set_quest_in(payload, self._quest_ref(payload, quest_id), fields=patch)
         except ops.OpError as err:
             return AIOpsResult(False, str(err))
         _write_json(path, edited)
@@ -462,14 +470,22 @@ class AIOps:
         elif not isinstance(quests, dict):
             return AIOpsResult(False, "quests must be an object or a list; refusing to touch quests.json")
         try:  # (the one operation Studio and the AI tools use: it adds the quest, or merges into the one that has the id)
-            if any(found == quest_id for found, _key, _entry in ops.quests_of(payload)):
-                upserted = ops.set_quest_in(payload, quest_id, fields=quest_data)
+            ref = self._quest_ref(payload, quest_id)
+            if any(found == ref for found, _key, _entry in ops.quests_of(payload)):
+                upserted = ops.set_quest_in(payload, ref, fields=quest_data)
             else:
                 upserted = ops.add_quest_to(payload, quest_id=quest_id, fields=quest_data)[0]
         except ops.OpError as err:
             return AIOpsResult(False, str(err))
         _write_json(path, upserted)
         return AIOpsResult(True, f"Upserted quest '{quest_id}'")
+
+    def _quest_uses(self, payload: Any, quests_path: str) -> list[dict[str, Any]]:
+        """Where the project's rooms and templates name a quest (what ``Studio`` checks before it removes one); none for
+        another quests file or a folder that isn't a project."""
+        if quests_path != "assets/data/quests.json":
+            return []
+        return self.quest_uses_of(payload) if self.quest_uses_of is not None else []
 
     def delete_quest_definition(self, quest_id: str, quests_path: str = "assets/data/quests.json") -> AIOpsResult:
         from . import project_ops as ops  # noqa: PLC0415
@@ -479,9 +495,10 @@ class AIOps:
         refused = self._quest_refusal(payload, quest_id)
         if refused is not None:
             return refused
-        deleted = ops.find_quest(payload, quest_id)[2]
-        try:  # (this tool has no rooms to look through: what still names the quest is not checked, as before)
-            removed = ops.remove_quest_from(payload, quest_id, [])
+        try:  # (what still names the quest refuses, as it does in Studio: an object, an event filter, a step, an answer)
+            ref = self._quest_ref(payload, quest_id)
+            deleted = ops.find_quest(payload, ref)[2]
+            removed = ops.remove_quest_from(payload, ref, self._quest_uses(payload, quests_path))
         except ops.OpError as err:
             return AIOpsResult(False, str(err))
         _write_json(path, removed)

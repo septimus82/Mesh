@@ -603,9 +603,17 @@ def _owned_ops(root: str, held: Any) -> Any:
     from engine.ai_ops import AIOps
     from engine.project_ownership import Ownership
 
+    def uses(payload: Any) -> list[dict[str, Any]]:
+        from engine import authoring, authoring_session
+
+        try:
+            return authoring_session.open_project(root).quest_uses(payload)
+        except (authoring.ChangeError, OSError, ValueError):  # (not a project: no rooms to look through)
+            return []
+
     if isinstance(held, Ownership):
-        return AIOps(base_dir=root, owner=held)
-    return AIOps(base_dir=root, bare=True)  # (no project here: nothing held)
+        return AIOps(base_dir=root, owner=held, quest_uses_of=uses)
+    return AIOps(base_dir=root, bare=True, quest_uses_of=uses)  # (no project here: nothing held)
 
 
 def create_scene(name: str, template: str = "empty", root: str = ".") -> dict[str, Any]:
