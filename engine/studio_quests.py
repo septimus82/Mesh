@@ -659,7 +659,7 @@ class QuestForms:
         kind, value = ops.done_of(stage)
         if kind == "answer":
             answer = self._answer(value)
-            return f"{answer.who}'s answer" if answer is not None else "an answer that is gone"
+            return f"{answer.who}'s answer" if answer is not None else "answer is gone"
         return {"defeated": f"{value} defeated", "flags": f"flag {', '.join(value or [])}", "other": "made in the file"}.get(kind, "nothing yet")
 
     def _done_rows(self, rows: Rows, kind: str, value: Any, width: int) -> None:

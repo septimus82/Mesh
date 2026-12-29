@@ -176,7 +176,7 @@ def test_an_answer_copied_with_its_id_can_be_made_its_own(project: Project, by_h
     assert ids["Hunter"] == "wolf_start" and ids["Miller"] == "bread_start"
     assert ops.quests_listening(project.data[QUESTS], "wolf_start") == ["Wolf Pelts"], "it goes on waiting for the Hunter"
     said = project.take_notices()
-    assert len(said) == 1 and "'Wolf Pelts' still listens to" in said[0] and "Hunter (answer 'I'll help')" in said[0]
+    assert len(said) == 1 and "'Wolf Pelts' still waits for" in said[0] and "Hunter (answer 'I'll help')" in said[0]
 
 
 @pytest.mark.fast
@@ -322,7 +322,7 @@ def test_an_answer_shared_with_another_person_is_asked_about_first(panel: rows.P
     forms.take_first()
     _click(panel, "Make it its own")
     assert [u["id"] for u in project.conversation_answers() if u["who"] in ("Hunter", "Miller")] == ["wolf_start", None, "bread_start"]
-    assert any("still listens to" in t for t in panel.words)
+    assert any("still waits for" in t for t in panel.words)
     project.undo()
     assert project.data[QUESTS] == before
 

@@ -685,8 +685,8 @@ class Project:
                                   "Give this one an id of its own (own_id true), or delete it and add it again: then only the "
                                   "others are heard there.")
             if listening:
-                self.notices.append(f"This answer has an id of its own now: the quest {' and '.join(repr(t) for t in listening)} still "
-                                    f"listens to {'; '.join(others)}, not to it.")
+                self.notices.append(f"This answer counts on its own now: the quest {' and '.join(repr(t) for t in listening)} still "
+                                    f"waits for {'; '.join(others)}, not for this one.")
             elif current is not None and quest is None and others and ops.links_of(found, current):
                 self.notices.append(f"{'; '.join(others)} had the same id, so it does nothing for the quest any more either.")
             if current is not None and (quest is None or not others) and ops.links_of(found, current):
@@ -720,9 +720,8 @@ class Project:
                                         "compared with this one: an answer there with the same id would start the quest too "
                                         "once the file is repaired.")
                 if once and (current is None or reassigned):  # ("Choice once" is remembered by the id, or the words without one)
-                    self.notices.append(f"The answer '{words}' is \"Choice once\" and now has an id for the quest "
-                                        f"'{qentry.get('title') or qid}' to listen to: a player with an older save, who took "
-                                        "it before it had this id, can choose it once more.")
+                    self.notices.append(f"The answer '{words}' is \"Choice once\": a player with an older save, who took it before it "
+                                        f"was linked to '{qentry.get('title') or qid}', can choose it once more.")
             if choice_id is not None and choice_id != current:
                 self.edit_scene(lambda s: ops._link_choice(s, entity_id, node_id, index, choice_id=choice_id), key)
 
