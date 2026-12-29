@@ -213,6 +213,12 @@
     "player_base_defense": {
       "type": "integer"
     },
+    "defense_least_share": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0
+    },
     "player_base_max_hp": {
       "type": "integer"
     },
