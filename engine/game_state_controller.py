@@ -122,10 +122,15 @@ class GameStateController:
         """The configured slots, in order (config ``equipment_slots``); weapon, armor, accessory by default."""
         configured = getattr(getattr(self.window, "engine_config", None), "equipment_slots", None)
         if isinstance(configured, (list, tuple)):
+            written = tuple(configured)  # (asked many times a frame: worked out again only when it says something else)
+            if written == self._slots_read[0]:
+                return self._slots_read[1]
             slots = tuple(dict.fromkeys(s.strip().lower() for s in configured if isinstance(s, str) and s.strip()))
-            if slots:
-                return slots
+            self._slots_read = (written, slots or DEFAULT_EQUIPMENT_SLOTS)
+            return self._slots_read[1]
         return DEFAULT_EQUIPMENT_SLOTS
+
+    _slots_read: tuple[tuple[Any, ...] | None, tuple[str, ...]] = (None, ())  # (the config's list, the slots it names)
 
     def equipment_slots(self) -> list[str]:
         return list(self._equipment_slots)
@@ -155,32 +160,33 @@ class GameStateController:
         then refills it (a swap, a rebuild) must not touch the controller in between, or the item is unequipped."""
         if not isinstance(self.state.equipment, dict):
             self.state.equipment = {}
-        equipment = self.state.equipment
-        for slot in self._equipment_slots:
+        equipment, slots = self.state.equipment, self._equipment_slots
+        for slot in slots:
             if slot not in equipment:
                 equipment[slot] = None
         # Slots the config doesn't list: kept while they hold something (so no save loses an item) but inert (no
         # bonuses, no owned copy counted, not shown); the empty ones (GameState's default three) go.
-        for slot in [s for s, v in equipment.items() if s not in self._equipment_slots and not v]:
+        for slot in [s for s, v in equipment.items() if not v and s not in slots]:
             del equipment[slot]
         if not any(equipment.values()):
             return
         values = self.state.values if isinstance(self.state.values, dict) else {}
         bucket = values.get("inventory")
         items = bucket.get("items") if isinstance(bucket, dict) else None
-        owned = dict(items) if isinstance(items, dict) else {}
-        for slot in self._equipment_slots:
+        owned = items if isinstance(items, dict) else {}
+        left_of: dict[str, int] = {}  # (of the few that are worn: the bag itself isn't copied)
+        for slot in slots:
             item_id = equipment[slot]
             if not item_id:
                 continue
             try:
-                left = int(owned.get(item_id, 0))
+                left = left_of[item_id] if item_id in left_of else int(owned.get(item_id, 0))
             except (TypeError, ValueError):
                 left = 0
             if left <= 0:
                 equipment[slot] = None
             else:
-                owned[item_id] = left - 1
+                left_of[item_id] = left - 1
 
     def add_perk(self, perk_id: str) -> bool:
         """Add a perk to the player's active perks."""

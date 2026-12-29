@@ -254,9 +254,11 @@ editor's route when it is active, the debug route when debug is on and the edito
   (`engine.studio_brush.TerrainBrush`, `Hd2dView.brush`: sculpt, paint and scatter strokes, one undo step a stroke; a
   room with no collision world gets one from `engine.hd2d.world.new_world`, next to play's `build_world`);
   the lighting editor (`engine.studio_lighting.LightingEditor`, `Studio.lighting`: the Lighting panel, the selected
-  light, placing, dragging and deleting lights, HD-2D shadow maps).
+  light, placing, dragging and deleting lights, HD-2D shadow maps); the item forms (`engine.studio_items.ItemForms`,
+  `Studio.item_forms`: the item picker with "+ New item", the Items panel that is the same list, and every row that names an item: answers, pickups, chests, the
+  conversation tester; a new setting that names one gets a row there and in `project_ops_data.ITEM_SETTINGS`).
 - **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`,
-  `engine.studio_routes`, `engine.studio_brush`, `engine.studio_lighting`. Called from outside:
+  `engine.studio_routes`, `engine.studio_brush`, `engine.studio_lighting`, `engine.studio_items`. Called from outside:
   `engine.studio.open_studio`, `engine.studio.Studio`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
   `engine.runtime_probe`, `engine.runtime_diagnose`).

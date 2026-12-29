@@ -935,6 +935,44 @@ def test_steps_given_back_as_listed_keep_their_ids_or_their_lack_of_them(root: P
     assert (root / QUESTS).read_bytes() == data  # (no id made for a step that had none: progress in saves is by the id)
 
 
+# --- a damaged room and the Items panel's "Used in" ---------------------------------------------------------------------------
+def _damaged(root: Path) -> Project:
+    """A project with a second room whose file is cut off (as the Items panel's tests make one)."""
+    world = json.loads((root / WORLD).read_text(encoding="utf-8"))
+    world["scenes"]["village"] = {**world["scenes"]["start"], "label": "Village", "path": "packs/core_regions/scenes/village.json"}
+    (root / WORLD).write_text(json.dumps(world), encoding="utf-8")
+    (root / "packs/core_regions/scenes/village.json").write_text('{"name": ', encoding="utf-8")
+    project = _open(root)
+    assert project.unreadable_rooms() == ["village"]
+    return project
+
+
+def test_a_damaged_room_does_not_end_the_quest_operations_but_keeps_a_quest_from_being_removed(root: Path) -> None:
+    _file(root, "list", OTHER)
+    project = _damaged(root)
+    _put(project, _hunter())
+    project.add_quest("Wolf Pelts", steps=["a"])
+    project.link_answer("hunter", "a", 0, "wolf_pelts", "start")
+    project.set_quest("wolf_pelts", title="Wolf Pelts 2")
+    assert project.listened_answers() == {"wolf_pelts_start"}
+    with pytest.raises(ops.OpError, match="Village: can't be read"):
+        project.remove_quest("other")
+    assert "other" in project.data[QUESTS]["quests"][0]["id"]
+    assert [u["place"] for u in project.quest_uses(unread=True) if u["quest"] == "other"] == ["Village: can't be read"]
+    old = tools.apply_ops([{"type": "delete_quest_definition", "quest_id": "other"}], root=str(root), validate=False)
+    assert old["ok"] is False and "Village: can't be read" in json.dumps(old)
+
+
+def test_the_items_used_in_list_names_a_quest_step_and_the_delete_is_refused(root: Path) -> None:
+    assert _apply(root, [{"op": "add_item", "name": "Wolf Pelt"}])["ok"]
+    _file(root, "list", ITEM_QUEST)
+    project = _damaged(root)
+    places = [u["place"] for u in project.item_uses("wolf_pelt")]
+    assert any("Quest 'Bring', step 'Get'" in p for p in places) and "Village: can't be read" in places
+    with pytest.raises(ops.OpError, match="Bring"):
+        project.remove_item("wolf_pelt")
+
+
 # --- an answer id two people have (P2-3) -------------------------------------------------------------------------------------
 def test_an_answer_id_another_person_has_too_gets_this_answer_an_id_of_its_own(root: Path) -> None:
     _two_yes(root, WOLF)

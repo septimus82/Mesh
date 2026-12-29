@@ -607,7 +607,7 @@ def _owned_ops(root: str, held: Any) -> Any:
         from engine import authoring, authoring_session
 
         try:
-            return authoring_session.open_project(root).quest_uses(payload)
+            return authoring_session.open_project(root).quest_uses(payload, unread=True)
         except (authoring.ChangeError, OSError, ValueError):  # (not a project: no rooms to look through)
             return []
 

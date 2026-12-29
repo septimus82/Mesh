@@ -326,7 +326,7 @@ without a line here.
   layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (the one the game finds, `engine/player_identity.py`); `Animator` sheet
   clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
   `equipment_slots` at runtime shows at the next equipment change; JSON only (the legacy editor's item form keeps the
-  field but can't edit it, and Mesh Studio has no item editor).
+  field but can't edit it, and Mesh Studio's Items panel names it under More and keeps it).
 - **Healing items** - item field `effects.heal` (`assets/data/items.json`): a number above 0, the health it gives back.
   Every new project has one, `healing_potion` (heals 2; the player starts with 30). The player uses it in the bag
   (`show_inventory`, Tab; Enter or Space): up to the maximum, one used up, a click. At full health a message says so and
@@ -384,13 +384,14 @@ without a line here.
   player sees "Can't carry any more ..."; an unknown item id is only logged). Each give and take shows a
   "Received: Rope" / "Handed over: Rope" toast. These keys go in the scene's `Dialogue` config; the scene
   validator warns about malformed ones (the game ignores them), and Studio's conversation tester follows the
-  greying rule with pretend items (not the full-bag refusal). `require_counters` (`{"gold": 50}`) greys a choice out
+  greying rule with pretend items and gold you give the player there (not the full-bag refusal). `require_counters` (`{"gold": 50}`) greys a choice out
   the same way while any counter is below its amount; a fee is `require_counters: {"gold": 50}` with
   `inc_counters: {"gold": -50}` (a negative `inc_counters` alone needs nothing: counters can go below 0). Studio's
-  tester starts its pretend counters at 0 (only earlier `inc_counters` in the same test raise them). The
+  tester starts its pretend counters at 0 (its "Pretend gold" box and earlier `inc_counters` in the same test raise them). The
   `set_choice` room edit sets all four (`require_counters`, `give_item`, `take_item`, `require_items`; empty removes
   one), refusing a malformed value with the validator's reason, so `mesh author apply`, MCP and AI plans can author
-  them; Studio's inspector has no fields for them yet. **Hide an answer instead of greying it:** `"when_unmet": "hide"` on a choice (default `"grey"`; any other value is a `mesh validate` error, in an object's own dialogue, a behaviour's inline params or its prefab; the game greys it and logs one line). While its conditions aren't met (flags, items, counters, or a spent `once`) the choice isn't in the box at all: no room, no cursor stop by key, mouse or pad, and paging is as for any line (answers come with the last page). It is decided when the line appears (a flag set while the line is on screen shows it the next time the line is shown), as greying is. A line whose choices are all hidden behaves as a line without choices: its `next` is followed, else it ends. The interaction debugger still lists a hidden choice and says why (`hidden_while_unmet`); an AI play-test sees only what the box shows. Studio: the choice editor's "Hide until allowed" toggle, and the conversation tester leaves it out too; `set_choice` takes `hide_when_unmet`. **To show a conversation, use `Dialogue`**: it opens when the
+  them. Studio: the choice editor's **Takes**, **Gives**, **Costs gold** (needs that much and takes it) and **Must have**
+  (only asked for) rows, see "Items picked in Studio" below. **Hide an answer instead of greying it:** `"when_unmet": "hide"` on a choice (default `"grey"`; any other value is a `mesh validate` error, in an object's own dialogue, a behaviour's inline params or its prefab; the game greys it and logs one line). While its conditions aren't met (flags, items, counters, or a spent `once`) the choice isn't in the box at all: no room, no cursor stop by key, mouse or pad, and paging is as for any line (answers come with the last page). It is decided when the line appears (a flag set while the line is on screen shows it the next time the line is shown), as greying is. A line whose choices are all hidden behaves as a line without choices: its `next` is followed, else it ends. The interaction debugger still lists a hidden choice and says why (`hidden_while_unmet`); an AI play-test sees only what the box shows. Studio: the choice editor's "Hide until allowed" toggle, and the conversation tester leaves it out too; `set_choice` takes `hide_when_unmet`. **To show a conversation, use `Dialogue`**: it opens when the
   player talks to the object, on an event (`start_event`) or as the room loads (`auto_start`: once no other talk,
   shop or cutscene is on; if another object's talk cuts that one off before an answer, it opens again from its
   beginning. With `require_flags` it does open in a cutscene, when a `set_flag` step allows it. A `SequencePlayer`'s
@@ -508,7 +509,7 @@ without a line here.
   Studio's play-test and rooms use unsaved items; stopping writes nothing. An item added to the file by something else
   while Studio is open is never written over: the add is refused, naming it, and a save that merged it knows it
   afterwards. `read_project` lists `items` (`data` holds the file's own entries; `items_error` says why there are none
-  when the file can't be read). Limits: no forms yet; the game itself reads only the project's file, so items packs bring
+  when the file can't be read). Studio: the Items panel (next entry). Limits: the game itself reads only the project's file, so items packs bring
   are neither listed nor in the way of a name; a separate game process reads the items when it starts.
 - **Quests for AI/CLI/Studio** - project edits `add_quest`, `set_quest`, `remove_quest` and `link_answer` change
   `assets/data/quests.json` (a list of quests, or an object holding them by id: both are kept) through `authoring.apply`,
@@ -549,6 +550,25 @@ without a line here.
   `delete_quest_definition`) are proposed there like the rest (with nothing open they write the file as before, through the
   same operations); Studio's play-test uses unsaved quests. `read_project` lists `quests` (`quests_error` says why there are
   none). Limits: no forms yet; `mesh validate <scene>` doesn't read quests.
+- **Items panel** - Studio, Objects tools, **Items...**: the project's items with their pictures and a search; **+ New item**; a
+  click opens an item's form: name, picture, what it is for, how much it heals / its attack / its defence, where it is worn
+  (the game's `equipment_slots`), how many can be carried, and where it is used. **Put one in this room**: a click on the map
+  places it to be picked up (it needs a picture). **Delete** is refused, with the places, while something uses it; undo brings a deleted
+  one back (and while a room's file can't be read: "Village: can't be read"). A change of what it is for says first what the item would lose (its healing, where it is worn). **More** has the
+  description, names what else the file holds for it (bonuses, layers, tags: kept, changed only in the file) and its id, which never
+  changes. The same edits as `add_item`, `set_item` and `remove_item`; looking changes nothing.
+- **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;
+  no id is typed: a conversation choice's Takes, Gives and Must have (how many of each) and Costs gold; `PickupCollectible`
+  (with how many), `RewardChest` and `InventoryHolder` in the Behaviours tab; what a `Vendor` sells (item, price, how many are
+  left: empty is no end of them) and buys, what a `DropTable` drops (an item, from how many to how
+  many, or an amount of gold; the chance in percent); the conversation tester's pretend items. The picker
+  searches as you type (Enter takes the first), and **+ New item** makes one there (a name, and what it is for: just an item,
+  eat/drink, weapon, worn), used where it was asked for in the same undo step. A number that can't work is refused in words
+  beside its box, which keeps it to correct (a comma is a decimal point in every number box of Studio, `2,5`; `1,000` is
+  refused, as it could be a thousand or one); an item the project doesn't have, more of it than can be carried and an object
+  with no picture (E doesn't reach one) are said, not refused. What a row can't show is named "made in the file" and kept as it is, also
+  when a row beside it changes. Limits: a new item starts with its kind's defaults (the Items panel changes them); a setting
+  written beside the behaviour in `behaviours`, or on the object itself, is named and not changed there; coin pictures (`DropTable` `coins`) are still typed as JSON.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file. The old editor's light keys (`color_rgba`, `cookie_id`, `cookie_scale`, `cookie_rotation_deg`, `cookie_offset_px`) are in the room format too. 2D rooms only: an HD-2D room draws neither planes nor cookies.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
