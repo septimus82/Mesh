@@ -45,6 +45,39 @@ def _refusing(monkeypatch: pytest.MonkeyPatch, owner: type, name: str) -> Callab
     return lambda refuse: on.__setitem__(0, refuse)
 
 
+def _unasked(name: str, *args: Any) -> None:
+    """The driver's own ``name``, asked about by nobody whichever checks are on: its error is left for who asks next."""
+    from pyglet import gl
+
+    call = getattr(gl, name)
+    if hasattr(call, "mesh_checked"):
+        call = inspect.getclosurevars(call).nonlocals["function"]
+    driver = gl_checks._linked(call)
+    asked = driver.errcheck
+    if asked is not None:
+        del driver.errcheck
+    driver(*args)
+    if asked is not None:
+        driver.errcheck = asked
+
+
+@pytest.fixture
+def left_over(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """While it isn't empty, a wrong call somewhere else (a mod's, say) comes just before the draws that make the picture;
+    it takes on one entry more for each."""
+    calls: list[int] = []
+    enter = gl_checks.Drawing.__enter__
+
+    def entered(drawing: gl_checks.Drawing) -> None:
+        if calls and (drawing._wait <= 0 or not gl_checks.every_call()):  # (with every check on, each draw asks by itself)
+            _unasked("glEnable", 0x1234)
+            calls.append(0x1234)
+        enter(drawing)
+
+    monkeypatch.setattr(gl_checks.Drawing, "__enter__", entered)
+    return calls
+
+
 def _picture(window: Any) -> Any:
     """One frame as the game draws it."""
     window.switch_to()
@@ -98,6 +131,35 @@ def test_a_2d_room_whose_shadows_are_refused_is_lit_without_them(lit_room: Any, 
     assert _picture(lit_room) == shadows
 
 
+def test_an_error_left_by_something_else_leaves_a_2d_room_its_shadows(lit_room: Any, left_over: list[int]) -> None:
+    left_over.append(0)
+    pictures = [_picture(lit_room) for _ in range(3)]
+    assert len(left_over) == 4 and lit_room.lighting._last_lighting_stats["renderer"] == "per_light"
+    left_over.clear()
+    assert all(picture == _picture(lit_room) for picture in pictures)
+
+
+def test_full_memory_that_refuses_a_whole_pictures_draw_reaches_the_player(lit_room: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyglet import gl
+
+    from engine.lighting.light_compositor import LightCompositor
+
+    shadows = _picture(lit_room)
+    buffer, draw, full = lit_room.ctx.buffer(reserve=16), LightCompositor.render, [True]
+
+    def drawn(*args: Any, **kwargs: Any) -> None:
+        draw(*args, **kwargs)
+        if full.pop():
+            gl.glBindBuffer(gl.GL_ARRAY_BUFFER, buffer.glo)
+            _unasked("glBufferData", gl.GL_ARRAY_BUFFER, 1 << 60, None, gl.GL_STATIC_DRAW)
+        full.append(False)
+
+    monkeypatch.setattr(LightCompositor, "render", drawn)
+    assert _picture(lit_room) != shadows and lit_room.lighting._last_lighting_stats["renderer"] == "unshadowed"
+    _picture(lit_room)
+    assert "The graphics card is out of memory. Save your game, then start it again." in lit_room.player_hud.active_toasts()
+
+
 @pytest.fixture
 def village(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     import hd2d_demo
@@ -149,6 +211,24 @@ def test_a_3d_picture_that_is_refused_is_drawn_plain(village: Any, block: dict[s
     for _ in range(3):  # (the blur, not refused, goes on by itself)
         later = _picture(village)
         assert hd.last_stage == then and (later == plain) is (then == "blit") and max(later.getextrema()[1]) > 60
+
+
+def test_an_error_left_by_something_else_leaves_a_3d_picture_its_effects(village: Any, left_over: list[int]) -> None:
+    import dataclasses
+
+    from engine.hd2d.settings import parse_hd2d
+
+    hd = village.hd2d_renderer
+    hd.settings = dataclasses.replace(hd.settings, post=parse_hd2d({"post": {"preset": "golden_hour"}}).post)
+    left_over.append(0)
+    pictures = []
+    for _ in range(gl_checks.ASK_EVERY + 1):  # (the first is asked about, and the last again)
+        pictures.append(_picture(village))
+        assert hd.last_stage == "composite" and not hd.composite_unavailable
+    assert len(left_over) == 1 + (2 if gl_checks.every_call() else gl_checks.ASK_EVERY + 1)
+    left_over.clear()
+    good = _picture(village)
+    assert pictures[0] == good and pictures[-1] == good
 
 
 def test_a_3d_picture_refused_in_the_middle_of_a_game_is_plain_within_a_second(village: Any, monkeypatch: pytest.MonkeyPatch) -> None:
