@@ -504,3 +504,29 @@ def test_a_structure_that_shows_or_hides_makes_the_planners_searches_stale() -> 
     before = way_home._sig(room.window)
     room.window.hd2d_world.set_hidden(frozenset({"crossing"}))
     assert way_home._sig(room.window) != before
+
+
+def test_in_hd2d_an_enemy_still_climbs_home_while_a_cart_elsewhere_is_always_under_way() -> None:
+    """A structure a game keeps moving (its call again and again) is no reason to stand: searches go on beside it."""
+    from engine.hd2d.glb import Collider, Model, load_glb
+    from engine.hd2d.movers import advance_structures, move_structure
+    from engine.hd2d.settings import parse_hd2d
+    from engine.hd2d.world import World
+
+    deck = Model(Path("deck.glb"), [], [Collider("deck", "floor", [((-1.0, -1.0, 0.5), (1.0, -1.0, 0.5), (1.0, 1.0, 0.5))],
+                                                  (-1.0, -1.0, 0.5), (1.0, 1.0, 0.5))])
+    settings = parse_hd2d({"structures": [{"id": "crossing", "model": "c.glb", "x": 512, "y": 384},
+                                          {"id": "cart", "model": "deck.glb", "x": 800, "y": 700, "move": {"to": {}}}],
+                           "ground": {"to": [1024, 768]}})
+    world = World(settings, {"c.glb": load_glb(CROSSING), "deck.glb": deck})
+    room, wolf = _hd2d_room(world, home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))
+    room.window.get_flag, room.window.emit_event, room.window.studio = (lambda *_a: False), (lambda _e: None), None
+    original = wolf.home
+    for frame in range(60 * 90):
+        move_structure(room.window, "cart", x=(frame // 30 % 2) * 4.0, seconds=60.0)  # (called again and again)
+        advance_structures(room.window, 1 / 60)
+        wolf.update(1 / 60)
+        if math.dist(centre_m(wolf.entity), original) < 0.15:
+            break
+    assert world.pose["cart"] != (0.0, 0.0, 0.0), "the cart really was under way"
+    assert math.dist(centre_m(wolf.entity), original) < 0.15 and wolf.home == original, "home, the one it had"
