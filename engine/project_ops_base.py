@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterator
 
 from engine import project_context
+from engine.scene_entity_gating import flag_names as flags_of
 from engine.scene_loader import SceneLoader, copy_json
 
 Doc = dict[str, Any]
@@ -290,13 +291,6 @@ def _drop_behaviour(entity: Doc, behaviour: str) -> None:
     entity["behaviours"] = [b for b in entity.get("behaviours") or []
                             if (b if isinstance(b, str) else (b or {}).get("type")) != behaviour]
     (entity.get("behaviour_config") or {}).pop(behaviour, None)
-
-
-def flags_of(value: Any) -> list[str]:
-    """The flags a room's setting names, as the game reads it (a list, or text with commas; anything else names none).
-    To show them: ``project_ops.flag_names`` checks what is to be written."""
-    items = value.split(",") if isinstance(value, str) else value if isinstance(value, list) else []
-    return [str(item or "").strip() for item in items if str(item or "").strip()]
 
 
 def show_when(entity: Doc) -> tuple[list[str], list[str]]:

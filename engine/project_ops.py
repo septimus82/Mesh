@@ -55,7 +55,6 @@ from engine.project_ops_base import entities as entities
 from engine.project_ops_base import entity_behaviours as entity_behaviours
 from engine.project_ops_base import entity_ref as entity_ref
 from engine.project_ops_base import find_entity as find_entity
-from engine.project_ops_base import flags_of as flags_of
 from engine.project_ops_base import in_project as in_project
 from engine.project_ops_base import in_room as in_room
 from engine.project_ops_base import make_entity_id as make_entity_id
@@ -211,6 +210,7 @@ from engine.project_ops_hd2d import structures as structures
 from engine.project_ops_hd2d import terrain_anchoring as terrain_anchoring
 from engine.project_ops_hd2d import unique_river_id as unique_river_id
 from engine.project_ops_hd2d import unique_structure_id as unique_structure_id
+from engine.scene_entity_gating import flag_names as flags_of  # (what a setting names, to show it; ``flag_names`` checks what is written)
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
 

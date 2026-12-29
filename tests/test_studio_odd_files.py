@@ -17,7 +17,7 @@ from tests import _studio_rows as rows
 pytestmark = pytest.mark.skipif(not optional_arcade.has_arcade(), reason="engine.studio needs arcade")
 
 ODD: list[Any] = [5, True, -1.5, "x", "a, b", [], {}, [5], [None], [[1]], {"a": 1}, {"a": None}, {"gold": "x"}, {"id": 5}, {"id": ""},
-                  [{"id": "old_key", "count": "2"}], {"id": "old_key", "count": "2"}, 10**12, None]
+                  [{"id": "old_key", "count": "2"}], {"id": "old_key", "count": "2"}, 10**12, 10**400, {"gold": 10**400}, None]
 # Edits of a conversation that touch none of the odd values above ("conversation start" is put right by any edit, as a start
 # that names no line always was)
 ELSEWHERE = ("Only once", "Starts by itself", "+ Separate line", "+ Opening")
