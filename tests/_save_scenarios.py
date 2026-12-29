@@ -120,5 +120,8 @@ def moments(window: Any, root: Path, seed: int, base: dict[str, Any] | None) -> 
     yield "its file broken", False
     room.unlink()
     yield "its file gone", rng.random() < 0.5
+    window.scene_loader.documents[str(room)] = json.loads(kept)
+    yield "only open in Studio", False
+    window.scene_loader.documents.clear()
     room.write_text(kept, encoding="utf-8")
     yield "its file back", False

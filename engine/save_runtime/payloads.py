@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import math
 from typing import Any, Literal, Protocol, cast
@@ -531,8 +532,9 @@ def build_slot_payload(
     # then (#390). A scene with no readable room (built in memory) keeps its whole snapshot: such a save is complete.
     loader = getattr(window, "scene_loader", None)
     has_room = isinstance(room, str) and bool(room) and loader is not None and _readable(loader, room)
-    snapshot = (window.scene_controller.build_scene_snapshot(compact=compact, for_save=True) if has_room
-                else window.scene_controller.build_scene_snapshot(compact=compact))
+    build = window.scene_controller.build_scene_snapshot  # (a game's or mod's own, in its place, may not know for_save)
+    whole = not has_room or "for_save" not in inspect.signature(build).parameters
+    snapshot = build(compact=compact) if whole else build(compact=compact, for_save=True)
     controller = window.game_state_controller
     if controller is not None:
         snapshot["game_state"] = controller.export_state()

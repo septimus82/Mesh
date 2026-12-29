@@ -142,14 +142,31 @@ def _same(window: Any, root: Path, seed: int, base: dict[str, Any] | None, old_w
 
 @pytest.mark.parametrize("seed", range(1, 9))
 def test_a_2d_rooms_save_is_the_same_file(window: Any, tmp_path: Path, seed: int, old_way: Any) -> None:
-    assert len(_same(window, tmp_path, seed, None, old_way)) == 10
+    assert len(_same(window, tmp_path, seed, None, old_way)) == 11
 
 
 @pytest.mark.parametrize("seed", range(21, 24))
 def test_an_hd2d_rooms_save_is_the_same_file(village: tuple[Any, dict[str, Any]], tmp_path: Path, seed: int, old_way: Any) -> None:
     window, base = village
     window.game_state_controller.state.values.clear()
-    assert len(_same(window, tmp_path, seed, base, old_way)) == 10
+    assert len(_same(window, tmp_path, seed, base, old_way)) == 11
+
+
+@pytest.mark.parametrize("on_the_object", [True, False], ids=["on the controller", "on its class"])
+def test_a_games_own_snapshot_function_saves_as_it_always_did(window: Any, tmp_path: Path, on_the_object: bool,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """Written before ``for_save``: it takes ``compact`` alone, and what it changes is in the file."""
+    next(scenarios.moments(window, tmp_path, 9, None))
+    controller = window.scene_controller
+    engines = controller.build_scene_snapshot
+
+    def own(*_self: Any, compact: bool = False) -> dict[str, Any]:
+        return {**engines(compact=compact), "name": "The game's own"}
+
+    monkeypatch.setattr(controller if on_the_object else type(controller), "build_scene_snapshot", own)
+    assert window.save_manager.save_game("slot", quiet=True)
+    saved = json.loads(window.save_manager.get_save_path("slot").read_text(encoding="utf-8"))
+    assert saved["name"] == "The game's own" and "tilemap" not in saved and "lights" not in saved
 
 
 def test_a_save_shares_nothing_with_the_running_game(window: Any, tmp_path: Path) -> None:
