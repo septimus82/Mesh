@@ -229,6 +229,7 @@ from engine.project_ops_quests import quest_view as quest_view
 from engine.project_ops_quests import quest_warnings as quest_warnings
 from engine.project_ops_quests import quests_of as quests_of
 from engine.project_ops_quests import remove_quest_from as remove_quest_from
+from engine.project_ops_quests import listened_answers as listened_answers
 from engine.project_ops_quests import set_quest_in as set_quest_in
 from engine.project_ops_quests import start_of as start_of
 from engine.project_ops_quests import steps_gone as steps_gone
@@ -322,9 +323,10 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
 
 
 def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
-                 elevation: float | None = None) -> tuple[Doc, str]:
+                 elevation: float | None = None, listened: Iterable[str] = ()) -> tuple[Doc, str]:
     """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name. ``elevation`` (px; an
-    HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own."""
+    HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own.
+    ``listened``: answer ids a quest listens to (given by the project); the copy's answers don't take those."""
     if is_player_payload(entity):
         raise OpError("A room has one player; the player can't be copied.")
     if entity.get("spawn_id") or entity.get("tag") == "spawn_point":
@@ -336,8 +338,10 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     while name in names:
         name, n = f"{base} {n}", n + 1
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
-    for answer in answers_of(pasted):  # (a copy of a person doesn't take their answers' ids: a quest listens to the original)
-        answer.pop("id", None)
+    heard = set(listened)
+    for answer in answers_of(pasted):  # (the copy doesn't take an id a quest listens to: that quest stays with the original)
+        if answer.get("id") in heard:
+            answer.pop("id", None)
     if elevation is not None:
         pasted.pop("elevation", None)
         if elevation:

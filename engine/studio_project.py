@@ -547,6 +547,10 @@ class Project:
     def _uses_of_quests(self) -> list[Doc]:
         return self.quest_uses()
 
+    def listened_answers(self) -> set[str]:
+        """The answer ids the quests listen to (none if the quests file can't be read)."""
+        return ops.listened_answers(self.data[project_data.QUESTS]) if project_data.QUESTS in self._readable_data() else set()
+
     def _answer_flags(self) -> set[str]:
         """Every flag name an answer of the project sets or clears."""
         found: set[str] = set()

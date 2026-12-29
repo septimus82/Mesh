@@ -528,8 +528,8 @@ without a line here.
   breaks nothing. The answer sets no flag: the quest does (`start_flags`, `reward.set_flags`), true whoever starts it, and the
   first link gives a quest that has none `<quest>_started` and `<quest>_done` (a name used elsewhere gets a free one, said in
   the answer); unlinking leaves them. A step something else starts or finishes (a zone, a counter, an answer of one person)
-  is refused, and named, never replaced; a link is exactly the trigger Mesh writes. A copy of a person (paste) carries no answer
-  ids, so the quest stays with the original. Limit: the quest hears the answer one frame after it is chosen, so the answers of
+  is refused, and named, never replaced; a link is exactly the trigger Mesh writes. A copy of a person (paste) keeps its answers' ids, except
+  ones a quest listens to, so that quest stays with the original. Limit: the quest hears the answer one frame after it is chosen, so the answers of
   the line that follows directly on the linking answer still see the flags as they were; a later line, a conversation opened
   afterwards and "Show when" see them. A save in which the quest was already running before `start_flags` was added does not
   get them afterwards. A "Choice once" answer that gets its id is

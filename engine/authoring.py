@@ -71,7 +71,7 @@ ITEM_OPS = ("add_item", "set_item", "remove_item")  # the items file's operation
 QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer")  # the quests file's (``engine.project_ops_quests``)
 ROOM_DATA_OPS = ("link_answer",)  # a project operation that also edits one room (named by ``room``) and its person (``entity_id``)
 # Settings the API fills in itself, never the caller.
-_IMPLICIT = {"scene", "scene_key", "self"}
+_IMPLICIT = {"scene", "scene_key", "self", "listened"}
 # The room edits: the ONLY ``project_ops`` functions an authoring change can name (A-03). Each is
 # ``(scene, ...) -> scene`` (or ``(scene, ...) -> (scene, id)``) and changes the scene. A new project_ops function is
 # never an edit until it is added here on purpose; tests/test_authoring_read_only_ops.py fails if one is in neither set.
@@ -324,6 +324,8 @@ def _bind(func: Callable[..., Any], args: Doc, scene: Doc, room: str, project: P
             if not isinstance(extra, dict) or set(extra) & set(bound):
                 raise ChangeError(index, name, f"'{p.name}' must be an object of settings, e.g. {{\"scale\": 1.2}}.")
             bound.update(extra)
+    if name == "paste_entity" and "listened" in params:
+        bound["listened"] = project.listened_answers()
     missing = [p.name for p in params.values() if p.kind is not inspect.Parameter.VAR_KEYWORD
                and p.default is inspect.Parameter.empty and p.name not in bound and p.name not in _IMPLICIT]
     if missing:

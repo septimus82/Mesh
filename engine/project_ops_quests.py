@@ -685,6 +685,21 @@ def _listens(doc: Doc) -> list[tuple[str, str]]:
     return out
 
 
+def listened_answers(doc: Doc) -> set[str]:
+    """Every answer id a step of the quests ``doc`` listens to (any event of its steps that names a ``choice_id``)."""
+    found = {cid for _qid, cid in _listens(doc)}
+    for _qid, _key, entry in quests_of(doc):
+        for stage in _list(entry.get("stages")):
+            for _what, spec in _triggers(stage) if isinstance(stage, dict) else ():
+                for source in (spec.get("payload"), spec):
+                    cid = source.get("choice_id") if isinstance(source, dict) else None
+                    if isinstance(cid, str):
+                        found.add(cid)
+                if spec.get("payload_field") == "choice_id" and isinstance(spec.get("payload_value"), str):
+                    found.add(spec["payload_value"])
+    return found
+
+
 def _triggers(stage: Doc) -> Iterator[tuple[str, Doc]]:
     for keys, what in ((_START_KEYS, "starts"), (_DONE_KEYS, "is finished by")):
         for key in keys:

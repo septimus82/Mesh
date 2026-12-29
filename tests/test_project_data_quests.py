@@ -951,7 +951,7 @@ def test_an_answer_id_a_quest_listens_to_and_another_person_has_is_refused_namin
     _refused(root, [{**LINK}], "Miller")  # (unlinking: neither answer can be told apart)
 
 
-def test_a_copy_of_a_linked_person_does_not_carry_the_link(root: Path) -> None:
+def test_a_copy_of_a_linked_person_does_not_carry_the_answer_id_a_quest_listens_to(root: Path) -> None:
     _with_hunter(root, "list", OTHER)
     assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0"}])["ok"]
     project = _open(root)
@@ -963,6 +963,29 @@ def test_a_copy_of_a_linked_person_does_not_carry_the_link(root: Path) -> None:
 
     assert [c.get("id") for c in answers_of(copies[0])] == [None]  # (the copy's answer has no id: the quest stays with the original)
     assert [c.get("id") for c in answers_of(hunter)] == ["wolf_pelts_start"]
+
+
+def test_a_copy_keeps_the_ids_of_answers_nothing_listens_to(root: Path) -> None:
+    _with_hunter(root, "list", OTHER, id="my_own_id", once=True)
+    project = _open(root)
+    hunter = next(e for e in project.scene(project.current)["entities"] if e["id"] == "hunter")
+    authoring.apply(project, [{"op": "paste_entity", "entity": hunter, "x": 300, "y": 300}])
+    copy_ = next(e for e in project.scene(project.current)["entities"] if e.get("name") == "Hunter 2")
+    from engine.project_ops_quests import answers_of
+
+    assert [(c.get("id"), c.get("once")) for c in answers_of(copy_)] == [("my_own_id", True)]
+
+
+def test_a_copy_drops_an_id_a_step_listens_to_even_one_the_creator_wrote(root: Path) -> None:
+    quest = {**OTHER, "stages": [{"id": "s", "title": "S", "start_on_event": {"type": "dialogue_choice", "payload": {"choice_id": "my_own_id"}}}]}
+    _with_hunter(root, "list", quest, id="my_own_id")
+    project = _open(root)
+    hunter = next(e for e in project.scene(project.current)["entities"] if e["id"] == "hunter")
+    authoring.apply(project, [{"op": "paste_entity", "entity": hunter, "x": 300, "y": 300}])
+    copy_ = next(e for e in project.scene(project.current)["entities"] if e.get("name") == "Hunter 2")
+    from engine.project_ops_quests import answers_of
+
+    assert [c.get("id") for c in answers_of(copy_)] == [None] and [c.get("id") for c in answers_of(hunter)] == ["my_own_id"]
 
 
 # --- the quest owns its flags (P2-4, P3-6): each row of the review's table -------------------------------------------------------
