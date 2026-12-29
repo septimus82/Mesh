@@ -109,3 +109,52 @@ def test_a_structure_with_a_move_goes_with_its_flag_and_a_loaded_save_starts_it_
         assert "crate" in hd.live and hd.live["outpost"] == place and world.pose["outpost"] == (0.0, 0.0, 4.0)
     finally:
         game.close()
+
+
+def test_a_hot_reload_starts_the_room_where_its_flags_say_and_a_lamp_stays_where_it_was(tmp_path: Path) -> None:
+    import hd2d_demo
+
+    project = hd2d_demo.build(tmp_path / "HD-2D reload")
+    start = project / hd2d_demo.SCENES / "start.json"
+    scene = json.loads(start.read_text(encoding="utf-8"))
+    (project / "assets/models/cottage.glb").write_bytes(
+        (REPO / "assets" / "hd2d_starter" / "models" / "cottage.glb").read_bytes())
+    first = scene["settings"]["hd2d"]["structures"][0]
+    first.update(model="assets/models/cottage.glb", id="outpost",
+                 move={"to": {"up": 4.0}, "seconds": 1.0, "when": {"require_flags": ["lift"]}})
+    scene["lights"] = [{"x": first["x"] + 40.0, "y": first["y"] + 40.0, "radius": 200.0, "color": [255, 220, 160]}]
+    start.write_text(json.dumps(scene), encoding="utf-8")
+    game = hd2d_demo.HiddenGame(project)
+    try:
+        game.load(f"{hd2d_demo.SCENES}/start.json")
+        game.step(30)
+        window = game.window
+        hd = window.hd2d_renderer
+        world = window.hd2d_world
+        lamp = [(lamp.x, lamp.y, lamp.elevation) for lamp in hd.lighting.lamps]
+        assert len(lamp) == 1
+        window.set_flag("lift")
+        game.step(100)
+        assert window.hd2d_world.pose["outpost"] == (0.0, 0.0, 4.0)
+        assert [(lamp.x, lamp.y, lamp.elevation) for lamp in hd.lighting.lamps] == lamp, "the light stays where it was"
+        moved = game.draw()
+        told: list[str] = []
+        emit = window.emit_event
+
+        def tell(event: Any) -> None:
+            told.append(event.type)
+            emit(event)
+
+        window.emit_event = tell
+        assert window.scene_controller.reload_scene(None)  # (Studio's play-test: the scene file is read again)
+        game.step(2)
+        assert window.hd2d_renderer is not hd and window.hd2d_world is not world
+        hd, world = window.hd2d_renderer, window.hd2d_world  # (a new room: a new world and a new renderer)
+        assert world.pose["outpost"] == (0.0, 0.0, 4.0) and "outpost" in hd.live, "its flag is still set: moved at once"
+        assert told == [] and _differing(moved, game.draw()) == 0, "no movement, no events, the same picture"
+        assert [(lamp.x, lamp.y, lamp.elevation) for lamp in hd.lighting.lamps] == lamp
+        window.set_flag("lift", False)
+        game.step(100)
+        assert world.pose["outpost"] == (0.0, 0.0, 0.0) and "outpost" not in hd.live
+    finally:
+        game.close()

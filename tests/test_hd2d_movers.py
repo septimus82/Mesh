@@ -91,7 +91,8 @@ class Room:
         self.sprites = list(sprites)
         self.window = SimpleNamespace(hd2d_world=world, studio=None, emit_event=self.events.append,
                                       get_flag=lambda n, d=False: self.flags.get(n, d),
-                                      scene_controller=SimpleNamespace(all_sprites=self.sprites, solid_sprites=[]))
+                                      scene_controller=SimpleNamespace(all_sprites=self.sprites, solid_sprites=[],
+                                                          find_entity=lambda n: next((s for s in self.sprites if s.mesh_name == n), None)))
 
     def tick(self, frames: int = 1, dt: float = DT) -> None:
         for _ in range(frames):
@@ -596,3 +597,31 @@ def test_a_handler_that_leaves_the_room_stops_the_old_rooms_loop() -> None:
     room.flags["gate_up"] = True
     room.tick()
     assert seen == ["gate"], "the second structure's loop did not go on in a room that was left"
+
+
+def test_a_cutscene_that_holds_people_in_the_gateway_holds_the_gate_and_it_shuts_when_they_are_led_out() -> None:
+    from engine.cutscene_controller import CutsceneController
+
+    hero = walker(GATE_AT[0] + 5.0, GATE_AT[1], player=True, name="hero")
+    room = Room([_gate()], hero, flags={"gate_up": True})
+    room.tick()
+    scenes = CutsceneController(room.window)
+    room.window.cutscene_controller = scenes
+    gx, gy = GATE_AT[0] * P, GATE_AT[1] * P + 18
+    out_x, out_y = (GATE_AT[0] + 5.0) * P, GATE_AT[1] * P + 18
+    scenes.register_cutscenes([{"id": "stand", "steps": [
+        {"type": "move_entity", "entity": "hero", "x": gx, "y": gy, "duration": 0.0}, {"type": "wait", "duration": 2.0},
+        {"type": "move_entity", "entity": "hero", "x": out_x, "y": out_y, "duration": 0.0}, {"type": "wait", "duration": 1.0}]}])
+    assert scenes.play_cutscene("stand")
+    room.flags["gate_up"] = False  # (the gate is told to shut as the cutscene stands them in its gateway)
+    waited = 0.0
+    while scenes.is_running and waited < 20.0:
+        scenes.update(DT)
+        room.tick()
+        waited += DT
+        if waited < 1.9:
+            assert room.up() > 1.0, "held while they stand in it: not shut over their head"
+    assert not scenes.is_running and waited < 20.0
+    room.tick(60)
+    assert room.up() == 0.0 and room.world.stands(hero)
+    assert room.told() == ["structure_move_started:gate", "structure_move_held:gate", "structure_move_finished:gate"]

@@ -53,7 +53,7 @@ without a line here.
   ends whoever cannot stand there is put on a free spot as `show_when` does, the player too. While a gate shuts, routes lead
   through it until it is down; a deck rising under somebody goes on while they shuffle their feet. Only a structure's OWN
   flags, when they change, take it back from a call; a frame of no length does nothing; `seconds: 0` goes there at once.
-  A room entered or loaded with its flags set starts at the moved place: no movement, no events. `structure_move_started`
+  A room entered or loaded with its flags set starts at the moved place: no movement, no events. That happens in the room's first update, so a frame drawn between loading and that update shows the structures at their places. `structure_move_started`
   (`id`, `to`) and `structure_move_finished` (`id`, `at`: "home", "moved" or "place") go to the event bus, one pair for each
   movement (finished is sent a frame after it is there, late while somebody is in the way, and not at all when the room is
   left meanwhile); a cutscene can `wait` the move's seconds. Away from its place a structure is drawn on its own (a few draw
