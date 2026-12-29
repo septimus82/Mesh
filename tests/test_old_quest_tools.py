@@ -100,11 +100,11 @@ def test_a_quest_an_object_gives_is_kept_however_the_path_is_written(tmp_path: P
     assert _digest(root) == before
 
 
-@pytest.mark.skipif(os.name != "nt", reason="a case-insensitive file system")
 def test_a_quest_an_object_gives_is_kept_whatever_the_case(tmp_path: Path) -> None:
     root = _project(tmp_path, "case", LISTED, giver="wolf")
     before = _digest(root)
-    assert _delete(root, "wolf", quests_path="ASSETS/Data/QUESTS.json")["ok"] is False
+    if os.path.normcase("A") == "a":  # (a case-insensitive file system: the same file; elsewhere it is another one)
+        assert _delete(root, "wolf", quests_path="ASSETS/Data/QUESTS.json")["ok"] is False
     assert _digest(root) == before
 
 
