@@ -212,6 +212,30 @@ from engine.project_ops_hd2d import structures as structures
 from engine.project_ops_hd2d import terrain_anchoring as terrain_anchoring
 from engine.project_ops_hd2d import unique_river_id as unique_river_id
 from engine.project_ops_hd2d import unique_structure_id as unique_structure_id
+
+# The quests file's ops (engine.project_ops_quests), likewise.
+from engine.project_ops_quests import QUEST_SETTINGS as QUEST_SETTINGS
+from engine.project_ops_quests import STARTS as STARTS
+from engine.project_ops_quests import add_quest_to as add_quest_to
+from engine.project_ops_quests import answers_of as answers_of
+from engine.project_ops_quests import behaviour_flags as behaviour_flags
+from engine.project_ops_quests import deep_merge as deep_merge
+from engine.project_ops_quests import event_uses as event_uses
+from engine.project_ops_quests import find_quest as find_quest
+from engine.project_ops_quests import free_id as free_id
+from engine.project_ops_quests import link_quest_in as link_quest_in
+from engine.project_ops_quests import links_of as links_of
+from engine.project_ops_quests import listened_answers as listened_answers
+from engine.project_ops_quests import quest_item_uses as quest_item_uses
+from engine.project_ops_quests import quest_uses as quest_uses
+from engine.project_ops_quests import quest_view as quest_view
+from engine.project_ops_quests import quest_warnings as quest_warnings
+from engine.project_ops_quests import quests_of as quests_of
+from engine.project_ops_quests import remove_quest_from as remove_quest_from
+from engine.project_ops_quests import set_quest_in as set_quest_in
+from engine.project_ops_quests import start_of as start_of
+from engine.project_ops_quests import steps_gone as steps_gone
+from engine.project_ops_quests import unlink_in as unlink_in
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
 
@@ -304,9 +328,10 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
 
 
 def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
-                 elevation: float | None = None) -> tuple[Doc, str]:
+                 elevation: float | None = None, listened: Iterable[str] = ()) -> tuple[Doc, str]:
     """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name. ``elevation`` (px; an
-    HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own."""
+    HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own.
+    ``listened``: answer ids a quest listens to (given by the project); the copy's answers don't take those."""
     if is_player_payload(entity):
         raise OpError("A room has one player; the player can't be copied.")
     if entity.get("spawn_id") or entity.get("tag") == "spawn_point":
@@ -318,6 +343,10 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     while name in names:
         name, n = f"{base} {n}", n + 1
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
+    heard = set(listened)
+    for answer in answers_of(pasted):  # (the copy doesn't take an id a quest listens to: that quest stays with the original)
+        if answer.get("id") in heard:
+            answer.pop("id", None)
     if elevation is not None:
         pasted.pop("elevation", None)
         if elevation:
@@ -2034,6 +2063,31 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
                 choice[key] = entries
             else:
                 choice.pop(key, None)
+    return _checked(scene, out)
+
+
+def _choice_at(scene: Doc, entity_id: str, node_id: str, index: int) -> tuple[str | None, bool, str]:
+    """``(id, whether it is "Choice once", its words)`` of a conversation line's answer ``index`` (the id None: it has none),
+    read without changing the room."""
+    _config, _graph_doc, nodes = _graph(find_entity(copy.deepcopy(scene), entity_id))
+    choices = _node(nodes, node_id).get("choices") or []
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(choices):
+        raise OpError("That choice isn't there any more.")
+    choice = choices[index] if isinstance(choices[index], dict) else {"text": str(choices[index])}
+    own = choice.get("id")
+    return (own.strip() if isinstance(own, str) and own.strip() else None), bool(choice.get("once")), str(choice.get("text") or "")
+
+
+def _link_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, choice_id: str) -> Doc:
+    """An answer made to be listened to by a quest (``Project.link_answer``): it gets ``choice_id`` (first in it). Nothing
+    else of it changes: the quest sets the flags, not the answer."""
+    out = copy.deepcopy(scene)
+    _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
+    choices = _node(nodes, node_id).get("choices") or []
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(choices):
+        raise OpError("That choice isn't there any more.")
+    choice = choices[index] if isinstance(choices[index], dict) else {"text": str(choices[index])}
+    choices[index] = {"id": choice_id, **{k: v for k, v in choice.items() if k != "id"}}
     return _checked(scene, out)
 
 

@@ -62,6 +62,10 @@ Trigger objects share the following shape:
 
 When the trigger is just a string (e.g., `"collectible_picked"`), the quest listens for that event name without payload constraints.
 
+### Flags at the start
+
+`start_flags` (an object like `reward.set_flags`: `{"wolf_started": true}`) sets flags once, as the quest first starts, however it starts. A quest without it behaves as before. Limits: the quest hears the answer that starts it one frame after the answer is chosen, so the answers of the line that follows directly on that answer still see the flags as they were; later lines, a conversation opened afterwards and "Show when" see them. A save in which the quest was already running before `start_flags` was added does not get them afterwards.
+
 ### Rewards & runtime state
 
 `reward.set_flags` flips entries inside `GameWindow.game_state.flags` and `reward.inc_counters` increments numeric counters. `reward.gold` (a number, 0 or more) is added to the `gold` counter, the balance vendors spend (gold perk bonuses apply), and `reward.xp` goes to the player's XP and level (XP perk bonuses apply). A quest pays its reward once, when it completes; validation rejects any other reward field. Helper events fire during quest progression so other behaviours can listen without coupling to the quest JSON:

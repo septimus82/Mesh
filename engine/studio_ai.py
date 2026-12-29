@@ -151,9 +151,12 @@ class StudioAIHost:
                   "unsaved": self.project.is_dirty, "last_save": self.project.last_save_report,
                   "last_reload": getattr(scene_controller, "last_reload_result", None), "world": docs["world"],
                   "rooms": rooms, "player": docs["player"], "data": docs["data"], "items": authoring.items(self.project),
+                  "quests": authoring.quests(self.project),
                   "models": authoring.models(self.project)}
         if (why := authoring.items_error(self.project)) is not None:  # (no items listed because the file can't be read: said)
             result["items_error"] = why
+        if (why := authoring.quests_error(self.project)) is not None:  # (likewise the quests)
+            result["quests_error"] = why
         return result
 
     def revision_id(self) -> str:
