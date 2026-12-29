@@ -188,7 +188,7 @@ class CharacterPanel(UIElement):
         content_y -= line_height
         health = build_hud_view_model(find_player(self.window), (), 0.0).health_state  # (as the health bar shows it)
         draw_text_cached(
-            f"HP: {int(health.hp)} / {int(health.max_hp)}" if health.max_hp > 0 else f"Max HP: {int(stats.get('max_hp', 0))}",
+            f"HP: {health.shown()}" if health.max_hp > 0 else f"Max HP: {int(stats.get('max_hp', 0))}",
             left + padding,
             content_y,
             color=optional_arcade.arcade.color.WHITE,

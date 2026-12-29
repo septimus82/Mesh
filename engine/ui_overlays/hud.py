@@ -1187,7 +1187,7 @@ class PlayerHUD(UIElement):
         # Text overlay
         if themed:
             _restyle(self._health_text, style.font, style.font_size, style.text)
-        self._health_text.text = f"{int(health_state.hp)} / {int(health_state.max_hp)}"
+        self._health_text.text = health_state.shown()
         self._health_text.x = bar_x + bar_width / 2
         self._health_text.y = bar_y - bar_height / 2
         self._health_text.anchor_x = "center"

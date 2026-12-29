@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Iterable
 
@@ -38,6 +39,11 @@ class HealthHudState:
     dead: bool
     last_damage_time: float | None
     last_damage_amount: float | None
+
+    def shown(self) -> str:
+        """"hp / max" as the bar and the character panel print it, in whole numbers: whoever is alive shows at least 1 (0.4
+        health left is 1, not 0), so what is shown is rounded up; the maximum is cut as it always was. The one place."""
+        return f"{math.ceil(self.hp) if self.hp > 0 else 0} / {int(self.max_hp)}"
 
 
 @dataclass(frozen=True, slots=True)
