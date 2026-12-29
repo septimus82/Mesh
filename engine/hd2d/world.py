@@ -209,6 +209,13 @@ _MAX_SLOPE = 0.7  # engine.hd2d.terrain.MAX_SLOPE (not imported here: 2D rooms n
 _place = place_point  # (its old name here: a collider point placed as the structure is drawn)
 
 
+def _box_of(parts: tuple[list[Surface], list[Wall]]) -> tuple[float, float, float, float]:
+    """One box (x0, y0, x1, y1; m) round these floors and walls."""
+    boxes = [s.box for s in parts[0]] + [(w.lo[0], w.lo[1], w.hi[0], w.hi[1]) for w in parts[1]]
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
+            max(b[3] for b in boxes)) if boxes else (0.0, 0.0, 0.0, 0.0)
+
+
 def _wall(name: str, lo: tuple[float, float, float], hi: tuple[float, float, float], at: tuple[float, float, float],
           turn: float, scale: float) -> Wall:
     """A wall collider placed in the room. Turned by a right angle (or not at all) it is one exact box. At any other
@@ -482,24 +489,27 @@ class World:
                     surfaces.append(surface)
         return surfaces, walls
 
+    def box_of(self, sid: str) -> tuple[float, float, float, float]:
+        """Where a structure's floors and walls are now, as one box (x0, y0, x1, y1; m)."""
+        return _box_of(self._baked[sid])
+
     def set_pose(self, sid: str, off: tuple[float, float, float],
-                 near: Callable[[tuple[float, float, float, float]], Iterable[Any]] = lambda _box: ()) -> bool:
+                 near: Callable[[tuple[float, float, float, float]], Iterable[Any]] = lambda _box: ()) -> list[Any]:
         """Move a structure's floors and walls to ``off`` (m) from its place: only its own are made again, and only they
         leave and join the index. ``near(box)`` (x0, y0, x1, y1; m: where it was and is) names who may be in the way: if one
         of them could stand before and could not after, nothing moves and this is False (it holds). ``settle`` after the last
-        step: what keeps a picture of the floors (routes' grid, maps, who stands) is told only then."""
+        step: what keeps a picture of the floors (routes' grid, maps, who stands) is told only then. Returns who holds it (none:
+        it moved)."""
         was, old, new = self.pose.get(sid, (0.0, 0.0, 0.0)), self._baked[sid], self._bake(sid, off)
-        parts = [(s.box) for s in (*old[0], *new[0])] + [(w.lo[0], w.lo[1], w.hi[0], w.hi[1]) for w in (*old[1], *new[1])]
-        box = (min(b[0] for b in parts), min(b[1] for b in parts), max(b[2] for b in parts), max(b[3] for b in parts)) \
-            if parts else (0.0, 0.0, 0.0, 0.0)
+        box = _box_of((old[0] + new[0], old[1] + new[1]))
         before = [c for c in near(box) if self.stands(c)]
         self._swap(sid, old, new, off)
-        if any(not self.stands(c) for c in before):
+        if held := [c for c in before if not self.stands(c)]:
             self._swap(sid, new, old, was)
-            return False
+            return held
         if self.on_pose is not None:
             self.on_pose(sid, off)
-        return True
+        return []
 
     def _swap(self, sid: str, old: tuple[list[Surface], list[Wall]], new: tuple[list[Surface], list[Wall]],
               off: tuple[float, float, float]) -> None:

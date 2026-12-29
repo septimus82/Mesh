@@ -524,7 +524,7 @@ def test_in_hd2d_an_enemy_still_climbs_home_while_a_cart_elsewhere_is_always_und
     original = wolf.home
     for frame in range(60 * 90):
         move_structure(room.window, "cart", x=(frame // 30 % 2) * 4.0, seconds=60.0)  # (called again and again)
-        advance_structures(room.window, 1 / 60)
+        advance_structures(room.window, 1 / 60, room.window.get_flag)
         wolf.update(1 / 60)
         if math.dist(centre_m(wolf.entity), original) < 0.15:
             break

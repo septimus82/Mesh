@@ -183,13 +183,14 @@ def on_update(window: "GameWindow", delta_time: float) -> None:
         from engine.hd2d.movers import advance_structures  # noqa: PLC0415
         from engine.hd2d.runtime import (  # noqa: PLC0415  # (loaded: this room has a renderer)
             advance_light,
+            flag_reader,
             put_down_the_moved,
             refresh_structures,
         )
 
         advance_light(hd2d, delta_time)  # a light set_hd2d_light is easing (E33): on the game clock, so not while paused
         refresh_structures(window)  # a flag changed (or a save loaded): structures with a show_when appear or go
-        advance_structures(window, delta_time)  # structures with a move go (or come back) by their flags, or a game's call
+        advance_structures(window, delta_time, flag_reader(window))  # structures with a move go (or come back) by their flags, or a game's call
         put_down_the_moved(window)  # who can't stand where something set them down gets a floor
         shake_hd2d_camera(window, hd2d, delta_time)
     conditions = getattr(window.scene_controller, "live_conditions", None)

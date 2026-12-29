@@ -1477,8 +1477,9 @@ class Hd2dRenderer:
             return
         changed = ids | set(self.live)
         boxes = self._boxes_now(changed)
-        self.live = {st.id: (st.model, _column_major(_placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE,
-                                                                st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
+        kept = self.live  # (a structure that is live stays where it was put: a gate that is open, a game's own cart)
+        self.live = {st.id: kept.get(st.id) or (st.model, _column_major(_placement(
+            st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
                      for st in self.settings.structures if st.id in ids}
         self._rebuild_static(boxes + self._boxes_now(changed))
 

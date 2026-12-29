@@ -43,7 +43,8 @@ def test_a_structure_with_a_move_goes_with_its_flag_and_a_loaded_save_starts_it_
     (project / "assets/models/cottage.glb").write_bytes(cottage.read_bytes())
     first = scene["settings"]["hd2d"]["structures"][0]
     first.update(model="assets/models/cottage.glb", id="outpost", move={"to": {"up": 4.0}, "seconds": 1.0, "when": {"require_flags": ["lift"]}})
-    scene["settings"]["hd2d"]["structures"].append({"id": "crate", "model": first["model"], "x": 560.0, "y": 380.0})
+    scene["settings"]["hd2d"]["structures"].append({"id": "crate", "model": first["model"], "x": 560.0, "y": 380.0,
+                                                  "move": {"to": {"up": 1.0}, "seconds": 1.0, "when": {"require_flags": ["lift2"]}}})
     start.write_text(json.dumps(scene), encoding="utf-8")
     game = hd2d_demo.HiddenGame(project)
     told: list[str] = []
@@ -84,6 +85,9 @@ def test_a_structure_with_a_move_goes_with_its_flag_and_a_loaded_save_starts_it_
         assert world.pose["outpost"] == (0.0, 0.0, 4.0) and told == ["structure_move_started", "structure_move_finished"]
         moved = game.draw()
         assert _differing(still, moved) > 500
+        place = hd.live["outpost"]
+        hd.set_live_ids({"crate"})  # (a game's own call once it has arrived: it is not drawn shut again)
+        assert hd.live["outpost"] == place and _differing(moved, game.draw()) == 0
         count = len(boxes)
         game.step(10)
         assert len(boxes) == count, "at rest nothing is drawn again"
@@ -99,5 +103,9 @@ def test_a_structure_with_a_move_goes_with_its_flag_and_a_loaded_save_starts_it_
         assert window.get_flag("lift") and world.pose["outpost"] == (0.0, 0.0, 4.0), "there in its first frame"
         assert "outpost" in hd.live, "away from its place it is drawn on its own"
         assert "structure_move_started" not in told and _differing(moved, game.draw()) == 0
+        place = hd.live["outpost"]
+        window.set_flag("lift2")  # (another structure starts: the first stays where it is, up)
+        game.step(3)
+        assert "crate" in hd.live and hd.live["outpost"] == place and world.pose["outpost"] == (0.0, 0.0, 4.0)
     finally:
         game.close()

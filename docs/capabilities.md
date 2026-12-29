@@ -45,8 +45,14 @@ without a line here.
   (all three left out: back to what its flags say; forgotten when the room is left or a save is loaded: only flags are
   saved). Its floors and walls move with the picture every frame, so a gate opens the way where its lower edge clears the
   head; routes, the minimap and who stands where take the new layout when the movement has ended. Whoever could stand
-  where it is going and could not once it is there (alive, shown) holds it where it is until they step out, so a
-  coming-down gate waits for them; those already stuck in it are not waited for (the room puts a walker on a floor as ever).
+  where it is going and could not once it is there (alive, shown, anything that walks: judged by its feet, whatever its height,
+  a guard that has not taken a step too; not a coin, a drop or a chest: under a closed gate they are there when it opens again)
+  holds it where it is until they step out, so a coming-down gate waits for them, for ever if they never do (nobody is crushed:
+  `structure_move_held` (`id`, `who`) is sent once for each wait, with one log line; listen for it, or lead people away first; a
+  gate that must shut whatever happens: hide and show it); those already stuck in it are not waited for, and when a movement
+  ends whoever cannot stand there is put on a free spot as `show_when` does, the player too. While a gate shuts, routes lead
+  through it until it is down; a deck rising under somebody goes on while they shuffle their feet. Only a structure's OWN
+  flags, when they change, take it back from a call; a frame of no length does nothing; `seconds: 0` goes there at once.
   A room entered or loaded with its flags set starts at the moved place: no movement, no events. `structure_move_started`
   (`id`, `to`) and `structure_move_finished` (`id`, `at`: "home", "moved" or "place") go to the event bus, one pair for each
   movement (finished is sent a frame after it is there, late while somebody is in the way, and not at all when the room is

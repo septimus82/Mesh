@@ -73,7 +73,7 @@ def walker(x_m: float, y_m: float, *, player: bool = False, name: str = "w") -> 
     """A 32 x 48 px character with its feet at (x, y) m, on the ground."""
     return Walker(center_x=x_m * P, center_y=y_m * P + 18, width=32.0, height=48.0, scale_x=1.0, visible=True,
                   sprite_lists=[object()], mesh_name=name, mesh_id=name, mesh_tag="player" if player else "enemy",
-                  mesh_behaviours=[], mesh_behaviours_runtime=[], mesh_hd2d_floor="ground",
+                  mesh_behaviours=["Patrol"], mesh_behaviours_runtime=[], mesh_hd2d_floor="ground",
                   mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "auto": True}}})
 
 
@@ -95,7 +95,7 @@ class Room:
 
     def tick(self, frames: int = 1, dt: float = DT) -> None:
         for _ in range(frames):
-            advance_structures(self.window, dt)
+            advance_structures(self.window, dt, self.window.get_flag)
 
     def told(self) -> list[str]:
         return [f"{e.type}:{e.payload['id']}" for e in self.events]
@@ -231,11 +231,13 @@ def test_a_gate_coming_down_waits_for_whoever_stands_in_it_and_finishes_late() -
     assert room.up() == 3.0 and room.told() == [], "loaded open: there, no events"
     room.flags["gate_up"] = False
     room.tick(120)
-    assert 1.4 < room.up() < 1.7 and room.told() == ["structure_move_started:gate"], "it holds above the head"
+    assert 1.4 < room.up() < 1.7, "it holds above the head"
+    assert room.told() == ["structure_move_started:gate", "structure_move_held:gate"], "and says so once, not every frame"
+    assert room.events[1].payload["who"] == ["w"]
     hero.center_y += 3 * P  # (steps out)
     room.tick(60)
     assert room.up() == 0.0
-    assert room.told() == ["structure_move_started:gate", "structure_move_finished:gate"]
+    assert room.told() == ["structure_move_started:gate", "structure_move_held:gate", "structure_move_finished:gate"]
     assert room.events[-1].payload["at"] == "home"
 
 
@@ -297,7 +299,7 @@ def test_a_call_moves_a_structure_and_a_call_during_a_hold_takes_it_elsewhere() 
     move_structure(room.window, "gate", x=9.0, y=0.0, up=3.0, seconds=0.5)  # (away from the hero, and up)
     room.tick(60)
     assert room.world.pose["gate"] == (9.0, 0.0, 3.0)
-    assert room.told() == ["structure_move_started:gate", "structure_move_finished:gate"]
+    assert room.told() == ["structure_move_started:gate", "structure_move_held:gate", "structure_move_finished:gate"]
     assert room.events[-1].payload["at"] == "place"
     move_structure(room.window, "gate")  # (back to what the flags say: closed)
     hero.center_y += 20 * P
@@ -351,7 +353,9 @@ def test_a_goal_that_is_where_it_already_is_still_ends_with_its_one_finished() -
 # ------------------------------------------------------------------------------------------------------------ entering
 def test_a_room_entered_with_its_flags_set_starts_there_with_no_movement_and_no_events() -> None:
     room = Room([_gate()], flags={"gate_up": True})
+    before = room.world.layout
     room.tick()
+    assert room.world.layout > before, "what keeps a picture of the floors is told (the routes' grid, the minimap)"
     assert room.world.pose["gate"] == (0.0, 0.0, 3.0) and room.events == []
     assert room.shown == [("gate", (0.0, 0.0, 3.0))], "drawn there at once"
     layout = room.world.layout
@@ -399,7 +403,7 @@ def test_a_lift_never_starts_under_somebody_and_goes_when_they_step_off() -> Non
     room.tick(60)
     assert 0.0 < room.up("lift") <= room.world.step + 0.05 and room.world.stands(rider), "no further than a step: it holds"
     assert rider.mesh_entity_data["elevation"] == 0.5 * P, "and nobody is carried"
-    assert room.told() == ["structure_move_started:lift"]
+    assert room.told() == ["structure_move_started:lift", "structure_move_held:lift"]
     rider.center_x += 6 * P
     room.tick(60)
     assert room.up("lift") == 3.0 and room.told()[-1] == "structure_move_finished:lift"
@@ -471,3 +475,124 @@ def test_a_shared_room_refuses_a_structure_with_a_move() -> None:
     refuse_unsupported({"entities": [], "settings": {"hd2d": {"structures": [_structure("a", 1, 1, {})]}}})
     with pytest.raises(Unsupported, match="structure 'gate' moves"):
         refuse_unsupported({"entities": [], "settings": {"hd2d": {"structures": [_gate()]}}})
+
+
+# ------------------------------------------------------------------------------------------------------------ review r1
+def _holding(room: Room) -> None:
+    """Open the gate, then ask it to close with whoever is in ``room.sprites`` near it: it must wait where it is."""
+    room.tick()
+    room.flags["gate_up"] = False
+    room.tick(120)
+
+
+def test_a_guard_that_never_took_a_step_holds_a_gate_by_its_feet_and_so_does_a_tall_body() -> None:
+    for tall in (None, 129.0, 170.0):  # (a body 129 or 170 px high: its middle is far above its feet)
+        guard = walker(*GATE_AT, name="guard")
+        del guard.mesh_hd2d_floor  # (it has not taken a step: the room has not marked it)
+        if tall is not None:
+            guard.height, guard.center_y = tall, GATE_AT[1] * P + tall / 2 - 12
+        room = Room([_gate()], guard, flags={"gate_up": True})
+        _holding(room)
+        assert 1.4 < room.up() < 1.7 and room.world.stands(guard), f"held by its feet (height {tall})"
+
+
+def test_a_coin_a_drop_or_a_chest_does_not_hold_a_gate() -> None:
+    coin = walker(*GATE_AT, name="coin")
+    coin.mesh_behaviours = []  # (it carries a floor mark, but it walks nowhere)
+    room = Room([_gate()], coin, flags={"gate_up": True})
+    _holding(room)
+    assert room.up() == 0.0 and room.told() == ["structure_move_started:gate", "structure_move_finished:gate"]
+
+
+def test_when_a_movement_ends_whoever_cannot_stand_there_is_put_on_a_free_spot_the_player_too() -> None:
+    hero = walker(*GATE_AT, player=True)
+    room = Room([_gate()], hero)
+    room.world.set_pose("gate", (0.0, 0.0, 1.0))
+    room.world.settle()
+    assert not room.world.stands(hero)  # (it was put in the gate's place: nothing waits for what is stuck)
+    move_structure(room.window, "gate", up=0.0, seconds=0.5)
+    room.tick(30)
+    assert room.up() == 0.0 and room.told()[-1] == "structure_move_finished:gate"
+    assert room.world.stands(hero), "nobody stays in a wall for good"
+
+
+def test_a_held_gate_says_so_once_with_who_stands_there_and_a_frame_of_no_length_does_nothing() -> None:
+    hero = walker(*GATE_AT, player=True, name="hero")
+    room = Room([_gate()], hero, flags={"gate_up": True})
+    _holding(room)
+    held = [e for e in room.events if e.type == "structure_move_held"]
+    assert len(held) == 1 and held[0].payload == {"id": "gate", "who": ["hero"]}
+    before = (room.up(), len(room.events))
+    room.tick(5, dt=0.0)
+    assert (room.up(), len(room.events)) == before
+    room.tick(5, dt=-1.0)
+    assert (room.up(), len(room.events)) == before
+
+
+def test_no_seconds_in_the_file_goes_there_at_once_and_never_makes_nothing_of_the_structure() -> None:
+    room = Room([_gate(seconds=0)], flags={"gate_up": True})
+    room.tick()
+    room.flags["gate_up"] = False
+    room.tick()
+    room.tick()
+    assert room.up() == 0.0 and room.told()[-1] == "structure_move_finished:gate"
+    room.tick(3, dt=0.0)  # (the engine makes frames of no length itself)
+    room.flags["gate_up"] = True
+    room.tick(3)
+    assert room.up() == 3.0
+
+
+def test_a_call_is_taken_back_only_by_the_structures_own_flags_when_they_change() -> None:
+    room = Room([_gate(), _structure("other", 30, 8, {"to": {"up": 2.0}, "when": {"require_flags": ["other_up"]}})])
+    room.tick()
+    move_structure(room.window, "gate", up=3.0)
+    room.tick(5)
+    assert room.up() == 3.0
+    room.flags["other_up"] = True  # (not the gate's flag: the gate stays where the call put it)
+    room.tick(60)
+    assert room.up() == 3.0 and room.up("other") == 2.0
+    room.flags["gate_up"] = True
+    room.tick(2)
+    room.flags["gate_up"] = False  # (its own flag changed: now it is taken back)
+    room.tick(60)
+    assert room.up() == 0.0
+
+
+def test_a_call_to_stay_at_home_before_the_first_frame_stands_and_a_call_in_a_handler_is_allowed() -> None:
+    room = Room([_gate(), _structure("plain", 30, 8)], flags={"gate_up": True})
+    move_structure(room.window, "gate", up=0.0)
+    room.tick(3)
+    assert room.up() == 0.0
+
+    def handler(event: Any) -> None:
+        room.events.append(event)
+        move_structure(room.window, "plain", up=1.0)
+
+    room.window.emit_event = handler
+    move_structure(room.window, "gate", up=1.0)  # (its events call for a structure with no move of its own: no dictionary error)
+    room.tick(3)
+    room.tick(3)
+    assert room.up("plain") == 1.0
+
+
+def test_a_call_with_a_bool_or_a_number_too_big_to_compare_is_refused_as_a_value_error() -> None:
+    room = Room([_gate()])
+    for kw in ({"up": True}, {"x": 10**400}, {"up": -(10**400)}, {"seconds": True}, {"seconds": 10**400}):
+        with pytest.raises(ValueError, match="metres|seconds"):
+            move_structure(room.window, "gate", **{"up": 1.0, **kw})
+
+
+def test_a_handler_that_leaves_the_room_stops_the_old_rooms_loop() -> None:
+    room = Room([_gate(), _structure("b", 30, 8, {"to": {"up": 1.0}, "when": {"require_flags": ["gate_up"]}})],
+                flags={"gate_up": False})
+    seen: list[str] = []
+
+    def leave(event: Any) -> None:
+        seen.append(event.payload["id"])
+        room.window.hd2d_world = None  # (load_scene: a new room's world, or none)
+
+    room.window.emit_event = leave
+    room.tick()
+    room.flags["gate_up"] = True
+    room.tick()
+    assert seen == ["gate"], "the second structure's loop did not go on in a room that was left"

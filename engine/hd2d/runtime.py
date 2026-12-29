@@ -17,6 +17,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from engine.environment import environment_of
+from engine.hd2d.walkers import WALKERS as WALKERS  # (who walks: engine.hd2d.walkers)
 from engine.logging_tools import get_logger
 from engine.player_identity import find_player_sprite
 
@@ -104,10 +105,6 @@ def refresh_structures(window: Any) -> None:
                 world.reseat(sprite)
 
 
-# Who walks on the ground, and so gets a floor where something else than their own steps left them off any (the player:
-# only where a cutscene or a loaded save did). Not a boat, a bird or a lamp: those keep the height they are given.
-WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "FollowPath", "FollowTarget", "Patrol",
-                     "PatrolChase", "PatrolPath", "PatternAttacker", "RangedEnemyAI", "Wander"))
 STILL_S = 0.5  # s: one that a game's script may be carrying is let be until nothing has moved it for this long
 SPOTS_A_FRAME = 100  # how many spots (World.search) are looked at in one frame, shared by all who wait
 
