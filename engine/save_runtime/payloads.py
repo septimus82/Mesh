@@ -517,21 +517,28 @@ def build_slot_payload(
     compact: bool,
     timestamp: str,
     diagnostics: list[Diagnostic] | None = None,
-) -> tuple[dict[str, Any], str]:
+) -> tuple[dict[str, Any], str | None]:
+    """What a slot holds, sharing nothing with the running game, and the room it was made in."""
     from engine.scene_runtime.room_memory import remember_removed
 
     remember_removed(window.scene_controller)  # this room's collected or defeated objects, into the game state
-    snapshot = window.scene_controller.build_scene_snapshot(compact=compact)
+    # The room this was saved in. After loading a save the current scene is the save file itself;
+    # recording that made the next save point at a save, and its map was then looked for in saves/.
+    room = getattr(window.scene_controller, "room_path", None)
+    if not isinstance(room, str) or not room:
+        room = window.scene_controller.current_scene_path
+    # The room's authored settings aren't saved when the room can be read: loading takes them from the room as it is
+    # then (#390). A scene with no readable room (built in memory) keeps its whole snapshot: such a save is complete.
+    loader = getattr(window, "scene_loader", None)
+    has_room = isinstance(room, str) and bool(room) and loader is not None and _readable(loader, room)
+    snapshot = (window.scene_controller.build_scene_snapshot(compact=compact, for_save=True) if has_room
+                else window.scene_controller.build_scene_snapshot(compact=compact))
     controller = window.game_state_controller
     if controller is not None:
         snapshot["game_state"] = controller.export_state()
 
     # Add saved entity state (v3: records keyed by authored id or, id-less, by name; with the unresolved ones)
-    scene_controller = window.scene_controller
-    saved_room = getattr(scene_controller, "room_path", None)
-    if not isinstance(saved_room, str) or not saved_room:
-        saved_room = scene_controller.current_scene_path
-    snapshot["saved_entities"] = serialize_saved_entities(scene_controller, room=saved_room, diagnostics=diagnostics)
+    snapshot["saved_entities"] = serialize_saved_entities(window.scene_controller, room=room, diagnostics=diagnostics)
 
     # Add saved quest state (v2)
     if controller is not None:
@@ -548,32 +555,14 @@ def build_slot_payload(
     if isinstance(playing, dict):  # (only while one plays: every other save is byte for byte what it was)
         snapshot["saved_cutscene"] = playing
 
-    # The room this was saved in. After loading a save the current scene is the save file itself;
-    # recording that made the next save point at a save, and its map was then looked for in saves/.
-    room = getattr(window.scene_controller, "room_path", None)
-    if not isinstance(room, str) or not room:
-        room = window.scene_controller.current_scene_path
-    # The room's authored settings aren't saved when the room can be read: loading takes them from the room as it is
-    # then (#390). A scene with no readable room (built in memory) keeps its whole snapshot: such a save is complete.
     from engine.scene_runtime.saved_world import MUSIC, PLAYER_FACING, ROOM_IDS, player_facing, room_ids, slim
 
-    loader = getattr(window, "scene_loader", None)
-    has_room = (isinstance(room, str) and bool(room) and loader is not None and hasattr(loader, "saved_room")
-                and loader.saved_room(room, warn=False) is not None)
     if has_room:
         slim(snapshot)
 
     # Add save schema version
     snapshot["save_schema_version"] = SAVE_SCHEMA_VERSION
     snapshot, _ = normalize_save_payload(snapshot, source="save_runtime/build_slot_payload")
-
-    content_to_hash = {
-        "data": snapshot,
-        "slot": slot_name,
-        "scene_path": room,
-    }
-    content_str = json.dumps(content_to_hash, sort_keys=True)
-    content_hash = __import__("hashlib").md5(content_str.encode("utf-8")).hexdigest()
 
     snapshot["meta"] = {
         "slot": slot_name,
@@ -604,7 +593,14 @@ def build_slot_payload(
     cleaned_zone = str(spawn_zone_id or "").strip() or None
     snapshot["spawn_zone_id"] = cleaned_zone
 
-    return snapshot, content_hash
+    return snapshot, room
+
+
+def _readable(loader: Any, room: str) -> bool:
+    """Whether ``loader`` can read ``room`` (a stand-in may know only ``saved_room``, or neither)."""
+    if hasattr(loader, "has_saved_room"):
+        return bool(loader.has_saved_room(room))
+    return hasattr(loader, "saved_room") and loader.saved_room(room, warn=False) is not None
 
 
 class _WindowWithSceneController(Protocol):

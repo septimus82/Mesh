@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gc
+import hashlib
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -101,7 +103,7 @@ class SaveManager:
         player for an exported game, ``saves`` in its project folder for a project."""
         self.window = window
         self._last_loaded_signature: tuple[str, int] | None = None
-        self._last_saved_signature: str | None = None
+        self._written: dict[Path, str] = {}  # slot file -> the SHA-256 of what this manager wrote there (ensure_v2_backup)
         if save_dir is None:
             self.relocate()
             return
@@ -198,9 +200,11 @@ class SaveManager:
             print(f"[Mesh][Save] Save to '{slot_name}' refused: '{path.name}' is an older save, kept as it is")
             self._toast(f"Not saved: '{path.stem}' is kept as it is (an older save's name). Save to another slot")
             return False
+        collecting = gc.isenabled()  # (Python's garbage collection halfway through a large save took longer than the save)
+        gc.disable()
         try:
             serialize_diags: list[Diagnostic] = []
-            snapshot, content_hash = save_payloads.build_slot_payload(
+            snapshot, _room = save_payloads.build_slot_payload(
                 self.window,
                 slot_name,
                 compact=compact,
@@ -211,7 +215,7 @@ class SaveManager:
             self._ensure_save_dir()  # (it may have been removed while the game ran)
             # A v2 save is never overwritten until a verified copy of it exists (B-01): no copy, no save.
             try:
-                backup = save_io.ensure_v2_backup(path)
+                backup = save_io.ensure_v2_backup(path, self._written.get(path))
             except save_io.NewerSaveError as exc:
                 diag_error(
                     SAVE_SLOT_NEWER_SCHEMA,
@@ -240,12 +244,12 @@ class SaveManager:
                 sys.stderr.write(f"[Mesh][Save] Older save backed up to '{backup}'\n")
             # Atomic write so partial saves never corrupt the existing slot file.
             # Keep the same JSON formatting (indent=2, sort_keys=True) with standardized trailing newline.
-            save_io.write_json_pretty_atomic(path, snapshot, serialize_diags)
+            text = save_io.write_json_pretty_atomic(path, snapshot, serialize_diags, own=True)
+            self._written[path] = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
             # Said only once the file is written: a player who saves twice should hear it twice.
             if not quiet:
                 self._toast("Game saved")
-            self._last_saved_signature = content_hash
 
             sys.stderr.write(f"[Mesh][Save] Game saved to '{path}'\n")
             return True
@@ -268,6 +272,9 @@ class SaveManager:
             sys.stderr.write(f"[Mesh][Save] ERROR: Failed to save game: {exc}\n")
             self._toast(f"Couldn't save the game: {hint or exc}")
             return False
+        finally:
+            if collecting:
+                gc.enable()
 
     def _entities_restored(self, path: Path, aggregator: SaveDiagnosticsAggregator, result: Any, diags: list[Diagnostic]) -> None:
         """The saved room now exists and its objects' states were restored: say which could not be matched (the load

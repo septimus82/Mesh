@@ -97,6 +97,7 @@ def build_scene_snapshot(
     controller: Any,
     *,
     compact: bool = False,
+    for_save: bool = False,
     build_scene_snapshot_runtime: Callable[..., Dict[str, Any]],
 ) -> Dict[str, Any]:
-    return build_scene_snapshot_runtime(controller, compact=compact)
+    return build_scene_snapshot_runtime(controller, compact=compact, **({"for_save": True} if for_save else {}))

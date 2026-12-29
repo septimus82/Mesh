@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING, Any, Container, Dict, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Container, Dict, Iterator
 
 from engine.log_utils import get_logger
 from engine.scene_entity_gating import entity_passes_flag_gates, is_player_entity_payload
+from engine.scene_runtime.saved_world import AUTHORED, carried
 from engine.swallowed_exceptions import _log_swallow
 
 logger = get_logger(__name__)
@@ -13,19 +14,28 @@ if TYPE_CHECKING:
     from ..scene_controller_core import SceneController
 
 
-def build_scene_snapshot(controller: SceneController, compact: bool = False) -> Dict[str, Any]:
-    """Build a JSON-serializable snapshot of the current scene state."""
+def build_scene_snapshot(controller: SceneController, compact: bool = False, *, for_save: bool = False) -> Dict[str, Any]:
+    """Build a JSON-serializable snapshot of the current scene state. ``for_save``: without what a save leaves to its room
+    (``saved_world.slim``: the map, the settings ...), which is then never copied."""
     from ..scene_serializer import compact_scene_payload, strip_runtime_tilemap_fields
 
     filled_in_room = getattr(controller, "filled_in_room", None)
-    authored_payload = filled_in_room() if callable(filled_in_room) else getattr(controller, "_loaded_scene_source_data", None)
+    # A scene filled in for this call is ours: its parts, and the live objects' own data, go into it as they are, and
+    # apply_scene_defaults (below) copies the whole once. Anything else is the game's, and is copied before it's touched.
+    ours = for_save and callable(filled_in_room) and callable(getattr(controller.window.scene_loader, "filled_in", None))
+    if ours:
+        authored_payload = controller.filled_in_room((*AUTHORED, "settings"))
+        ours = isinstance(authored_payload, dict) and authored_payload is not controller._loaded_scene_source_data \
+            and authored_payload is not controller._loaded_from_save
+    else:
+        authored_payload = filled_in_room() if callable(filled_in_room) else getattr(controller, "_loaded_scene_source_data", None)
     if not isinstance(authored_payload, dict):
         authored_payload = getattr(controller, "loaded_scene_data", {})
 
     # Start from the authored scene, not the runtime scene. Runtime scene data can
     # contain resolved encounter placeholders, injected lighting state, and other
     # transient values that are not valid authored scene JSON.
-    snapshot = copy.deepcopy(authored_payload) if isinstance(authored_payload, dict) else {}
+    snapshot = (authored_payload if ours else copy.deepcopy(authored_payload)) if isinstance(authored_payload, dict) else {}
 
     # Update settings
     if "settings" not in snapshot:
@@ -54,15 +64,14 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
         snapshot["state"] = controller.window.game_state.snapshot()
 
     authored_entities = snapshot.get("entities")
-    entities = [copy.deepcopy(e) for e in authored_entities if isinstance(e, dict)] if isinstance(authored_entities, list) else []
-
-    from .saved_world import carried
+    entities = ([e if ours else copy.deepcopy(e) for e in authored_entities if isinstance(e, dict)]
+                if isinstance(authored_entities, list) else [])
 
     room_counts = getattr(controller, "_room_idless", None)  # (None: not loaded from a save: nothing is save-only)
     from_save_only = (carried(entities, room_counts, getattr(controller, "_room_file_ids", None))
                       if room_counts is not None else set())
     updated_entity_indexes: set[int] = set()
-    for _sprite, index, live in list(live_objects(controller, entities, from_save_only)):
+    for _sprite, index, live in list(live_objects(controller, entities, from_save_only, shared=ours)):
         if index is None:
             entities.append(live)
         else:
@@ -84,7 +93,7 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
     snapshot["entities"] = kept_entities
 
     # Tilemap overrides (inline painted tiles)
-    if controller.tilemap_instance and controller.tilemap_instance.layer_data:
+    if not ours and controller.tilemap_instance and controller.tilemap_instance.layer_data:
         tilemap = snapshot.get("tilemap") or {}
         if not isinstance(tilemap, dict):
             tilemap = {}
@@ -114,10 +123,13 @@ def build_scene_snapshot(controller: SceneController, compact: bool = False) -> 
 
 
 def live_objects(controller: Any, entities: list[dict[str, Any]],
-                 from_save_only: Container[int] = ()) -> Iterator[tuple[Any, int | None, dict[str, Any]]]:
+                 from_save_only: Container[int] = (), *, shared: bool = False) -> Iterator[tuple[Any, int | None, dict[str, Any]]]:
     """Each live object a save holds: ``(sprite, index, object)``, as it is now. ``entities``: the room's objects, filled
     in; ``index`` is the one the sprite is (each is one sprite's at most), None for an object play made.
-    ``from_save_only``: the indexes of those that only a loaded save has (``saved_world.carried``)."""
+    ``from_save_only``: the indexes of those that only a loaded save has (``saved_world.carried``). ``shared``: each object
+    is a new dict, but what its fields hold is the game's own, not a copy: for a caller that copies the whole at once."""
+    take: Callable[[Any], Any] = (lambda value: value) if shared else copy.deepcopy
+
     def _coerce_scene_float(value: Any, default: float = 0.0) -> float:
         try:
             return float(value)
@@ -164,8 +176,8 @@ def live_objects(controller: Any, entities: list[dict[str, Any]],
         # alone, or a chest spawned under a defeated monster's id would come back as the monster.
         current_data = {}
         if authored_entity_index is not None and authored_entity_index not in from_save_only:
-            current_data = copy.deepcopy(entities[authored_entity_index])
-        _merge_authored_entity_fields(current_data, entity_data)
+            current_data = dict(entities[authored_entity_index]) if shared else copy.deepcopy(entities[authored_entity_index])
+        _merge_authored_entity_fields(current_data, entity_data, take)
 
         # Update core transform properties
         current_data["x"] = _coerce_scene_float(getattr(sprite, "center_x", 0.0))
@@ -330,12 +342,13 @@ def _find_authored_entity_index_for_sprite(
     return free[0] if free else None
 
 
-def _merge_authored_entity_fields(target: dict[str, Any], source: dict[str, Any]) -> None:
+def _merge_authored_entity_fields(target: dict[str, Any], source: dict[str, Any],
+                                  take: Callable[[Any], Any] = copy.deepcopy) -> None:
     is_existing_authored_entity = bool(target)
     has_prefab = isinstance(target.get("prefab_id"), str) and bool(str(target.get("prefab_id")).strip())
     for key, value in source.items():
         if key.startswith("x_"):
-            target[key] = copy.deepcopy(value)
+            target[key] = take(value)
             continue
         if key not in _AUTHORED_ENTITY_FIELDS:
             continue
@@ -347,7 +360,7 @@ def _merge_authored_entity_fields(target: dict[str, Any], source: dict[str, Any]
             if has_prefab and key in _PREFAB_OWNED_ENTITY_FIELDS:
                 continue
         if key in _AUTHORED_ENTITY_FIELDS:
-            target[key] = copy.deepcopy(value)
+            target[key] = take(value)
 
 
 def _remove_runtime_only_entity_fields(entity: dict[str, Any]) -> None:

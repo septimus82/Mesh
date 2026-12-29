@@ -19,7 +19,7 @@ class TestSavedToast(unittest.TestCase):
         self.mock_window = MagicMock()
         self.mock_window.scene_controller = MagicMock()
         # Use side_effect to return a fresh dict each time, otherwise 'meta' from previous save persists in the mock's return_value
-        self.mock_window.scene_controller.build_scene_snapshot.side_effect = lambda compact=False: {"entities": []}
+        self.mock_window.scene_controller.build_scene_snapshot.side_effect = lambda compact=False, for_save=False: {"entities": []}
         self.mock_window.scene_controller.current_scene_path = "scenes/test.json"
         self.mock_window.game_state_controller = MagicMock()
         self.mock_window.game_state_controller.export_state.return_value = {"gold": 100}
