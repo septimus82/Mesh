@@ -112,6 +112,15 @@ STILL_S = 0.5  # s: one that a game's script may be carrying is let be until not
 SPOTS_A_FRAME = 100  # how many spots (World.search) are looked at in one frame, shared by all who wait
 
 
+def _not_held(renderer: Any) -> Any:
+    """The renderer as the collision world's hooks may keep it: not held (it holds this world: a cycle would keep its GL
+    objects alive); a stand-in that can't be weakly referenced is held."""
+    try:
+        return weakref.proxy(renderer)
+    except TypeError:
+        return renderer
+
+
 def put_down_the_moved(window: BehaviourWindow) -> None:
     """Once a frame, after everybody's update: a character that isn't where its own steps left it (placed or saved there,
     or set down there by a cutscene or a game's script), and can't stand there, is put on a floor, whether it chases,
@@ -309,7 +318,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             collision.tended = True
             collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)
             window.hd2d_world.on_wade = partial(_wade, window)
-            picture = weakref.proxy(window.hd2d_renderer)  # (not held: the renderer holds this world, a cycle keeps GL alive)
+            picture = _not_held(window.hd2d_renderer)
             window.hd2d_world.on_pose = partial(show_pose, picture)  # (a structure that moves: drawn there)
             window.hd2d_world.on_rest = partial(release_pose, picture)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
