@@ -84,15 +84,16 @@ def test_a_comma_is_a_decimal_point_and_a_thousand_is_never_guessed() -> None:
     from engine.studio_ui import typed_number
 
     for typed, means in (("2,5", "2.5"), (" -0,125 ", "-0.125"), (",5", "0.5"), ("12,5%", "12.5%"), ("1234,567", "1234.567"),
-                         ("0,000", "0.000"), ("2.5", "2.5"), ("7", "7"), ("", ""), ("2,125", "2.125"), ("2.125", "2.125"),
+                         ("0,000", "0.000"), ("2.5", "2.5"), ("7", "7"), ("", ""), ("2.125", "2.125"),
                          ("0.000", "0.000"), ("1234.000", "1234.000"), ("1.0000", "1.0000"), (".5", ".5"),
                          ("auto", "auto"), ("1,2,3", "1,2,3"), ("nan", "nan")):
         assert typed_number(typed) == means, typed
-    for typed in ("1,000", "1.000", "12,000", "12.000", "-1,000", "-1.000", " 100.000 ", "1.000,5", "1,000.5", "1,000,000", "1.000.000", "1 000 000"):
+    for typed in ("1,000", "12,500", "2,125", "1.000", "12.000", "-1,000", "-1.000", " 100.000 ", "1.000,5", "1,000.5", "1,000,000", "1.000.000", "1 000 000"):
         with pytest.raises(ValueError, match="write"):
             typed_number(typed)
-    with pytest.raises(ValueError, match=re.escape("'1.000' could be 1000 or 1: write one of those.")):
-        typed_number("1.000")
+    for typed, words in (("1.000", "1000 or 1"), ("1,500", "1500 or 1.5"), ("-100,000", "-100000 or -100"), ("+2,125", "+2125 or +2.125")):
+        with pytest.raises(ValueError, match=re.escape(f"'{typed}' could be {words}: write one of those.")):
+            typed_number(typed)
 
 
 def test_every_box_of_studio_for_a_number_says_so() -> None:

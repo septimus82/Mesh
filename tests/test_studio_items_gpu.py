@@ -350,11 +350,9 @@ def test_a_comma_is_a_decimal_point_in_studios_number_boxes(opened: Any) -> None
     d.button("Look")
     d.type_into("look_scale", "2,5")
     assert made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == "2.5"
-    d.type_into("look_scale", "2,125")
-    assert made(d, "Guide")["scale"] == 2.125, "the same as 2.125"
-    d.type_into("look_scale", "2.5")
-    d.type_into("look_scale", "3.000")
-    assert not s.message_ok and made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == "3.000", "kept to correct"
+    for typed in ("1,500", "3.000"):
+        d.type_into("look_scale", typed)
+        assert not s.message_ok and made(d, "Guide")["scale"] == 2.5 and s._focusable["look_scale"].text == typed, "kept to correct"
     d.key(k.ESCAPE)
 
 

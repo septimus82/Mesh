@@ -227,16 +227,17 @@ _DECIMAL = re.compile(r"\s*([+-]?)(\d*)([.,])(\d+)\s*(%?)\s*")
 
 def typed_number(text: str) -> str:
     """What was typed in a number box, with a decimal comma as the point it means (``2,5``: ``2.5``); anything that is no
-    such number as it is, for the box to check. ``1,000`` and ``1.000`` may be a thousand or one: ValueError, in words, never
-    a guess. Any other three digits are decimals after either mark (``2,125`` and ``2.125`` alike)."""
+    such number as it is, for the box to check. ``1,500`` may be a thousand and a half or one and a half, and ``1.000`` a
+    thousand or one: ValueError, in words, never a guess. (``2.125``, with a point, is what a number box itself shows.)"""
     found = _DECIMAL.fullmatch(text)
     if found is None:
         if re.fullmatch(r"\s*[+-]?\d{1,3}(([.,'\u2019 ])\d{3})+([.,]\d+)?\s*", text) and len(re.findall(r"[.,'\u2019 ]", text.strip())) > 1:
             raise ValueError(f"'{text.strip()}': write a number without marks for the thousands, like 1000 or 1000.5.")
         return text
     sign, whole, mark, part, percent = found.groups()
-    if part == "000" and whole.strip("0") and len(whole) <= 3:
-        raise ValueError(f"'{text.strip()}' could be {whole}000 or {whole}: write one of those.")
+    if len(part) == 3 and (mark == "," or part == "000") and whole.strip("0") and len(whole) <= 3:
+        less = f"{sign}{whole}.{part}".rstrip("0").rstrip(".")
+        raise ValueError(f"'{text.strip()}' could be {sign}{whole}{part}{percent} or {less}{percent}: write one of those.")
     if mark == ".":
         return text
     return f"{sign}{whole or '0'}.{part}{percent}"

@@ -173,7 +173,7 @@ def test_leaving_the_item_in_any_way_ends_putting_one_in_the_room(opened: Any) -
     before = len(s.project.scene()["entities"])
     ways = {"Esc": lambda: d.key(k.ESCAPE), "< Items": lambda: d.button("< Items"), "the button": lambda: d.button("Items..."),
             "Close": lambda: (d.button("< Items"), d.button("Close")), "another tab": lambda: d.button("Terrain"),
-            "Flags": lambda: d.button("Flags"), "the picture browser": lambda: d.button("Choose picture..."),
+            "Flags": lambda: d.button("Flags"), "Lighting": lambda: d.button("Lighting..."), "the picture browser": lambda: d.button("Choose picture..."),
             "undo": lambda: d.key(k.Z, k.MOD_CTRL), "Delete": lambda: d.button("Delete")}
     for name, leave in ways.items():
         d.button("Objects")
@@ -181,7 +181,7 @@ def test_leaving_the_item_in_any_way_ends_putting_one_in_the_room(opened: Any) -
         _armed(d, "gem")
         leave()
         assert s.place_prefab is None and "Click on the map" not in s.message, (name, s.message)
-        if name in ("Esc", "another tab", "Flags", "the button"):
+        if name in ("Esc", "another tab", "Flags", "Lighting", "the button"):
             assert s.message == "Not placed.", (name, s.message)
         if name == "Esc":
             assert s.panel == "item"  # (that first; the next one leaves the item)

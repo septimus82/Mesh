@@ -107,6 +107,7 @@ class LightingEditor:
 
     def open_lighting(self) -> None:
         self.studio._flush_fields()
+        self.studio._stop_placing_item()
         self.studio.panel = "inspect" if self.studio.panel == "lighting" else "lighting"
         self.light, self.studio.place_prefab, self.studio.selected = None, None, None
         if self.studio.tool == "light" or self.studio.panel == "lighting":
