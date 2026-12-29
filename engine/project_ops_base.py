@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any, Collection, Iterator
 
 from engine import project_context
-from engine.scene_entity_gating import flag_names as flags_of
 from engine.scene_loader import SceneLoader, copy_json
 
 Doc = dict[str, Any]
@@ -298,7 +297,12 @@ def show_when(entity: Doc) -> tuple[list[str], list[str]]:
     config = (entity.get("behaviour_config") or {}).get("ConditionalActivator")
     if "ConditionalActivator" not in entity_behaviours(entity) or not isinstance(config, dict):
         return [], []
-    return flags_of(config.get("require_flags") or config.get("flags")), flags_of(config.get("forbid_flags"))
+
+    def names(value: Any) -> list[str]:  # (a list, or text with commas, as the game reads it; anything else names none)
+        value = value.split(",") if isinstance(value, str) else value if isinstance(value, list) else []
+        return [str(name).strip() for name in value if name and str(name).strip()]
+
+    return names(config.get("require_flags") or config.get("flags")), names(config.get("forbid_flags"))
 
 
 def _put_show_when(entry: Doc, show_when: Any) -> None:
