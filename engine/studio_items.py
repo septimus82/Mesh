@@ -762,7 +762,7 @@ class ItemForms:
         """From an item back to the list as it was left: the same search, the same place."""
         query, scroll = self.last
         self._list_items()
-        self.query, self.studio.panel_scroll = query, scroll
+        self.query, self.studio.panel_scroll, self.studio._focus_after_build = query, scroll, "item_search"
         self.studio._rebuild()
 
     def gone(self, prefab: Doc | None) -> bool:
@@ -970,4 +970,4 @@ class ItemForms:
 
 def _slot_name(slot: Any) -> str:
     """A slot as a person reads it: ``accessory_2`` is Accessory 2."""
-    return str(slot).replace("_", " ").capitalize()
+    return "The back" if slot == "back" else str(slot).replace("_", " ").capitalize()  # (a button "Back" gets the way back's arrow)
