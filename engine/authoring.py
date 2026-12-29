@@ -413,12 +413,17 @@ def items_error(project: Project) -> str | None:
 
 def quests(project: Project) -> list[Doc]:
     """The project's quests as AI tools read them (``read_project``'s ``quests``): id, title, description, how it starts, its
-    steps (as ``set_quest`` takes them back), gold, experience and flags at the end; then those packs bring, which carry
+    steps (as ``set_quest`` takes them back), gold, experience and flags at the end, and ``answers``: every answer linked to it,
+    where it is (what ``link_answer`` takes) and what it does (``starts``, or finishes ``step``); then those packs bring, which carry
     ``pack`` and ``readonly`` (they can't be changed). A quests file that can't be read lists none of the project's own:
     ``quests_error`` says why."""
     spec = project_data.DATA_FILES[project_data.QUESTS]
     try:
-        mine = [ops.quest_view(q, e) for q, _key, e in project_data.members(project.data_document(project_data.QUESTS), spec)]
+        own = project_data.members(project.data_document(project_data.QUESTS), spec)
+        given = project.conversation_answers() if any(ops.linked_answers(e) for _q, _key, e in own) else []
+        mine = [{**ops.quest_view(q, e), "answers": [{"step": step, "starts": starts, **{k: a[k] for k in (
+            "room", "entity_id", "who", "node_id", "index", "text")}} for step, starts, cid in ops.linked_answers(e) for a in given if a["id"] == cid]}
+                for q, _key, e in own]
     except ops.OpError:
         mine = []
     theirs = [ops.quest_view(q, e, pack) for pack, doc in project.pack_quests()

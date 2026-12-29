@@ -1211,7 +1211,7 @@ class InspectorMixin:
         self.quest_forms.answer_row(rows, target, node_id, index, choice, width)
         self._flag_field(rows, "    Requires flags", choice.get("require_flags"), lambda v: save(require_flags=v), width, "choice_req")
         self._flag_field(rows, "    Not if flags", choice.get("forbid_flags"), lambda v: save(forbid_flags=v), width, "choice_forbid")
-        self.quest_forms.late_row(rows, ops.conversation(self._entity(target) or {}), node_id, choice, width)
+        self.quest_forms.late_row(rows, target, node_id, choice, width)
         self._flag_field(rows, "    Sets flags", list((choice.get("set_flags") or {}).keys()), lambda v: save(set_flags=v), width,
                          "choice_sets")
         self._flag_field(rows, "    Clears flags", choice.get("clear_flags"), lambda v: save(clear_flags=v), width, "choice_clears")

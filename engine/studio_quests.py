@@ -664,8 +664,9 @@ class QuestForms:
         elif kind == "defeated":
             self._pair(rows, "  Who", value, self._choose_beaten, width, self._undone)
             rooms = self._beaten().get(value, [])
-            rows.add(studio._label(f"Nobody called {value} can be defeated in any room." if not rooms else f"In {rooms[0]}." if len(rooms) == 1
-                                   else f"There are {len(rooms)} called {value}: the first one defeated finishes the step.",
+            rows.add(studio._label(f"Nobody called {value} can be defeated in any room." if not rooms else (f"In {rooms[0]}." if len(rooms) == 1
+                                   else f"There are {len(rooms)} called {value}: the first one defeated finishes the step.")
+                                   + " It counts only while this step is the one to do.",
                                    color=C_MUTED if rooms else C_WARN, size=9, width=width))
         elif kind == "flags":
             studio._flag_field(rows, "  Flags", value if ops.done_of(self._stages()[self.step or 0])[0] == "flags" else [], self._set_flags,
@@ -876,11 +877,12 @@ class QuestForms:
                 out += [(f"{title} {words}" + (f" ({name})" if len(names) > 1 else ""), name) for name in names]
         return out
 
-    def late_row(self, rows: Rows, talk: Doc, node_id: str, choice: Doc, width: int) -> None:
+    def late_row(self, rows: Rows, target: str, node_id: str, choice: Doc, width: int) -> None:
         """An answer that asks for a flag the answer leading straight to its line only just makes a quest set: it isn't seen yet."""
         asked = {*ops.flags_of(choice.get("require_flags")), *ops.flags_of(choice.get("forbid_flags"))}
-        before = [c.get("id") for node in talk["nodes"].values() for c in node.get("choices") or [] if c.get("next") == node_id]
-        links = [link for cid in before if isinstance(cid, str) for link in ops.links_of(self._doc()[0], cid)] if asked else []
+        lines = ops.conversation(self.studio._entity(target) or {})["nodes"] if asked else {}
+        before = [c.get("id") for node in lines.values() for c in node.get("choices") or [] if c.get("next") == node_id]
+        links = [link for cid in before if isinstance(cid, str) for link in ops.links_of(self._doc()[0], cid)]
         for qid, entry in self._own() if links else ():
             view = ops.quest_view(qid, entry)
             if any(q == qid and asked & set(view["start_flags" if starts else "flags"]) for q, _step, starts in links):
