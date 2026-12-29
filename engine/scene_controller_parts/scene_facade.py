@@ -86,12 +86,13 @@ def get_sprites_in_layer(self, layer_name: str):
     return self.layers.get(layer_name)
 
 
-def build_scene_snapshot(self, compact: bool = False):
+def build_scene_snapshot(self, compact: bool = False, *, for_save: bool = False):
     import engine.scene_controller_core as scene_controller_module
 
     return scene_controller_module._save_load_proxy.build_scene_snapshot(
         self,
         compact=compact,
+        for_save=for_save,
         build_scene_snapshot_runtime=scene_controller_module._build_scene_snapshot_runtime,
     )
 

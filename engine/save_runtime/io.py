@@ -184,26 +184,30 @@ def _write_backup_bytes(target: Path, data: bytes) -> None:
         os.fsync(handle.fileno())
 
 
-def ensure_v2_backup(path: Path) -> Path | None:
+def ensure_v2_backup(path: Path, written: str | None = None) -> Path | None:
     """Before a v3 save overwrites ``path``: when it still holds a pre-v3 save, copy it to ``<slot>.v2.bak`` and verify
     the copy (SHA-256 of a fresh read). Returns the backup (None: nothing to back up). Raises ``NewerSaveError`` when the slot
     holds a save from a newer build (never overwritten), ``V2BackupError`` when the
     copy can't be made or doesn't verify: the caller must then leave the slot untouched.
 
     An existing backup is never replaced: one with other bytes makes the new one ``<slot>.v2.<sha8>.bak``. A backup
-    already holding exactly these bytes is reused. The game never reads a backup; it is the recovery record."""
+    already holding exactly these bytes is reused. The game never reads a backup; it is the recovery record.
+
+    ``written``: the SHA-256 of what this game itself last wrote there. A slot that still holds just that isn't parsed."""
     if not path.exists():
         return None
     try:
         raw = path.read_bytes()
     except OSError as exc:
         raise V2BackupError(f"can't read '{path}' to back it up: {exc}") from exc
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest == written:
+        return None
     version = _slot_schema_version(raw)
     if version > SAVE_SCHEMA_VERSION:
         raise NewerSaveError(f"'{path}' is a save from a newer game version (schema v{version}; this game supports up to v{SAVE_SCHEMA_VERSION})")
     if version == SAVE_SCHEMA_VERSION:
         return None
-    digest = hashlib.sha256(raw).hexdigest()
     try:
         for backup in (Path(f"{path.as_posix()}.v2.bak"), Path(f"{path.as_posix()}.v2.{digest[:8]}.bak")):
             if os.path.lexists(backup):
@@ -220,7 +224,10 @@ def ensure_v2_backup(path: Path) -> Path | None:
     raise V2BackupError(f"every backup name for '{path}' is taken by a file with other bytes")
 
 
-def write_json_pretty_atomic(path: Path, payload: Any, extra_diagnostics: Iterable[Diagnostic] = ()) -> None:
+def write_json_pretty_atomic(path: Path, payload: Any, extra_diagnostics: Iterable[Diagnostic] = (), *,
+                             own: bool = False) -> str:
+    """``payload`` as the file ``path``, whole or not at all. ``own``: it is this save's copy, tidied already
+    (``build_slot_payload``), so it isn't copied again. Returns the text written."""
     aggregator = SaveDiagnosticsAggregator()
     aggregator.add(extra_diagnostics)
     try:
@@ -229,9 +236,10 @@ def write_json_pretty_atomic(path: Path, payload: Any, extra_diagnostics: Iterab
             normalized_payload, norm_diags = normalize_save_payload(
                 payload,
                 source=normalize_path(path),
+                own=own,
             )
             aggregator.add(norm_diags)
-        write_json_atomic(
+        written = write_json_atomic(
             path,
             normalized_payload,
             indent=2,
@@ -240,6 +248,7 @@ def write_json_pretty_atomic(path: Path, payload: Any, extra_diagnostics: Iterab
             durable=True,
         )
         _update_last_attempt(slot="save", kind="write_json", path=path, ok=True, aggregator=aggregator)
+        return written
     except Exception as exc:  # noqa: BLE001  # REASON: runtime fallback isolation
         aggregator.add_exception(
             "save.write.failed",

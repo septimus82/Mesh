@@ -191,7 +191,7 @@ lives and who owns each decision.
   use items (`item_uses`, read by one table of behaviour settings, `ITEM_SETTINGS`; `item_warnings`). `engine.project_data` is how a data document is read and saved: only the changed
   entries, spliced into the file as text, so its layout stays (the same all-or-none save as rooms); it reads the quests
   file in both forms (a list, or an object holding the quests by id). `engine.project_ops_quests` holds the quests file's
-  ops (`add_quest`, `set_quest`, `remove_quest`, `link_answer`'s part on the quests; it imports the base, the items'
+  ops (`add_quest`, `set_quest`, `remove_quest`, `set_step_done`, `link_answer`'s part on the quests; it imports the base, the items'
   module (`_settings`: where behaviour settings are written) and the game's own quest reading) and where behaviours name a
   quest (`QUEST_SETTINGS`) or a step names an item (`quest_item_uses`).
   `engine.project_ops_hd2d` holds the room's `settings.hd2d` ops (structures, rivers and waterfalls, decoration
@@ -225,7 +225,8 @@ lives and who owns each decision.
     the legacy editor's model saves. Owner D4: no further operations are added to the catalogue, but the Studio forms'
     (2026-12-28): the items file's `add_item`, `set_item`, `remove_item` (`engine.project_ops_data`; the file's text is
     written by `engine.project_data`, through `Project.data` and the same all-or-none save) and the quests file's
-    `add_quest`, `set_quest`, `remove_quest`, `link_answer` (`engine.project_ops_quests`, likewise).
+    `add_quest`, `set_quest`, `remove_quest`, `link_answer`, `set_step_done` (`engine.project_ops_quests`, likewise).
+    What such an operation says about what it did waits in `Project.notices`; `Project.take_notices` hands it over, once.
 - **Do not:** believe the old claim that every surface edits through `engine.authoring` (its docstring now says what
   does and doesn't). A new
   room or project edit needs its line in docs/capabilities.md (`tests/test_capabilities_catalogue.py`).
@@ -256,9 +257,13 @@ editor's route when it is active, the debug route when debug is on and the edito
   the lighting editor (`engine.studio_lighting.LightingEditor`, `Studio.lighting`: the Lighting panel, the selected
   light, placing, dragging and deleting lights, HD-2D shadow maps); the item forms (`engine.studio_items.ItemForms`,
   `Studio.item_forms`: the item picker with "+ New item", the Items panel that is the same list, and every row that names an item: answers, pickups, chests, the
-  conversation tester; a new setting that names one gets a row there and in `project_ops_data.ITEM_SETTINGS`).
+  conversation tester; a new setting that names one gets a row there and in `project_ops_data.ITEM_SETTINGS`);
+  the list both choose from (`engine.studio_lists.SearchList`, which the item forms and the quest forms are: search, lines, the way back; `QuestForms.pick_flag`
+  opens one beside a box of flags); the quest forms (`engine.studio_quests.QuestForms`, `Studio.quest_forms`: the Quests panel, its lists of answers and people, the
+  "Quest" row of an answer, the flags quests set in words for "Pick").
 - **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`,
-  `engine.studio_routes`, `engine.studio_brush`, `engine.studio_lighting`, `engine.studio_items`. Called from outside:
+  `engine.studio_routes`, `engine.studio_brush`, `engine.studio_lighting`, `engine.studio_items`,
+  `engine.studio_quests`. Called from outside:
   `engine.studio.open_studio`, `engine.studio.Studio`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
   `engine.runtime_probe`, `engine.runtime_diagnose`).

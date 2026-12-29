@@ -140,6 +140,7 @@ class EngineConfig:
     player_base_max_hp: int = 30
     player_base_attack: int = 5
     player_base_defense: int = 2
+    defense_least_share: float = 0.0  # 0 to 1: the share of a blow that always gets through the player's defense (0: none, as ever)
     player_base_speed: float = 3.0
 
     player_hp_per_level: int = 5
