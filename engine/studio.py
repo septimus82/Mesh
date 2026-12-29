@@ -1783,7 +1783,7 @@ class Studio(InspectorMixin, SoundMixin):
                 box.add(self._label("3D models", bold=True, size=12))
                 self.hd2d.models_button(box, width)
                 box.add(gui.UISpace(height=10))
-            box.add(self._label("Items", bold=True, size=12))
+            box.add(self._label("Items and quests", bold=True, size=12))
             box.add(self._button("Items...", self.item_forms.open_items, width=width,
                                  style=S_ACTIVE if self.panel == "item" or self.item_forms.listing() else S_BUTTON))
             box.add(self._button("Quests...", self.quest_forms.open_quests, width=width,
