@@ -605,6 +605,8 @@ def _baked_chunks(terrain: Any) -> Iterator[tuple[tuple[int, int], _Chunk]]:
 
 
 class Hd2dRenderer:
+    movers: frozenset[str] = frozenset()  # (engine.hd2d.movers: the structures that are away from their place or going)
+
     def __init__(self, window: Any, settings: Hd2dSettings, resolve: Callable[[str], Path], *, batched: bool = True,
                  models: dict[str, Model] | None = None, live: Iterable[str] = (), ponds: tuple[Any, ...] = ()) -> None:
         """``models``: already-read models to reuse (engine.hd2d.world.build_world's), kept as the same dict: what is
@@ -693,6 +695,7 @@ class Hd2dRenderer:
         self._heads: dict[tuple[str, int], tuple[float, float, float]] | None = None  # (_lamp_heads)
         self._glow: dict[int, tuple[float, float, float]] = {}  # id(static draw) -> its lamp-driven glow (lamp heads)
         self.live: dict[str, tuple[str, tuple[float, ...]]] = {}  # id -> (model, matrix)
+        self._live_glow: dict[int, tuple[float, float, float]] = {}  # (live_draws) id(a live draw) -> its lamp head's glow
         self._authored_boxes: dict[str, Box] | None = None  # (_structure_boxes)
         self.particles: Any = None  # the room's environmental particles (engine.scene_particles), if it has any
         self.fire_sprites: Any = None  # its campfires' logs and flames (engine.fire: a scatter layer, always moving)
@@ -747,6 +750,8 @@ class Hd2dRenderer:
         self.water: Any = None  # the room's puddles and ponds on the GPU (engine.water; made when it has any)
         self.water_error: str | None = None  # why they're off in this room, if the GPU refused them
         self.preview: tuple[str, tuple[float, ...]] | None = None  # a model about to be placed (Mesh Studio)
+        # (engine.hd2d.movers: a structure that is away from its place is live, for as long as it is: a matrix a frame)
+        self.movers = frozenset()
         live_ids = set(live)
         # the flags any structure's show_when reads (none: the room pays nothing per frame), and the values last read
         self.gate_flags: tuple[str, ...] = tuple(sorted({n for st in settings.structures for part in st.show_when
@@ -1458,13 +1463,23 @@ class Hd2dRenderer:
             out.append((self._parts[(model, i)], self._material_texture(model, part, self._materials), matrix))
         return out
 
-    def _live_structure_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        """The live structures' draws, but for those the flags hide (``show_when``)."""
-        return [d for sid, (model, matrix) in self.live.items() if sid not in self.hidden
-                for d in self._model_draws(model, matrix)]
+    def _live_structure_draws(self, owners: dict[int, tuple[str, int]] | None = None) -> list[tuple[Any, Any, tuple[float, ...]]]:
+        """The live structures' draws, but for those the flags hide (``show_when``). ``owners``: id(draw) -> (structure, part)."""
+        out = []
+        for sid, (model, matrix) in self.live.items():
+            if sid not in self.hidden:
+                for i, draw in enumerate(self._model_draws(model, matrix)):
+                    out.append(draw)
+                    if owners is not None:
+                        owners[id(draw)] = (sid, i)
+        return out
 
     def live_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        draws = self._live_structure_draws()
+        """This frame's live draws; what a lamp's own fixture, or its lamp head's glow, is among them (as batched ones)."""
+        owners: dict[int, tuple[str, int]] = {}
+        draws = self._live_structure_draws(owners)
+        heads = self._lamp_heads()
+        self.lighting.live_owners, self._live_glow = owners, {k: heads[v] for k, v in owners.items() if v in heads}
         if self.preview is not None:
             draws += self._model_draws(*self.preview)
         return draws
@@ -1472,13 +1487,14 @@ class Hd2dRenderer:
     def set_live_ids(self, ids: Iterable[str]) -> None:
         """Make these structures live (drawn on their own, movable) and batch the rest again. Mesh Studio calls it
         when a drag starts; the next load of the room (the edit committed) builds plain static batches."""
-        ids = set(ids)
+        ids = set(ids) | self.movers  # (a game's own live ones, and those that are moving by a ``move``)
         if ids == set(self.live) or not self.batched:
             return
         changed = ids | set(self.live)
         boxes = self._boxes_now(changed)
-        self.live = {st.id: (st.model, _column_major(_placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE,
-                                                                st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
+        kept = self.live  # (a structure that is live stays where it was put: a gate that is open, a game's own cart)
+        self.live = {st.id: kept.get(st.id) or (st.model, _column_major(_placement(
+            st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
                      for st in self.settings.structures if st.id in ids}
         self._rebuild_static(boxes + self._boxes_now(changed))
 
@@ -1773,7 +1789,7 @@ class Hd2dRenderer:
                 glowing = glow
             if glow and glow[1] is not None:
                 glow[1].use(EMISSIVE_UNIT)
-            lamp_glow = lamp_glows.get(id(draw))
+            lamp_glow = lamp_glows.get(id(draw)) or self._live_glow.get(id(draw))
             if lamp_glow is not lamp_glowing:  # (a lamp head: a draw of its own)
                 mp["u_glow"] = lamp_glow or (0.0, 0.0, 0.0)
                 lamp_glowing = lamp_glow

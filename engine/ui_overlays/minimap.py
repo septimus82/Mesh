@@ -42,7 +42,7 @@ class MinimapOverlay(CombatEventOverlay):
         super().__init__(window)
         self.bake: model.Bake | None = None
         self.drawn: tuple[float, float, float, float] | None = None  # (left, bottom, right, top) last drawn
-        self._seen: tuple[Any, Any, Any] = (None, None, None)  # (room, World, its hidden structures) baked
+        self._seen: tuple[Any, Any, Any] = (None, None, None)  # (room, World, its layout) baked
         self._doors: list[tuple[Any, str]] = []  # (door sprite, its label)
         self._texture: tuple[Any, Any] = (None, None)  # (bake, its texture)
         self._text_cache = TextCache()
@@ -65,7 +65,7 @@ class MinimapOverlay(CombatEventOverlay):
             self.bake, self._seen = None, (None, None, None)
             return
         world = getattr(self.window, "hd2d_world", None)
-        seen = (self._room, world, getattr(world, "hidden", None))
+        seen = (self._room, world, getattr(world, "layout", None))
         if seen[0] is self._seen[0] and seen[1] is self._seen[1] and seen[2] == self._seen[2]:
             return
         self._seen = seen

@@ -391,6 +391,7 @@ class Lighting:
         # long as they are the ones ``_standing_of`` describes (their spans)
         self._standing: dict[tuple[int, int], list[tuple[Any, tuple[float, ...], list[tuple[int, int]] | None]]] = {}
         self._standing_of: Any = None
+        self.live_owners: dict[int, tuple[str, int]] = {}  # id(a live structure's draw) -> (its id, part): set each frame
         self.fixtures: list[frozenset[str]] = [frozenset()] * len(self.lamps)  # per lamp: its own fixture's ids
         self.shadow_draws = 0  # last frame's draw calls into shadow maps
         self.lamp_map_renders = 0  # how many times the lamps' maps were drawn, whole or in part
@@ -563,7 +564,9 @@ class Lighting:
                 continue
             at, radius = self._lamp_pos(lamp), lamp.radius / PIXELS_PER_METRE
             prog["u_lamp"] = (*at, radius)
-            theirs = [(draw, faces_reached(at, radius, boxes[id(draw)]) if id(draw) in boxes else faces) for draw in others]
+            own = self.fixtures[i]  # (a live fixture is left out as a batched one is)
+            theirs = [(draw, faces_reached(at, radius, boxes[id(draw)]) if id(draw) in boxes else faces) for draw in others
+                      if self.live_owners.get(id(draw), ("", 0))[0] not in own]
             seen: dict[Any, frozenset[int]] = {}  # (the structures')
             for face in faces:
                 cell = (face * POINT_FACE, slot * POINT_FACE, POINT_FACE, POINT_FACE)
