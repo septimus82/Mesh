@@ -440,7 +440,16 @@ You can use the `Mesh Scene Spec` (`docs/mesh_scene_spec.md`) for reference.
 4.  Implement `on_update`, `on_event`, etc.
 
 ### Adding Items
-Edit `assets/data/items.json` to add new items. One that heals when used from the bag, for a player with `Health`:
+In Mesh Studio (`mesh edit`), make an item where you need it: every setting that names an item has a button that opens the
+item picker, and **+ New item** there asks for its name and what it is for. For example, "bring me five pelts for a sword":
+select the person, **Dialogue**, click the line, **+ Choice**, then **Takes** > **+ Item**, type `Wolf Pelt`, **+ Make "Wolf
+Pelt"**, **Make it**, and type 5 beside it; **Gives** > **+ Item** > the sword. **Test conversation** tries it with pretend
+items. For a pickup, give an object a picture and the behaviour **Can be picked up**, then **Choose an item...**.
+A shop is an object with a picture and **Shopkeeper**: **+ Item**, then its price, and how many are left (empty: it never runs
+out). For what an enemy leaves behind, give it **Drops items when defeated**: **+ Item** or **+ Gold**, the chance in percent, and
+from how many to how many.
+
+By hand, edit `assets/data/items.json`. One that heals when used from the bag, for a player with `Health`:
 
 ```json
 {"id": "big_potion", "name": "Big Potion", "description": "Restores 15 health.", "icon": null, "stackable": true,

@@ -18,7 +18,7 @@ from typing import Any, Collection, Iterable
 
 from engine import project_context
 from engine.behaviours import load_builtin_behaviours
-from engine.behaviours.dialogue import parse_counter_amounts
+from engine.behaviours.dialogue import Dialogue, parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
 from engine.inventory import parse_item_specs
 from engine.json_io import copy_json
@@ -84,6 +84,7 @@ from engine.project_ops_data import item_view as item_view
 from engine.project_ops_data import item_warnings as item_warnings
 from engine.project_ops_data import remove_item_from as remove_item_from
 from engine.project_ops_data import set_item_in as set_item_in
+from engine.project_ops_data import setting_in_file as setting_in_file
 from engine.project_ops_data import use_of as use_of
 
 # The room's 2D environment ops (T3c S2) live in engine.project_ops_environment; re-exported here as the same
@@ -215,6 +216,9 @@ from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id
 from engine.tilemap_flood_fill import flood_fill_indices
 
 _LOG = get_logger(__name__)
+
+# The flags a conversation's setting names, by the game's own reader, to show them (``flag_names`` checks what is written).
+flags_of = Dialogue._normalize_flag_list
 
 DOOR_SPRITE = "assets/sprites/door.png"
 
@@ -577,11 +581,13 @@ def _dialogue_doc(entity: Doc) -> Doc | None:
 def dialogue_text(entity: Doc) -> str:
     """The first thing a person says (the dialogue's start node)."""
     dialogue = _dialogue_doc(entity) or {}
-    nodes = dialogue.get("nodes") or {}
-    node = nodes.get(dialogue.get("start") or "root") or {}
+    raw = dialogue.get("nodes")
+    nodes: Doc = raw if isinstance(raw, dict) else {}
+    node = nodes.get(str(dialogue.get("start") or "root")) or {}
     if isinstance(node, dict) and node.get("text") is not None:
         return str(node["text"])
-    lines = ((entity.get("behaviour_config") or {}).get("Dialogue") or {}).get("dialogue_lines")
+    config = (entity.get("behaviour_config") or {}).get("Dialogue")
+    lines = config.get("dialogue_lines") if isinstance(config, dict) else None
     return "\n".join(str(line) for line in lines) if isinstance(lines, list) else ""
 
 
@@ -589,6 +595,7 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     """Set what the object says first (its conversation's opening line), creating the conversation if needed."""
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
+    _keep_unreadable(entity)
     config = _behaviour_config(entity, "Dialogue", create=True)  # (what the game has: prefab's and own words kept)
     assert config is not None
     dialogue: Doc | None = config.get("dialogue") if isinstance(config.get("dialogue"), dict) else None
@@ -598,8 +605,10 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     nodes = dialogue.setdefault("nodes", {})
     if start not in nodes and start in _lines_had(str(entity_id)):  # (#462 R3: a line made, not one back)
         start = dialogue["start"] = _new_line_id(nodes, str(entity_id))
+    if start in nodes:
+        _node(nodes, start)  # (a line that is no line is refused, not replaced)
     nodes.setdefault(start, {})["text"] = str(text)
-    config.pop("dialogue_lines", None)  # the node graph is now the source of truth
+    _take_old_lines(config)  # the node graph is now the source of truth
     return _checked(scene, out)
 
 
@@ -1338,6 +1347,8 @@ def _unique_name(scene: Doc, base: str) -> str:
 
 def flag_names(value: Any) -> list[str]:
     """Flag names from a list or comma-separated text, checked: ``"has_shovel, dug"``."""
+    if value and not isinstance(value, (str, list, tuple, set, frozenset, dict)):
+        raise OpError(f"Flags are names, like has_shovel, not {value!r}.")
     items = value.split(",") if isinstance(value, str) else list(value or [])
     names = [str(item).strip() for item in items if str(item).strip()]
     for name in names:
@@ -1350,9 +1361,13 @@ def counter_steps(value: Any) -> dict[str, float]:
     """Counter changes from ``{"name": n}`` or text like ``"graves_opened, gold+5"`` (+1 if no number)."""
     if isinstance(value, dict):
         items = [(str(k), v) for k, v in value.items()]
+    elif value and not isinstance(value, (str, list, tuple)):
+        raise OpError(f"Counter changes are written like fame, or fame+2, not {value!r}.")
     else:
         items = []
         for part in (value.split(",") if isinstance(value, str) else value or []):
+            if not str(part).strip():
+                continue  # (an emptied box, a comma at the end: no change there)
             match = re.match(r"^\s*([A-Za-z0-9_.:-]+?)\s*(?:([+-])\s*(\d+(?:\.\d+)?))?\s*$", str(part))
             if not match:
                 raise OpError(f"'{str(part).strip()}' isn't a counter change: write a name, or name+2.")
@@ -1680,19 +1695,97 @@ def set_clip(scene: Doc, entity_id: str, name: str, spec: Doc | None) -> Doc:
 
 
 def conversation(entity: Doc) -> Doc:
-    """An object's conversation, ready to show: lines (in order), start rules and options."""
+    """An object's conversation, ready to show: lines, start rules and options. Whatever the file holds, what comes out
+    has the kinds a reader expects (a flag list is a list of names, a counter change a number...), read as the game reads
+    it. What it can't read is left out here, stays in the room, and is named: ``odd`` maps a line's id to the settings of
+    it (``(line, choice index)`` to those of a choice, None to the conversation's own) made in the file in another way; ``unreadable``: the whole
+    conversation is (nothing of it is edited then); ``odd_lines``: how many lines are no lines. ``starts`` is as the room
+    has it (an entry may be anything), [] for no list."""
     config = (entity.get("behaviour_config") or {}).get("Dialogue")
+    unreadable = bool(config) and not isinstance(config, dict)
     config = config if isinstance(config, dict) else {}
     raw_graph = config.get("dialogue")
     graph: Doc = raw_graph if isinstance(raw_graph, dict) else {}
-    raw_nodes = graph.get("nodes")
-    nodes: Doc = raw_nodes if isinstance(raw_nodes, dict) else {}
+    raw_nodes, raw_starts, lines = graph.get("nodes"), graph.get("starts"), config.get("dialogue_lines")
+    odd: dict[Any, list[str]] = {}
+    nodes = {node_id: _line_view(node_id, node, odd) for node_id, node in raw_nodes.items() if isinstance(node, dict)} \
+        if isinstance(raw_nodes, dict) else {}
+    whole = {"Openings": raw_starts, "Requires flags (Conditions)": config.get("require_flags"),
+             "Not if flags (Conditions)": config.get("forbid_flags"), "Old lines": lines}
+    odd[None] = [label for label, value in whole.items() if value and not isinstance(value, (list, str) if "flags" in label else list)]
+    start = graph.get("start")
     return {"speaker": str(graph.get("speaker") or entity.get("name") or ""),
-            "start": graph.get("start") if graph.get("start") in nodes else next(iter(nodes), None),
-            "nodes": copy.deepcopy(nodes), "starts": copy.deepcopy(graph.get("starts") or []),
-            "require_flags": list(config.get("require_flags") or []), "forbid_flags": list(config.get("forbid_flags") or []),
-            "auto_start": bool(config.get("auto_start")), "once": bool(config.get("once", True)),
-            "legacy_lines": [str(x) for x in config.get("dialogue_lines") or [] if isinstance(x, str)] if not nodes else []}
+            "start": start if isinstance(start, str) and start in nodes else next(iter(nodes), None),
+            "nodes": nodes, "starts": copy.deepcopy(raw_starts) if isinstance(raw_starts, list) else [],
+            "require_flags": flags_of(config.get("require_flags")), "forbid_flags": flags_of(config.get("forbid_flags")),
+            "auto_start": bool(config.get("auto_start")), "once": bool(config.get("once", True)), "odd": odd,
+            "odd_lines": len(raw_nodes) - len(nodes) if isinstance(raw_nodes, dict) else 0,
+            "unreadable": unreadable or any(value and not isinstance(value, dict) for value in (raw_graph, raw_nodes)),
+            "legacy_lines": [x for x in lines if isinstance(x, str)] if isinstance(lines, list) and not nodes else []}
+
+
+_CHOICE_FLAGS = {"require_flags": "Requires flags", "forbid_flags": "Not if flags", "clear_flags": "Clears flags"}
+
+
+def _text_of(value: Any) -> str:
+    return value if isinstance(value, str) else "" if value is None else str(value)
+
+
+def _line_view(node_id: str, node: Doc, odd: dict[Any, list[str]]) -> Doc:
+    """A conversation's line as ``conversation`` shows it; what is of no use to a reader is noted in ``odd``."""
+    out = {**copy.deepcopy(node), **{key: _text_of(node[key]) for key in ("text", "speaker", "next") if key in node}}
+    choices = node.get("choices")
+    if choices and not isinstance(choices, list):
+        odd[node_id] = ["Choices"]
+    if "choices" in node:
+        out["choices"] = [_choice_view((node_id, i), choice, odd) for i, choice in enumerate(choices)] \
+            if isinstance(choices, list) else []
+    return out
+
+
+def _choice_view(at: tuple[str, int], choice: Any, odd: dict[Any, list[str]]) -> Doc:
+    if isinstance(choice, str):
+        return {"text": choice}
+    if not isinstance(choice, dict):
+        odd[at] = ["Choice"]
+        return {"text": "(made in the file)"}
+    out = {**copy.deepcopy(choice), **{key: _text_of(choice[key]) for key in ("text", "next") if key in choice}}
+    wrong = [label for key, label in _CHOICE_FLAGS.items() if choice.get(key) and not isinstance(choice[key], (str, list))]
+    out.update({key: flags_of(choice[key]) for key in _CHOICE_FLAGS if key in choice})
+    flags, steps = choice.get("set_flags"), choice.get("inc_counters")
+    if flags is not None and not isinstance(flags, dict):
+        out["set_flags"] = {}
+        wrong.append("Sets flags")
+    if steps is not None:
+        out["inc_counters"] = {k: v for k, v in steps.items() if _is_amount(v)} if isinstance(steps, dict) else {}
+        if not isinstance(steps, dict) or len(out["inc_counters"]) < len(steps):
+            wrong.append("Counts up")
+    if wrong:
+        odd[at] = wrong
+    return out
+
+
+def _is_amount(value: Any) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _keep_unreadable(entity: Doc) -> None:
+    """Refuse an edit that would put a new conversation in place of one Mesh can't read."""
+    if conversation(entity)["unreadable"]:
+        raise OpError("This conversation is made in the file in a way Mesh can't change without losing it, so nothing was "
+                      "changed.")
+
+
+def _take_old_lines(config: Doc) -> Any:
+    """The old one-list ``dialogue_lines``, taken out of ``config`` (the lines are the source of truth now); what is no
+    list of words is kept there as it is."""
+    lines = config.get("dialogue_lines")
+    if not lines or (isinstance(lines, list) and all(isinstance(x, (str, int, float)) for x in lines)):
+        config.pop("dialogue_lines", None)
+    return lines
 
 
 def _graph(entity: Doc) -> tuple[Doc, Doc, Doc]:
@@ -1700,6 +1793,7 @@ def _graph(entity: Doc) -> tuple[Doc, Doc, Doc]:
 
     Old one-list ``dialogue_lines`` become a chain of lines, so nothing typed before is lost.
     """
+    _keep_unreadable(entity)
     fresh = "Dialogue" not in entity_behaviours(entity)
     config = _behaviour_config(entity, "Dialogue", create=True)
     assert config is not None
@@ -1711,7 +1805,7 @@ def _graph(entity: Doc) -> tuple[Doc, Doc, Doc]:
     nodes = graph.get("nodes")
     if not isinstance(nodes, dict):
         nodes = graph["nodes"] = {}
-    lines = config.pop("dialogue_lines", None)
+    lines = _take_old_lines(config)
     if not nodes and isinstance(lines, list):
         previous = None
         for text in [str(x) for x in lines if isinstance(x, (str, int, float)) and str(x).strip()]:
@@ -1720,7 +1814,7 @@ def _graph(entity: Doc) -> tuple[Doc, Doc, Doc]:
             if previous:
                 nodes[previous]["next"] = node_id
             previous = node_id
-    if nodes and graph.get("start") not in nodes:
+    if nodes and not (isinstance(graph.get("start"), str) and graph["start"] in nodes):
         graph["start"] = next(iter(nodes))
     return config, graph, nodes
 
@@ -1790,7 +1884,7 @@ def add_line(scene: Doc, entity_id: str, *, after: str | None = None, text: str 
         before["next"] = node_id
     elif nodes and link:
         last = line_order(nodes)[-1]  # (the last line as numbered, not the last one in the file)
-        if not nodes[last].get("next") and not nodes[last].get("choices"):
+        if isinstance(nodes[last], dict) and not nodes[last].get("next") and not nodes[last].get("choices"):
             nodes[last]["next"] = node_id
     nodes[node_id] = node
     graph.setdefault("start", node_id)
@@ -1833,19 +1927,23 @@ def remove_line(scene: Doc, entity_id: str, node_id: str) -> Doc:
     follow = removed.get("next") if removed.get("next") != node_id else None
     del nodes[node_id]
     for node in nodes.values():
+        if not isinstance(node, dict):
+            continue  # (no line: kept as it is)
         if node.get("next") == node_id:
             if follow:
                 node["next"] = follow
             else:
                 node.pop("next", None)
-        for choice in node.get("choices") or []:
+        for choice in node["choices"] if isinstance(node.get("choices"), list) else ():
             if isinstance(choice, dict) and choice.get("next") == node_id:
                 choice.pop("next", None)
-    graph["starts"] = [rule for rule in graph.get("starts") or [] if isinstance(rule, dict) and rule.get("node") != node_id]
-    if not graph["starts"]:
-        graph.pop("starts")
+    if isinstance(graph.get("starts") or [], list):  # (what is no opening is kept as it is)
+        graph["starts"] = [rule for rule in graph.get("starts") or []
+                           if not (isinstance(rule, dict) and rule.get("node") == node_id)]
+        if not graph["starts"]:
+            graph.pop("starts")
     if graph.get("start") == node_id:
-        graph["start"] = follow if follow in nodes else line_order(nodes)[0]
+        graph["start"] = follow if isinstance(follow, str) and follow in nodes else line_order(nodes)[0]
     return _checked(scene, out)
 
 
@@ -1854,8 +1952,11 @@ def add_choice(scene: Doc, entity_id: str, node_id: str, text: str = "Choice") -
     out = copy.deepcopy(scene)
     _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
     node = _node(nodes, node_id)
+    if node.get("choices") and not isinstance(node["choices"], list):
+        raise OpError("This line's choices are made in the file in a way Mesh can't change, so nothing was changed.")
     node.pop("next", None)  # with choices, each choice says where the conversation goes
-    node.setdefault("choices", []).append({"text": str(text).strip() or "Choice"})
+    node["choices"] = [*(node.get("choices") or [])]
+    node["choices"].append({"text": str(text).strip() or "Choice"})
     return _checked(scene, out)
 
 
@@ -1867,10 +1968,12 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
     """Edit a choice: its words, where it leads, what it needs and what it changes.
 
     ``require_counters`` is ``{"gold": 50}``; ``give_item`` / ``take_item`` / ``require_items`` are an item id,
-    ``{"id": "rope", "count": 2}`` or a list of these. Empty (or None) removes any of them."""
+    ``{"id": "rope", "count": 2}`` or a list of these (what else such an object holds is kept, and so is an entry of a
+    list, or in place of one, that the answer already has and the game can't read). Empty (or None) removes any of them."""
     out = copy.deepcopy(scene)
     _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
-    choices = _node(nodes, node_id).get("choices") or []
+    choices = _node(nodes, node_id).get("choices")
+    choices = choices if isinstance(choices, list) else []
     if not 0 <= index < len(choices):
         raise OpError("That choice isn't there any more.")
     choice = choices[index] if isinstance(choices[index], dict) else {"text": str(choices[index])}
@@ -1925,15 +2028,26 @@ def set_choice(scene: Doc, entity_id: str, node_id: str, index: int, *, text: An
             choice.pop("require_counters", None)
     for key, value in (("give_item", give_item), ("take_item", take_item), ("require_items", require_items)):
         if value is not _UNSET:
-            try:
-                specs = parse_item_specs(value or None)
-            except ValueError as exc:
-                raise OpError(f"{key}: {exc}") from exc
-            if specs:
-                choice[key] = [item if count == 1 else {"id": item, "count": count} for item, count in specs]
+            entries = [_item_entry(key, entry, choice.get(key)) for entry in
+                       (value if isinstance(value, list) else [value] if value else [])]
+            if entries:
+                choice[key] = entries
             else:
                 choice.pop(key, None)
     return _checked(scene, out)
+
+
+def _item_entry(key: str, entry: Any, had: Any) -> Any:
+    """One item an answer names, as the room keeps it."""
+    try:
+        [(item, count)] = parse_item_specs([entry])
+    except ValueError as exc:
+        if entry in (had if isinstance(had, list) else [had]):
+            return copy.deepcopy(entry)
+        raise OpError(f"{key}: {exc}") from exc
+    if isinstance(entry, dict) and set(entry) - {"id", "count"}:
+        return {**copy.deepcopy(entry), "id": item, "count": count}
+    return item if count == 1 else {"id": item, "count": count}
 
 
 def remove_choice(scene: Doc, entity_id: str, node_id: str, index: int) -> Doc:
@@ -1941,7 +2055,7 @@ def remove_choice(scene: Doc, entity_id: str, node_id: str, index: int) -> Doc:
     out = copy.deepcopy(scene)
     _config, _graph_doc, nodes = _graph(find_entity(out, entity_id))
     node = _node(nodes, node_id)
-    choices = node.get("choices") or []
+    choices = node["choices"] if isinstance(node.get("choices"), list) else []
     if not 0 <= index < len(choices):
         raise OpError("That choice isn't there any more.")
     del choices[index]
@@ -1973,11 +2087,20 @@ def set_conversation(scene: Doc, entity_id: str, *, speaker: Any = _UNSET, start
 
 
 def set_start_rules(scene: Doc, entity_id: str, rules: list[Doc]) -> Doc:
-    """Opening lines by flags, first match wins: ``[{node, require_flags, forbid_flags}]``."""
+    """Opening lines by flags, first match wins: ``[{node, require_flags, forbid_flags}]``. An entry the conversation
+    already has, whatever it is, stays as it is."""
     out = copy.deepcopy(scene)
     _config, graph, nodes = _graph(find_entity(out, entity_id))
+    had = graph.get("starts")
+    if had and not isinstance(had, list):
+        raise OpError("This conversation's openings are made in the file in a way Mesh can't change, so nothing was changed.")
     clean = []
     for rule in rules:
+        if rule in (had or []):
+            clean.append(copy.deepcopy(rule))
+            continue
+        if not isinstance(rule, dict):
+            raise OpError(f"An opening is an object with the line it starts with, not {rule!r}.")
         target = _target(nodes, rule.get("node"))
         if not target:
             raise OpError("Each opening needs the line it starts with.")
@@ -2015,9 +2138,16 @@ def picture_rules(entity: Doc) -> list[Doc]:
 
 
 def set_picture_rules(scene: Doc, entity_id: str, rules: list[Doc]) -> Doc:
-    """Pictures the object switches to while flags allow: ``[{sprite, require_flags, forbid_flags}]``."""
+    """Pictures the object switches to while flags allow: ``[{sprite, require_flags, forbid_flags}]``. An entry the
+    object already has, whatever it is, stays as it is."""
     clean = []
+    had = picture_rules(find_entity(scene, entity_id))
     for rule in rules:
+        if rule in had:
+            clean.append(copy.deepcopy(rule))
+            continue
+        if not isinstance(rule, dict):
+            raise OpError(f"A picture change is an object with a picture, not {rule!r}.")
         sprite = str(rule.get("sprite") or "").strip()
         if not sprite:
             raise OpError("Each picture change needs a picture.")

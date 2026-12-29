@@ -360,7 +360,12 @@ def show_when(entity: Doc) -> tuple[list[str], list[str]]:
     config = (entity.get("behaviour_config") or {}).get("ConditionalActivator")
     if "ConditionalActivator" not in entity_behaviours(entity) or not isinstance(config, dict):
         return [], []
-    return list(config.get("require_flags") or config.get("flags") or []), list(config.get("forbid_flags") or [])
+
+    def names(value: Any) -> list[str]:  # (as the game reads it: scene_entity_gating.flag_names, which this module may not import)
+        value = value.replace(";", ",").split(",") if isinstance(value, str) else value if isinstance(value, list) else []
+        return [str(name).strip() for name in value if name and str(name).strip()]
+
+    return names(config.get("require_flags") or config.get("flags")), names(config.get("forbid_flags"))
 
 
 def _put_show_when(entry: Doc, show_when: Any) -> None:
