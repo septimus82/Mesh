@@ -4,12 +4,12 @@ Connects pure physics_model to Arcade/SceneController state.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from typing import Any, List, Optional, Tuple
 
 import engine.optional_arcade as optional_arcade
 from engine.logging_tools import get_logger
-from engine.physics_broadphase_key_model import BroadphaseKeyInputs, compute_broadphase_cache_key
 from engine.physics_model import (
     Aabb,
     Circle,
@@ -31,7 +31,6 @@ from engine.physics_model import entity_aabb as _sprite_to_aabb
 from engine.physics_model import entity_shape as _sprite_to_shape
 from engine.physics_model import shape_aabb as _shape_to_aabb
 from engine.physics_model import shapes_overlap as _shapes_overlap
-from engine.spatial_hash_model import SpatialHashConfig, SpatialHashIndex, build_spatial_hash, query_aabb
 from engine.swallowed_exceptions import _log_swallow
 
 logger = get_logger(__name__)
@@ -61,38 +60,6 @@ class PhysicsProxySprite:
 
     # Setters needed if check_for_collision modifies it? (Unlikely for read-only query)
 
-def _collider_sample_ids(solid_sprites: Any, *, limit: int = 8) -> tuple[int, ...]:
-    if not solid_sprites:
-        return ()
-    ids: list[int] = []
-    try:
-        total = len(solid_sprites)
-    except Exception:
-        _log_swallow("PHRT-002", "engine.physics_runtime blanket exception fallback")
-        total = 0
-    sample_n = min(limit, max(0, total))
-    for i in range(sample_n):
-        try:
-            obj = solid_sprites[i]
-        except Exception:
-            _log_swallow("PHRT-003", "engine.physics_runtime blanket exception fallback")
-            break
-        if hasattr(obj, "fake_id"):
-            val = getattr(obj, "fake_id")
-        elif hasattr(obj, "uid"):
-            val = getattr(obj, "uid")
-        elif hasattr(obj, "id"):
-            val = getattr(obj, "id")
-        else:
-            val = id(obj)
-        try:
-            ids.append(int(val))
-        except Exception:
-            _log_swallow("PHRT-004", "engine.physics_runtime blanket exception fallback")
-            ids.append(int(id(obj)))
-    return tuple(ids)
-
-
 def _collider_signature(obj: Any) -> int:
     left = getattr(obj, "left", None)
     right = getattr(obj, "right", None)
@@ -120,104 +87,17 @@ def _collider_signature(obj: Any) -> int:
     return ((ql * 73856093) ^ (qr * 19349663) ^ (qb * 83492791) ^ (qt * 2654435761) ^ 0x9E3779B9) & 0xFFFFFFFF
 
 
-def _collider_sample_sigs(solid_sprites: Any, *, limit: int = 8) -> tuple[int, ...]:
-    if not solid_sprites:
-        return ()
-    sigs: list[int] = []
-    try:
-        total = len(solid_sprites)
-    except Exception:
-        _log_swallow("PHRT-006", "engine.physics_runtime blanket exception fallback")
-        total = 0
-    sample_n = min(limit, max(0, total))
-    for i in range(sample_n):
-        try:
-            obj = solid_sprites[i]
-        except Exception:
-            _log_swallow("PHRT-007", "engine.physics_runtime blanket exception fallback")
-            break
-        sigs.append(_collider_signature(obj))
-    return tuple(sigs)
-
-
-def _collider_freshness_signature(solid_sprites: Any) -> tuple[tuple[int, float, float, float, float], ...]:
-    if not solid_sprites:
-        return ()
-    sigs: list[tuple[int, float, float, float, float]] = []
-    for obj in solid_sprites:
-        left = getattr(obj, "left", None)
-        right = getattr(obj, "right", None)
-        bottom = getattr(obj, "bottom", None)
-        top = getattr(obj, "top", None)
-        if left is None or right is None or bottom is None or top is None:
-            try:
-                cx = float(getattr(obj, "center_x", 0.0))
-                cy = float(getattr(obj, "center_y", 0.0))
-                w = float(getattr(obj, "width", 0.0))
-                h = float(getattr(obj, "height", 0.0))
-                left = cx - w / 2.0
-                right = cx + w / 2.0
-                bottom = cy - h / 2.0
-                top = cy + h / 2.0
-            except Exception:
-                _log_swallow("PHRT-017", "engine.physics_runtime freshness signature fallback")
-                left = right = bottom = top = 0.0
-        try:
-            sigs.append((id(obj), float(left), float(right), float(bottom), float(top)))
-        except Exception:
-            _log_swallow("PHRT-018", "engine.physics_runtime freshness signature fallback")
-            sigs.append((id(obj), 0.0, 0.0, 0.0, 0.0))
-    return tuple(sigs)
-
-
-def compute_runtime_broadphase_cache_key(
-    *,
-    scene_payload: Any = None,
-    solid_sprites: Any = None,
-    scene_path: str | None = None,
-    collider_rev: int | None = None,
-    collision_layer_id: str | None = None,
-) -> str:
-    path = str(scene_path or "")
-    scene_identity: int | None = None
-    if not path and scene_payload is not None:
-        path = str(getattr(scene_payload, "scene_path", "") or "")
-        if not path and isinstance(scene_payload, dict):
-            path = str(scene_payload.get("scene_path", "") or scene_payload.get("path", "") or "")
-    if not path and scene_payload is not None:
-        scene_identity = id(scene_payload)
-    if scene_identity is None and solid_sprites is not None:
-        # Tie cache lifetime to the concrete collider collection object to
-        # avoid stale reuse across different scene lists with similar samples.
-        scene_identity = id(solid_sprites)
-    count = 0
-    if solid_sprites:
-        try:
-            count = len(solid_sprites)
-        except Exception:
-            _log_swallow("PHRT-008", "engine.physics_runtime blanket exception fallback")
-            count = 0
-    inp = BroadphaseKeyInputs(
-        scene_path=path or None,
-        scene_identity=scene_identity,
-        collider_count=int(count),
-        collider_id_sample=_collider_sample_ids(solid_sprites),
-        collider_sig_sample=_collider_sample_sigs(solid_sprites),
-        collider_rev=collider_rev,
-        collision_layer_id=collision_layer_id,
-    )
-    return compute_broadphase_cache_key(inp)
-
-
 class _BroadphaseCache:
-    def __init__(self, cell_size_px: int = 32) -> None:
-        self.cfg = SpatialHashConfig(cell_size_px=int(cell_size_px))
-        self._index: Optional[SpatialHashIndex] = None
+    """The solids of the last move and their boxes, and which of them are near a box: those with a part in a cell
+    (``cell_size_px``) it has a part in, in their own order. Every solid's box is read once a move (a game moves or
+    reshapes one whenever it likes), and nothing is worked out for the ones that aren't near."""
+
+    def __init__(self, cell_size_px: int = 32) -> None:  # (a power of two: the cells' edges are then exact)
+        self.cell = float(cell_size_px)
         self._sprites: list[Any] = []
-        self._cache_key: str | None = None
-        self._freshness_signature: tuple[tuple[int, float, float, float, float], ...] = ()
-        self._source_sprites_obj: Any = None
-        self.build_count: int = 0
+        self._ids: list[int] = []
+        self._boxes: list[tuple[float, float, float, float]] = []
+        self.build_count: int = 0  # how often the solids were others, or elsewhere, than the move before
         self.perf_enabled: bool = False
         self.candidate_count: int = 0
         self.exact_checks_count: int = 0
@@ -226,25 +106,13 @@ class _BroadphaseCache:
         self.last_exact_checks_count: int = 0
 
     def reset(self) -> None:
-        self._index = None
-        self._sprites = []
-        self._cache_key = None
-        self._freshness_signature = ()
-        self._source_sprites_obj = None
+        self._sprites, self._ids, self._boxes = [], [], []
         self.build_count = 0
-        self.candidate_count = 0
-        self.exact_checks_count = 0
-        self.move_sweep_fallback_count = 0
-        self.last_candidate_count = 0
-        self.last_exact_checks_count = 0
+        self.reset_counters()
 
     def enable_perf(self, enabled: bool) -> None:
         self.perf_enabled = bool(enabled)
-        self.candidate_count = 0
-        self.exact_checks_count = 0
-        self.move_sweep_fallback_count = 0
-        self.last_candidate_count = 0
-        self.last_exact_checks_count = 0
+        self.reset_counters()
 
     def reset_counters(self) -> None:
         self.candidate_count = 0
@@ -253,41 +121,38 @@ class _BroadphaseCache:
         self.last_candidate_count = 0
         self.last_exact_checks_count = 0
 
-    def _build(
-        self,
-        solid_sprites: Any,
-        cache_key: str,
-        sprites: list[Any],
-        freshness_signature: tuple[tuple[int, float, float, float, float], ...],
-    ) -> None:
-        self._sprites = sprites
-        self._index = build_spatial_hash(sprites, _sprite_to_aabb, self.cfg)
-        self._cache_key = cache_key
-        self._freshness_signature = freshness_signature
-        self._source_sprites_obj = solid_sprites
-        self.build_count += 1
+    def see(self, solid_sprites: Any) -> None:
+        """These are the solids now, where they are now."""
+        self._sprites = list(solid_sprites)
+        ids = [id(sprite) for sprite in self._sprites]
+        boxes = [_span(_sprite_to_aabb(sprite)) for sprite in self._sprites]
+        if boxes != self._boxes or ids != self._ids:
+            self._ids, self._boxes = ids, boxes
+            self.build_count += 1
 
-    def get_candidates(self, aabb: Aabb, solid_sprites: Any, cache_key: str) -> list[Any]:
-        if not solid_sprites:
-            self.last_candidate_count = 0
-            return []
-        sprites = list(solid_sprites)
-        freshness_signature = _collider_freshness_signature(sprites)
-        if (
-            self._index is None
-            or self._cache_key != cache_key
-            or self._source_sprites_obj is not solid_sprites
-            or self._freshness_signature != freshness_signature
-        ):
-            self._build(solid_sprites, cache_key, sprites, freshness_signature)
-        if self._index is None:
-            self.last_candidate_count = 0
-            return []
-        ids = query_aabb(self._index, aabb)
-        self.last_candidate_count = len(ids)
+    def near(self, aabb: Aabb) -> list[Any]:
+        """The solids seen that are near ``aabb``."""
+        cell = self.cell
+        left, right, bottom, top = _span(aabb)
+        x0, x1 = math.floor(left / cell) * cell, (math.floor(right / cell) + 1) * cell
+        y0, y1 = math.floor(bottom / cell) * cell, (math.floor(top / cell) + 1) * cell
+        found = [sprite for sprite, (a, b, c, d) in zip(self._sprites, self._boxes)
+                 if a < x1 and b >= x0 and c < y1 and d >= y0]
+        self.last_candidate_count = len(found)
         if self.perf_enabled:
-            self.candidate_count += len(ids)
-        return [self._sprites[i] for i in ids if 0 <= i < len(self._sprites)]
+            self.candidate_count += len(found)
+        return found
+
+    def get_candidates(self, aabb: Aabb, solid_sprites: Any, _cache_key: str) -> list[Any]:
+        """``see`` and ``near`` in one, for a single question."""
+        self.see(solid_sprites)
+        return self.near(aabb)
+
+
+def _span(box: Aabb) -> tuple[float, float, float, float]:
+    """A box's first and last points across and up (its far edges are not its own: it touches no cell with them)."""
+    left, right, bottom, top = float(box.left), float(box.right), float(box.bottom), float(box.top)
+    return (left, (right if right > left else left + 1e-9) - 1e-9, bottom, (top if top > bottom else bottom + 1e-9) - 1e-9)
 
 
 _BROADPHASE_CACHE = _BroadphaseCache()
@@ -429,8 +294,7 @@ def query_overlaps_circle(
 
     candidates: list[Any]
     if _BROADPHASE_ENABLED:
-        cache_key = compute_runtime_broadphase_cache_key(solid_sprites=solids)
-        candidates = _BROADPHASE_CACHE.get_candidates(query_bounds, solids, cache_key)
+        candidates = _BROADPHASE_CACHE.get_candidates(query_bounds, solids, "")
         if not candidates:
             candidates = solids
             _increment_perf_counter("physics.circle_query.fallback_full_scan.count", 1)
@@ -487,6 +351,7 @@ def move_entity_with_physics(
 
     # 2. Define Query Adapter
     check_collision = getattr(optional_arcade.arcade, "check_for_collision_with_list", None)
+    seen = False
 
     def query_tiles(aabb: Aabb) -> List[Aabb]:
         if check_collision is None or not solid_sprites:
@@ -499,8 +364,11 @@ def move_entity_with_physics(
 
         candidates = solid_sprites
         if _BROADPHASE_ENABLED:
-            cache_key = compute_runtime_broadphase_cache_key(solid_sprites=solid_sprites)
-            candidates = _BROADPHASE_CACHE.get_candidates(aabb, solid_sprites, cache_key)
+            nonlocal seen
+            if not seen:  # (nothing but this entity, at the end, moves while it is worked out: looked at once)
+                _BROADPHASE_CACHE.see(solid_sprites)
+                seen = True
+            candidates = _BROADPHASE_CACHE.near(aabb)
         else:
             try:
                 _BROADPHASE_CACHE.last_candidate_count = len(candidates) if candidates else 0
