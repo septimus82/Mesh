@@ -53,6 +53,9 @@ SHARDS = 2  # (the split when none is given; each plan's own count is in PLAN_SH
 # 16,700 -> 17,400 with TD4's tests (#1011): the default lane collects 17,581, and 16,700 was under 95% of it.
 # 17,400 -> 18,000 after the debt packages (#1052 to #1063): the default lane collects 18,150.
 # 18,000 -> 18,500 after the bug packages (#1070 to #1077): the default lane collects 18,987.
+# 18,500 -> 19,000 with the old rooms' and lights' tests (#1089).
+# 19,000 -> 19,400 with the shops' and switches' tests (#1088): the default lane collects 19,483.
+# 19,400 -> 20,000 with the quest forms' tests, on the quest operations' (#1106): the default lane collects 20,424.
 DEFAULT_MIN_SELECTED = 20_000
 SCHEME = "f13c-3"  # (bump when the assignment rule changes: records of another scheme are refused; 3: the 2026-12 re-pin)
 RECORD_SCHEMA = 1
