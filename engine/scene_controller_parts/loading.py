@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING, Any, Callable, Dict
+from typing import TYPE_CHECKING, Any, Callable, Container, Dict
 
 from engine.pathfinding import NavGrid
 from engine.scene_lifecycle_controller import load_scene as _load_scene_runtime
@@ -32,12 +32,14 @@ def _current_scene_data(self: SceneController) -> Dict[str, Any] | None:
     return None
 
 
-def _filled_in_room(self: Any) -> Any:
+def _filled_in_room(self: Any, leave_out: Container[str] = ()) -> Any:
     """What a snapshot (a save) starts from: the room as its file has it, after loading a save with what play had changed,
-    its prefabs and defaults filled in as when the game built it."""
+    its prefabs and defaults filled in as when the game built it. ``leave_out``: top-level keys the caller has no use for
+    (a new scene then, without them; not where there is no loader to fill it in: the room itself)."""
     source = self._loaded_from_save if isinstance(self._loaded_from_save, dict) else self._loaded_scene_source_data
     fill = getattr(self.window.scene_loader, "filled_in", None)
-    filled = fill(source, str(self.current_scene_path or "")) if callable(fill) and isinstance(source, dict) else None
+    filled = (fill({k: v for k, v in source.items() if k not in leave_out}, str(self.current_scene_path or ""))
+              if callable(fill) and isinstance(source, dict) else None)
     return filled if isinstance(filled, dict) else source  # (None: a stand-in loader, or no room)
 
 
