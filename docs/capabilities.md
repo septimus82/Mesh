@@ -574,8 +574,8 @@ without a line here.
 - **Bring me something** - Studio, **Quests...**, **Bring me something...**: who asks, what they want and how many, what they give (an item, gold, or only
   thanks). Mesh makes the quest and the talk in one undo step: a line that asks ("I'll do it" starts the quest), one while the player is at it
   ("Here you are" needs and takes the things, gives the pay and ends the quest) and one of thanks, all ordinary lines to rewrite. What the person
-  said before stays: "Not now" and "Not yet" lead to it, and after the quest it is what they say. For AIs and the CLI: `add_errand(entity_id, item, count,
-  give, give_count, gold, title, room)`, which returns the quest's id. Refused: more than can be carried, an item that isn't there, the player. A second
+  said before stays: "Not now" and "Not yet" lead to it, and after the quest it is what they say. For AIs and the CLI: `add_errand` (`entity_id, item, count,
+  give, give_count, gold, title, room`), which returns the quest's id. Refused: more than can be carried, an item that isn't there, the player. A second
   errand of one person is asked once the first is done.
 - **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;
   no id is typed: a conversation choice's Takes, Gives and Must have (how many of each) and Costs gold; `PickupCollectible`
