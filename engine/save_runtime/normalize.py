@@ -80,11 +80,19 @@ def _diag(
 
 
 def _deep_copy(value: Any) -> Any:
+    kind = type(value)  # (JSON's own containers, nearly all there is: asked first, a large save has a hundred thousand)
+    if kind is dict:
+        return {(k if type(k) is str else str(k)): (_deep_copy(v) if type(v) not in _PLAIN else v) for k, v in value.items()}
+    if kind is list:
+        return [_deep_copy(item) if type(item) not in _PLAIN else item for item in value]
     if isinstance(value, Mapping):
         return {str(k): _deep_copy(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_deep_copy(item) for item in value]
     return value
+
+
+_PLAIN = frozenset({str, int, float, bool, type(None)})
 
 
 def _is_save_payload(payload: Mapping[str, Any]) -> bool:
@@ -123,16 +131,13 @@ def _normalize_saved_entities(
     raw = data.get("saved_entities")
     if not isinstance(raw, Mapping):
         return
-    container = {str(k): _deep_copy(v) for k, v in raw.items()}
+    container = dict(raw)  # (what it holds is this call's own copy already)
 
     entities = container.get("entities")
     if isinstance(entities, list):
-        dict_items = [item for item in entities if isinstance(item, Mapping)]
-        if len(dict_items) == len(entities):
-            original = [_deep_copy(item) for item in entities]
-            indexed = [({str(k): _deep_copy(v) for k, v in item.items()}, index) for index, item in enumerate(dict_items)]
-            sorted_entities = [item for item, index in sorted(indexed, key=lambda pair: _entity_sort_key(pair[0], pair[1]))]
-            if original != sorted_entities:
+        if all(isinstance(item, Mapping) for item in entities):
+            order = sorted(range(len(entities)), key=lambda index: _entity_sort_key(entities[index], index))
+            if order != list(range(len(entities))):
                 diagnostics.append(
                     _diag(
                         code="NORMALIZED_DICT_ORDER",
@@ -142,7 +147,7 @@ def _normalize_saved_entities(
                         hint="Entity ordering is canonicalized for deterministic diffs.",
                     )
                 )
-            container["entities"] = sorted_entities
+            container["entities"] = [entities[index] for index in order]
 
     ordered = _ordered_known_first(container, ("schema_version", "entities"))
     if list(container.keys()) != list(ordered.keys()):
@@ -166,10 +171,10 @@ def _normalize_saved_quests(
     raw = data.get("saved_quests")
     if not isinstance(raw, Mapping):
         return
-    container = {str(k): _deep_copy(v) for k, v in raw.items()}
+    container = dict(raw)
     quests_raw = container.get("quests")
     if isinstance(quests_raw, Mapping):
-        quests_sorted = _sorted_dict({str(k): _deep_copy(v) for k, v in quests_raw.items()})
+        quests_sorted = _sorted_dict(quests_raw)
         if list(quests_raw.keys()) != list(quests_sorted.keys()):
             diagnostics.append(
                 _diag(
@@ -203,7 +208,7 @@ def _normalize_simple_dict_container(
     raw = data.get(key)
     if not isinstance(raw, Mapping):
         return
-    sorted_container = _sorted_dict({str(k): _deep_copy(v) for k, v in raw.items()})
+    sorted_container = _sorted_dict(raw)
     if list(raw.keys()) != list(sorted_container.keys()):
         diagnostics.append(
             _diag(
@@ -220,13 +225,16 @@ def normalize_save_payload(
     payload: Mapping[str, Any],
     *,
     source: str,
+    own: bool = False,
 ) -> tuple[dict[str, Any], list[Diagnostic]]:
+    """``payload`` in its canonical order, defaults added: a deep copy, that shares nothing with it. ``own``: the caller's
+    own plain JSON data, keys all strings (what this returned before): its parts are kept, not copied; it isn't changed."""
     if not isinstance(payload, Mapping):
         return {}, []
     if not _is_save_payload(payload):
         return ({str(k): _deep_copy(v) for k, v in payload.items()}, [])
 
-    data: dict[str, Any] = {str(k): _deep_copy(v) for k, v in payload.items()}
+    data: dict[str, Any] = dict(payload) if own else {str(k): _deep_copy(v) for k, v in payload.items()}
     diagnostics: list[Diagnostic] = []
 
     if "scene" in data:
