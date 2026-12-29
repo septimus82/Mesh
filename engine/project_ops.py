@@ -54,6 +54,7 @@ from engine.project_ops_base import build_prefab_entity_definition as build_pref
 from engine.project_ops_base import entities as entities
 from engine.project_ops_base import entity_behaviours as entity_behaviours
 from engine.project_ops_base import entity_ref as entity_ref
+from engine.project_ops_base import find_by_ref as find_by_ref
 from engine.project_ops_base import find_entity as find_entity
 from engine.project_ops_base import in_project as in_project
 from engine.project_ops_base import in_room as in_room
@@ -67,6 +68,7 @@ from engine.project_ops_base import slug as slug
 from engine.project_ops_base import start_room as start_room
 from engine.project_ops_base import thin_player as thin_player
 from engine.project_ops_base import unique_entity_id as unique_entity_id
+from engine.project_ops_base import way_out_of_a_shared_id as way_out_of_a_shared_id
 from engine.project_ops_base import world_rooms as world_rooms
 
 # The data documents' ops (the items: engine.project_ops_data) live there; re-exported here as the same objects,
@@ -338,6 +340,22 @@ def set_entity_fields(scene: Doc, entity_id: str, **fields: Any) -> Doc:
     return _checked(scene, out)
 
 
+def give_entity_new_id(scene: Doc, scene_key: str, index: int) -> Doc:
+    """Give the object at ``index`` in the room's list of objects (the first is 0) an id of its own, when another object has
+    the same id (an older room): the way out of a shared id, since every other change by that id is refused. Nothing else
+    about the object changes."""
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(entities(scene)):
+        raise OpError(f"index must be the place of an object in this room, 0 to {len(entities(scene)) - 1}.")
+    out = copy.deepcopy(scene)
+    entity = entities(out)[index]
+    old = entity.get("id")
+    if not old or sum(1 for e in entities(out) if e.get("id") == old) < 2:
+        raise OpError(f"The object at {index} has an id of its own already ('{old}'): nothing to change.")
+    entity["id"] = unique_entity_id(out, make_entity_id(scene_key, str(entity.get("name") or "object"), entity.get("x", 0),
+                                                         entity.get("y", 0)))
+    return out
+
+
 def remove_entity(scene: Doc, entity_id: str) -> Doc:
     """Delete an object from the room."""
     find_entity(scene, entity_id)
@@ -361,6 +379,10 @@ def rename_entity(scene: Doc, entity_id: str, name: str) -> Doc:
         raise OpError("A name can't be empty.")
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
+    taken = next((e for e in entities(out) if e is not entity and e.get("id") == name), None)
+    if taken is not None:  # (an id is always found first: a name that is another's id would point tools at it, not here)
+        raise OpError(f"'{name}' is the id of another object (called '{taken.get('name')}'): a tool that is given "
+                      f"'{name}' would reach that object, not this one. Choose another name.")
     old = entity.get("name")
     entity["name"] = name
     # A person called "Elder" should introduce themselves as Elder, unless the
@@ -398,19 +420,29 @@ DERIVED_WHEN_UNSET: dict[str, frozenset[str]] = {"Health": frozenset({"hp", "max
                                                  "ParticleEmitter": frozenset({"angle_deg"})}
 
 
+def _behaviours_it_has(entity: Doc) -> list[Any]:
+    """A copy of the behaviours the game gives ``entity`` (``prefabs.value_to_edit``: an object that only names its prefab
+    has the prefab's), to change and set on it: adding one to such an object keeps the prefab's."""
+    from engine.prefabs import value_to_edit  # noqa: PLC0415
+
+    has = value_to_edit(entity, "behaviours")
+    return has if isinstance(has, list) else []
+
+
 def add_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:
     """Give an object a behaviour (see list_behaviours), with that behaviour's default settings (but none of
     DERIVED_WHEN_UNSET's: those stay unset until the creator sets them)."""
     fields = _fields(behaviour)
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if behaviour in entity_behaviours(entity):
+    has = _behaviours_it_has(entity)  # (what the game gives it: its prefab's included, which are kept)
+    if behaviour in entity_behaviours({"behaviours": has}):
         raise OpError(f"This object already has {behaviour}.")
-    entity.setdefault("behaviours", []).append(behaviour)
+    entity["behaviours"] = [*has, behaviour]
     config = entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})
     derived = DERIVED_WHEN_UNSET.get(behaviour, frozenset())
     for name, spec in fields.items():
-        if name not in config and name not in derived and spec.get("default") is not None:
+        if name not in config and name not in entity and name not in derived and spec.get("default") is not None:
             config[name] = copy.deepcopy(spec["default"])
     return _checked(scene, out)
 
@@ -419,9 +451,10 @@ def remove_behaviour(scene: Doc, entity_id: str, behaviour: str) -> Doc:
     """Take a behaviour (and its settings) off an object."""
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if behaviour not in entity_behaviours(entity):
+    has = _behaviours_it_has(entity)
+    if behaviour not in entity_behaviours({"behaviours": has}):
         raise OpError(f"This object doesn't have {behaviour}.")
-    entity["behaviours"] = [b for b in entity.get("behaviours") or [] if (b if isinstance(b, str) else b.get("type")) != behaviour]
+    entity["behaviours"] = [b for b in has if (b if isinstance(b, str) else b.get("type")) != behaviour]
     (entity.get("behaviour_config") or {}).pop(behaviour, None)
     return out
 
@@ -467,17 +500,67 @@ def points_text(value: Any) -> str:
 
 
 def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, value: Any) -> Doc:
-    """Set one setting of one of the object's behaviours (checked against the behaviour's fields)."""
+    """Set one setting of one of the object's behaviours (checked against the behaviour's fields). The value
+    REPLACES the setting as a whole, an object too (to change one key of an object setting and keep the rest, use
+    set_behaviour_params, which merges objects)."""
     fields = _fields(behaviour)
     if param not in fields:
         raise OpError(f"{behaviour} has no setting called '{param}'.")
+    from engine.prefabs import config_to_edit  # noqa: PLC0415
+
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if behaviour not in entity_behaviours(entity):
+    if behaviour not in entity_behaviours({"behaviours": _behaviours_it_has(entity)}):
         raise OpError(f"This object doesn't have {behaviour}.")
     with _check_behaviour_config(entity, behaviour, param):  # an environment behaviour's settings, as the game reads them
-        entity.setdefault("behaviour_config", {}).setdefault(behaviour, {})[param] = coerce_field(fields[param], value)
+        config = config_to_edit(entity, behaviour)  # (what it has, its prefab's included: the other settings are kept)
+        config[param] = coerce_field(fields[param], value)
+        if not isinstance(entity.get("behaviour_config"), dict):
+            entity["behaviour_config"] = {}
+        entity["behaviour_config"][behaviour] = config
+        if (behaviour, param) == ("Dialogue", "dialogue"):
+            entity.pop("dialogue", None)  # (a conversation kept on the object itself: this one is the game's now)
     return _checked(scene, out)
+
+
+def _merge_objects(current: Doc, patch: Doc) -> Doc:
+    merged = dict(current)
+    for key, value in patch.items():
+        merged[key] = _merge_objects(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) \
+            else copy.deepcopy(value)
+    return merged
+
+
+def _null_inside(value: Any) -> bool:
+    return isinstance(value, dict) and any(v is None or _null_inside(v) for v in value.values())
+
+
+def set_behaviour_params(scene: Doc, entity_id: str, behaviour: str, params: Doc) -> Doc:
+    """Give an object a behaviour if it lacks it, then change the settings in ``params``: one change, alone or in a
+    batch, in Studio or in the files. An object value is MERGED into the setting's current object, at every depth (so a
+    patch like {"dialogue": {"speaker": "Captain"}} keeps the rest of the conversation); a list or a plain value
+    replaces the setting. To replace a whole object setting, use set_behaviour_param."""
+    if not isinstance(params, dict):
+        raise OpError("params must be an object of settings, like {\"max_hp\": 9}.")
+    from engine.prefabs import config_to_edit, with_prefab  # noqa: PLC0415
+
+    for param, value in params.items():
+        if _null_inside(value):  # (a null would be written as a value, not remove anything: no silent meaning)
+            raise OpError(f"'{param}' has a null inside it, and a patch can't remove a line that way. To take something "
+                          "out, give the whole setting again without it (set_behaviour_param).")
+    out = scene
+    if behaviour not in entity_behaviours({"behaviours": _behaviours_it_has(find_entity(scene, entity_id))}):
+        out = add_behaviour(out, entity_id, behaviour)
+    for param, value in params.items():
+        entity = find_entity(out, entity_id)
+        config = config_to_edit(entity, behaviour)
+        # (what the game has: the behaviour's own setting, else the object's field of that name: a conversation kept on
+        # the object itself, as build_behaviour_config_map reads it)
+        current = config[param] if param in config else with_prefab(entity).get(param)
+        if isinstance(value, dict) and isinstance(current, dict):
+            value = _merge_objects(current, value)
+        out = set_behaviour_param(out, entity_id, behaviour, str(param), value)
+    return out
 
 
 # --- dialogue -------------------------------------------------------------------------------
@@ -506,9 +589,8 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     """Set what the object says first (its conversation's opening line), creating the conversation if needed."""
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
-    if "Dialogue" not in entity_behaviours(entity):
-        entity.setdefault("behaviours", []).append("Dialogue")
-    config = entity.setdefault("behaviour_config", {}).setdefault("Dialogue", {})
+    config = _behaviour_config(entity, "Dialogue", create=True)  # (what the game has: prefab's and own words kept)
+    assert config is not None
     dialogue: Doc | None = config.get("dialogue") if isinstance(config.get("dialogue"), dict) else None
     if dialogue is None:
         dialogue = config["dialogue"] = {"speaker": entity.get("name") or "", "start": "root", "nodes": {}}

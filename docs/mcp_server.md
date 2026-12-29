@@ -110,7 +110,7 @@ A batch is a list of changes:
 ```
 
 - **`room`**: each change can name a room (room keys come from `read_project`); the default is the current room. A room key names one room for the whole Studio session. A room made again after an undo, with the same name, gets a new key (`cellar_2`), so a proposal for the old room never changes the new one (#462 S4). Read the project again for the new key.
-- **`entity_id`**: takes an object's id or its unique name.
+- **`entity_id`**: takes an object's id or its unique name, the id first. Every tool that names an object (`inspect_entity`, `read_dialogue`, `delete_entity`, `set_behaviour_params`, `debug_interaction`, these changes) resolves it the same way: an id is found before a name, so an object only *called* like another's id is reached by its own id; a name that two objects have is refused, naming both (use an id). Two objects with one *id* (an older room) are refused whichever way they are named (by the id or by either name), by every tool, including a live proposal in the old editor and Studio's Delete, Copy and drag: a change by that id would reach both, or the wrong one. The refusal names both and the one step that works: the change `{"op": "give_entity_new_id", "index": N}` (`apply_changes`; N is the object's place in the room's list of objects, shown in the message) gives that object an id of its own and changes nothing else; by hand, change that object's `"id"` in the room's file. The old editor changes an object by its name: when another object has that name too, the proposal is refused rather than reaching the first. Renaming an object to another's id is refused.
 - **`@N`**: the id of the object made by change `N` of the same batch, counting from 0.
 - **All or nothing:** a batch applies completely or not at all, and is one Undo step in the Studio.
 
@@ -126,7 +126,7 @@ A batch is a list of changes:
 
 **No MCP?** `mesh author ops | read | apply | propose | status` does the same from a command line, with JSON in and out.
 
-**Older tools.** `apply_ops` still takes its operation types. On a Mesh Studio project, `add_entity_from_prefab`, `delete_entity`, `set_behaviour_params` and `paint_tiles` now go through this same validated path (and become a proposal while Studio is open). `set_world_start` takes only a `start_scene` the world lists, as `set_start_room` does: any other name is refused with that op's message, and nothing is written (`""` still clears it). The `live_*` tools serve the legacy editor. Against Mesh Studio, `live_accept_proposal` is refused, because only the person accepts.
+**Older tools.** `apply_ops` still takes its operation types. On a Mesh Studio project, `add_entity_from_prefab`, `delete_entity`, `set_behaviour_params` and `paint_tiles` now go through this same validated path (and become a proposal while Studio is open). `set_behaviour_params` gives the object the behaviour if it lacks it and sets each setting, the same way alone, in a batch, as a proposal and on the files: an object value is MERGED into the setting's current object at every depth (`{"dialogue": {"speaker": "Captain"}}` changes the speaker and keeps the conversation), a list or plain value replaces the setting, and several of them on one new behaviour in one batch work (later ones see the earlier). Adding or setting a behaviour starts from what the object has in the game: an object placed from a prefab keeps the prefab's behaviours and settings (the shared player too, through `apply_changes`; the room-file path refuses it, since a room only says where the player starts). Every operation that changes an object (`add_line`, `set_conversation`, `set_show_when`, `set_trigger_zone`, `set_campfire` and the rest) starts from what the game gives it, prefab and own words included. A conversation kept on the object itself (`dialogue` on the object, what `mesh plan` writes) is the current value a partial change merges into, and the game, `read_dialogue` and `inspect_entity` show the same one afterwards. A null inside a patch is refused (give the whole setting again without the line, with `set_behaviour_param`). To replace a whole object setting, use the authoring operation `set_behaviour_param` (singular), which replaces. A batch of only Studio-able operations is all or nothing; a batch with one Studio can't take (a quest, a cutscene, the world) runs each operation on the files, and one that fails doesn't stop the others. `set_world_start` takes only a `start_scene` the world lists, as `set_start_room` does: any other name is refused with that op's message, and nothing is written (`""` still clears it). The `live_*` tools serve the legacy editor. Against Mesh Studio, `live_accept_proposal` is refused, because only the person accepts.
 
 ## Debugging a running play-test
 
@@ -182,7 +182,7 @@ Read (the AI's eyes):
 | `list_lights` | List a scene's lights with their `index` and key fields. |
 | `list_quests` | List quest definitions (`id`, title, stage count) from `assets/data/quests.json`. |
 | `inspect_quest` | Return one quest in full detail (stages + raw quest). |
-| `read_dialogue` | Return an entity's dialogue block (keyed on entity `name`). |
+| `read_dialogue` | Return an entity's dialogue block (keyed on the entity `id`, or its unique `name`). |
 | `read_world` | Return the world graph: `start_scene`/`start_spawn`, scenes, links. |
 | `read_tilemap` | Return a scene's tilemap: layers (name/z), per-layer tile arrays, collision layer. |
 | `list_prefabs` | List prefabs (`id` + `display_name`) from `assets/prefabs.json`. |
@@ -190,11 +190,11 @@ Read (the AI's eyes):
 
 The inspect tools key on whatever identifier the matching action op uses, so the
 AI can build, list what's there, inspect one in detail, then refine it precisely:
-`list_entities`/`inspect_entity` on the entity `name` (matching `delete_entity`,
+`list_entities`/`inspect_entity` on the entity `id` or its unique `name`, the id first (matching `delete_entity`,
 `set_behaviour_params`); `list_quests`/`inspect_quest` on the quest `id` (matching
 `edit_quest`, `update_quest_definition`, `delete_quest_definition`); and
 `list_lights` on the light `index` (matching `update_light`, `delete_light`).
-`read_dialogue` keys on the entity `name` (matching `edit_dialogue`), `read_world`
+`read_dialogue` keys on the entity `id` or unique `name` (matching `edit_dialogue`), `read_world`
 on the `world_path` (matching `add_world_scene`/`link_world_scenes`/
 `set_world_start`), and `read_tilemap` on the `scene_path` (matching
 `paint_tiles`). The **build → inspect → refine** loop is now closed
@@ -224,7 +224,7 @@ Safety:
 
 | Tool | Purpose |
 | --- | --- |
-| `validate_scene` | Validate a scene (or the whole world) and return a structured verdict. |
+| `validate_scene` | Validate a room of the project at `root` (a path relative to `root`, or absolute), or with no `scene_path` every room of its world and its cutscenes (`data.checked` lists them; with no room to check, `ok` is false and the message says nothing was checked). The project is `root` whatever the working folder is. |
 | `playability_check` | Advisory self-verify: does the scene *feel* playable? |
 
 `playability_check(scene_path)` is the advisory self-verify tool the AI can call
