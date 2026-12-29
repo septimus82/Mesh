@@ -1,6 +1,6 @@
 """Mesh Studio's items: picked by name and picture wherever something names one, never typed as an id.
 
-One picker (``open_picker``, the right panel "pick_item"): a search box, the project's items with their pictures, and
+One picker (``open_picker``, the right panel "pick_item", a ``SearchList``): a search box, the project's items with their pictures, and
 "+ New item", which makes one on the spot; the new item and what it was made for are one undo step. The rows that use
 it: a conversation answer's (takes, gives, costs gold, must have), a pickup's, a chest's, a shop's (what, price, how many
 are left) and what an enemy drops (what or how much gold, how often, from how many to how many) in Behaviours, and what
@@ -32,7 +32,8 @@ from engine.game_state_controller import slot_kind
 from engine.prefabs import with_prefab
 from engine.project_data import DATA_FILES, ITEMS
 from engine.project_data import entries as entries_of
-from engine.studio_inspector import LazyRow, _short
+from engine.studio_inspector import _short
+from engine.studio_lists import Option, SearchList
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, gui
 
 if TYPE_CHECKING:
@@ -153,17 +154,14 @@ def drop_of(entry: Any) -> tuple[str | int, float, int, int] | None:
     return None
 
 
-class ItemForms:
+class ItemForms(SearchList):
     def __init__(self, studio: Studio) -> None:
         self.studio = studio
-        self.pick: Doc | None = None  # the picker: {"title", "choose": callback(item id) -> bool, "back": panel, "scroll"}
-        self.query = ""
-        self.new: Doc | None = None  # the item being made in it: {"name", "use", "why": what refuses it}
-        self._shown: tuple[Rows, int, int] | None = None  # the picker's rows, where its list starts, its width
+        self._list_in("pick_item", "item_search")
         self.item: str | None = None  # the item whose form is open (its id)
+        self.chosen: Callable[[str], bool] = self.open_item  # what uses the item picked
         self.asking: tuple[str, str] | None = None  # a change of use that would lose something: the use, what is lost
         self.refused = ""  # why it wasn't deleted, or put in the room
-        self.last: tuple[str, int] = ("", 0)  # what the list was searched for and scrolled to when an item was opened
 
     # ---------------------------------------------------------------- the project's items
     def _items(self) -> tuple[list[Doc], str]:
@@ -565,115 +563,47 @@ class ItemForms:
             self.studio._say(f"It drops {low} to {high}." if low != high else f"It drops {low}.")
 
     # ---------------------------------------------------------------- the picker
-    def open_picker(self, title: str, choose: Callable[[str], bool]) -> None:
-        studio = self.studio
-        self.pick = {"title": title, "choose": choose, "back": studio.panel, "scroll": studio.panel_scroll}
-        self.query, self.new = "", None
-        studio.panel, studio.panel_scroll, studio._focus_after_build = "pick_item", 0, "item_search"
-        studio._rebuild()
-        studio._say("Click an item, or type its name and press Enter for the first one listed. Esc goes back.")
+    def open_picker(self, title: str, choose: Callable[[str], bool], *, own: bool = False,
+                    say: str = "Click an item, or type its name and press Enter for the first one listed. Esc goes back.") -> None:
+        """The project's items to choose one from; ``choose`` uses it (False: it was refused there, and Studio's message says why)."""
+        self.chosen = choose
+        self.open_list(title, self._options, empty="This project has no items yet: make one.", nothing="No item is called that.",
+                       new=("+ New item", self._open_new), own=own, say=say)
 
     def leave(self) -> None:
-        """Cancel, or Esc: out of the new item, else out of the picker, back to where it was opened; out of an item's
-        form, back to the list."""
-        if self.studio.panel == "item":
-            self.asking, asked = None, self.asking
-            if asked is None:
-                self._list_again()
-                return
-        elif self.new is not None:
-            self.new, self.studio._focus_after_build = None, "item_search"
+        """Cancel, or Esc; out of an item's form, back to the list."""
+        if self.studio.panel != "item":
+            super().leave()
+            return
+        self.asking, asked = None, self.asking
+        if asked is None:
+            self._list_again()
         else:
-            self._back()
-        self.studio._rebuild()
+            self.studio._rebuild()
 
-    def _back(self) -> Doc:
-        pick, self.pick, self.new = self.pick or {"back": "inspect", "scroll": 0, "choose": lambda item: True}, None, None
-        self.studio.panel, self.studio.panel_scroll = pick["back"], pick["scroll"]
-        return pick
-
-    def _take(self, item: str) -> None:
+    def _choose(self, choose: Callable[[str], bool], item: str) -> None:
         """The item picked, used where the picker was opened; refused there: back too, with the reason."""
-        self.last = (self.query, self.studio.panel_scroll) if self.listing() else self.last
-        if not self._back()["choose"](item):
+        if not choose(item):
             why = self.studio.message
             self.studio._rebuild()
             self.studio._say(why, ok=False)
 
-    def take_first(self) -> None:
-        """Enter in the search box: the first item listed, once something was searched for."""
-        found = self._matches()[0]
-        if self.query.strip() and found:
-            self._take(found[0]["id"])
+    def _options(self) -> list[Option]:
+        items = self._items()[0]
+        names = [str(e.get("name") or e["id"]).casefold() for e in items]
+        return [Option(_short(str(e.get("name") or e["id"]), 34) + (f" ({e['id']})" if names.count(name) > 1 else ""),  # (which is which)
+                       partial(self._choose, self.chosen, e["id"]), picture=e["icon"] if isinstance(e.get("icon"), str) else "",
+                       also=f"{e.get('name') or ''}\n{e['id']}") for e, name in zip(items, names, strict=True)]
 
-    def _matches(self) -> tuple[list[Doc], str]:
-        items, why = self._items()
-        query = self.query.strip().casefold()
-        return [e for e in items if query in str(e.get("name") or "").casefold() or query in e["id"].casefold()], why
+    def _unread(self) -> str:
+        return self._items()[1]
 
     def picker(self, rows: Rows, width: int) -> None:
-        studio = self.studio
-        pick = self.pick or {}
-        rows.add(studio._label("New item" if self.new is not None else str(pick.get("title", "Which item?")), bold=True,
-                               size=12, width=width))
-        if self.new is not None:
-            self._new_item(rows, self.new, width)
+        if self.new is None:
+            self._list_rows(rows, width)
             return
-        row = gui.UIBoxLayout(vertical=False, space_between=6)
-        row.add(studio._button("+ New item", self._open_new, width=130))
-        row.add(studio._button("Close" if self.listing() else "Cancel", self.leave, width=80))
-        rows.add(row)
-        search = studio._field(self.query, lambda v: None, width=width - 54, key="item_search")
-        search.on_change = lambda _event: self._search(search.text)
-        row = gui.UIBoxLayout(vertical=False, space_between=4)
-        row.add(studio._label("Search", color=C_MUTED, size=10, width=50))
-        row.add(search)
-        rows.add(row)
-        self._shown = (rows, len(rows.items), width)
-        self._fill(rows, width)
-
-    def _fill(self, rows: Rows, width: int) -> None:
-        found, why = self._matches()
-        if why:
-            rows.add(self.studio._label(why, color=C_ERROR, size=10, width=width))
-        elif not found:
-            query = " ".join(self.query.split())
-            rows.add(self.studio._label("No item is called that." if query else "This project has no items yet: make one.",
-                                        color=C_MUTED, size=10, width=width))
-            if query:
-                rows.add(self.studio._button(f"+ Make \"{_short(query, 24)}\"", self._open_new, width=width, style=S_ACTIVE))
-        names = [str(e.get("name") or e["id"]).casefold() for e in found]
-        for entry, name in zip(found, names, strict=True):
-            rows.add(LazyRow(32, partial(self._entry, entry, names.count(name) > 1, width)))
-
-    def _entry(self, entry: Doc, twin: bool, width: int) -> Any:
-        row = gui.UIBoxLayout(vertical=False, space_between=6)
-        space = gui.UISpace(width=32, height=32)
-        if isinstance(entry.get("icon"), str) and entry["icon"]:
-            self.studio._thumbs.append((space, str(self.studio.project.root / entry["icon"])))
-        row.add(space)
-        name = _short(str(entry.get("name") or entry["id"]), 34)
-        row.add(self.studio._button(f"{name} ({entry['id']})" if twin else name,  # (two of one name: which is which)
-                                    partial(self._take, entry["id"]), width=width - 38))
-        return row
-
-    def _search(self, text: str) -> None:
-        """What is typed narrows the list at once: only the list's rows are made again, the box stays the one typed in."""
-        studio, self.query = self.studio, text
-        if self._shown is None:
-            return
-        rows, start, width = self._shown
-        del rows.items[start:]
-        self._fill(rows, width)
-        studio.panel_scroll = 0
-        field = studio._focusable["item_search"]
-        at = field.caret.position
-        if studio._rewindow("right"):
-            field.activate()
-            field.caret.position = at
-        else:
-            studio._focus_after_build = "item_search"
-            studio._rebuild()
+        rows.add(self.studio._label("New item", bold=True, size=12, width=width))
+        self._new_item(rows, self.new, width)
 
     # ---------------------------------------------------------------- an item made on the spot
     def _open_new(self) -> None:
@@ -728,7 +658,7 @@ class ItemForms:
             with studio.project.transaction():
                 made = studio.project.add_item(form["name"], form["use"])
                 self._back()
-                if not pick["choose"](made):
+                if not self.chosen(made):
                     raise ops.OpError(studio.message)
         except ops.OpError as err:
             self.pick, self.new = pick, {**form, "why": str(err)}
@@ -740,10 +670,6 @@ class ItemForms:
         studio._say(f"New item: {self.name(made)}. {USE_STARTS[form['use']]}")
 
     # ---------------------------------------------------------------- the Items panel
-    def listing(self) -> bool:
-        """Whether the picker open is the Items panel's list."""
-        return self.studio.panel == "pick_item" and (self.pick or {}).get("choose") == self.open_item
-
     def open_items(self) -> None:
         """The Items button: the project's items, or (it is a switch, as Flags is) closed again."""
         if self.listing() or self.studio.panel == "item":
@@ -753,17 +679,11 @@ class ItemForms:
         self._list_items()
 
     def _list_items(self) -> None:
-        self.open_picker("Items", self.open_item)
-        if self.pick is not None:
-            self.pick["back"], self.pick["scroll"] = "inspect", 0
-        self.studio._say("Click an item to change it. Esc closes the list.")
+        self.open_picker("Items", self.open_item, own=True, say="Click an item to change it. Esc closes the list.")
 
     def _list_again(self) -> None:
-        """From an item back to the list as it was left: the same search, the same place."""
-        query, scroll = self.last
         self._list_items()
-        self.query, self.studio.panel_scroll, self.studio._focus_after_build = query, scroll, "item_search"
-        self.studio._rebuild()
+        self._search_again()
 
     def pickup(self) -> Doc | None:
         """The open item as an object the player picks up, as it is now; None when it can't be put in the room: it isn't

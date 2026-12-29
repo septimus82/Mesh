@@ -70,9 +70,10 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "update_template": Project.update_template,
     "rename_template": Project.rename_template,
     "remove_template": Project.remove_template,
+    "set_step_done": Project.set_step_done,
 }
 ITEM_OPS = ("add_item", "set_item", "remove_item")  # the items file's operations (``engine.project_ops_data``)
-QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer")  # the quests file's (``engine.project_ops_quests``)
+QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done")  # the quests file's (``engine.project_ops_quests``)
 ROOM_DATA_OPS = ("link_answer", "make_template", "update_template")  # project operations that also edit one room (``room``) and its object (``entity_id``)
 # Settings the API fills in itself, never the caller.
 _IMPLICIT = {"scene", "scene_key", "self", "listened"}
@@ -164,7 +165,7 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
     lights: dict[str, set[int]] = {}  # room -> indexes of the lights this batch added (they sit at the end)
     watched = _watched(project, changes)
     was = _warnings(project, watched)
-    project.notices = []
+    project.take_notices()
     # (#391: its files, whatever the current folder; a prefab's values are this project's too)
     with project.transaction(), ops.in_project(project.root), using_content_roots(project_content_roots(project.root)):
         for index, change in enumerate(changes):
@@ -172,8 +173,7 @@ def apply(project: Project, changes: list[Doc], *, pins: list[Doc] | None = None
             if made is not None:
                 created[index] = made
     result: Doc = {"ok": True, "applied": len(changes), "created": created}
-    new = [w for w in _warnings(project, watched) if w not in was] + project.notices  # (and what an operation said it did)
-    project.notices = []
+    new = [w for w in _warnings(project, watched) if w not in was] + project.take_notices()  # (and what an operation said it did)
     if new:  # (an item that isn't there, one that can't be carried in the number asked: said, never refused)
         result["warnings"] = new
         if warnings is not None:
@@ -417,12 +417,17 @@ def items_error(project: Project) -> str | None:
 
 def quests(project: Project) -> list[Doc]:
     """The project's quests as AI tools read them (``read_project``'s ``quests``): id, title, description, how it starts, its
-    steps (as ``set_quest`` takes them back), gold, experience and flags at the end; then those packs bring, which carry
+    steps (as ``set_quest`` takes them back), gold, experience and flags at the end, and ``answers``: every answer linked to it,
+    where it is (what ``link_answer`` takes) and what it does (``starts``, or finishes ``step``); then those packs bring, which carry
     ``pack`` and ``readonly`` (they can't be changed). A quests file that can't be read lists none of the project's own:
     ``quests_error`` says why."""
     spec = project_data.DATA_FILES[project_data.QUESTS]
     try:
-        mine = [ops.quest_view(q, e) for q, _key, e in project_data.members(project.data_document(project_data.QUESTS), spec)]
+        own = project_data.members(project.data_document(project_data.QUESTS), spec)
+        given = project.conversation_answers() if any(ops.linked_answers(e) for _q, _key, e in own) else []
+        mine = [{**ops.quest_view(q, e), "answers": [{"step": step, "starts": starts, **{k: a[k] for k in (
+            "room", "entity_id", "who", "node_id", "index", "text")}} for step, starts, cid in ops.linked_answers(e) for a in given if a["id"] == cid]}
+                for q, _key, e in own]
     except ops.OpError:
         mine = []
     theirs = [ops.quest_view(q, e, pack) for pack, doc in project.pack_quests()
@@ -722,7 +727,32 @@ def _quest_lines(before: Doc, after: Doc) -> list[str]:
     for i, e in new.items():
         if i in old and old[i] != e:
             lines.append(f"Changed quest: {e.get('title') or i} ({'; '.join(_quest_changes(old[i], e)) or 'empty fields taken away'})")
-    return lines + [f"New quest: {e.get('title') or i}" for i, e in new.items() if i not in old]
+    for i, e in new.items():
+        if i not in old:
+            title = e.get("title") or i
+            lines += [f"New quest: {title}", *(f"'{title}': {what}" for what in _quest_made(e))]
+    return lines
+
+
+def _quest_made(quest: Doc) -> list[str]:
+    """What a new quest holds, each as a few words: how it starts, its steps and what finishes them, its pay, anything else."""
+    out = [f"starts {ops.STARTS[ops.start_of(quest)]}"]
+    stages, reward = quest.get("stages"), quest.get("reward")
+    for n, step in enumerate(stages if isinstance(stages, list) else [], 1):
+        if not isinstance(step, dict):
+            out.append(f"step {n}: {_short(step, 120)}")
+            continue
+        kind, value = ops.done_of(step)
+        done = {"answer": f"done by the answer '{value}'", "defeated": f"done when {value} is defeated",
+                "flags": f"done when {', '.join(value or [])} {'are' if len(value or []) > 1 else 'is'} set" if kind == "flags" else "",
+                "none": "nothing finishes it yet"}.get(kind, "")
+        told = {"id", "title", "text", *(["complete_on", "requirements"] if done else [])}
+        rest = [f"{key} {_short(value, 120)}" for key, value in step.items() if key not in told]
+        text = _short(step["text"], 120) if step.get("text") else ""
+        out.append(f"step {n} '{step.get('title') or step.get('id')}': " + "; ".join(part for part in (text, done, *rest) if part))
+    said = {"id", "title", "auto_start", *(["stages"] if isinstance(stages, list) else []), *(["reward"] if isinstance(reward, dict) else [])}
+    more = [(key, value) for key, value in quest.items() if key not in said] + (list(reward.items()) if isinstance(reward, dict) else [])
+    return out + [f"{_QUEST_WORDS.get(key, key)} {_short(value, 120)}" for key, value in more]
 
 
 def _quest_changes(old: Doc, new: Doc) -> list[str]:
@@ -784,12 +814,31 @@ def _structure_lines(label: str, before: list[Doc], after: list[Doc]) -> list[st
 
     olds = {str(s.get("id")): s for s in before if isinstance(s, dict)}
     news = {str(s.get("id")): s for s in after if isinstance(s, dict)}
-    lines = [f"{label}: places structure '{sid}' ({s.get('model')}) at {where(s)}" for sid, s in news.items()
-             if sid not in olds]
+    lines = [f"{label}: places structure '{sid}' ({s.get('model')}) at {where(s)}"
+             + (f"; it {_move_words(s['move'])}" if s.get("move") else "") for sid, s in news.items() if sid not in olds]
     lines += [f"{label}: moves structure '{sid}' {where(olds[sid])} -> {where(s)}" for sid, s in news.items()
-              if sid in olds and olds[sid] != s]
+              if sid in olds and {k: v for k, v in olds[sid].items() if k != "move"} != {k: v for k, v in s.items() if k != "move"}]
+    lines += [f"{label}: structure '{sid}' {_move_words(s['move']) if s.get('move') else 'no longer moves'}"
+              for sid, s in news.items() if sid in olds and olds[sid].get("move") != s.get("move")]
     lines += [f"{label}: removes structure '{sid}'" for sid in olds if sid not in news]
     return lines
+
+
+def _move_words(move: Any) -> str:
+    """A structure's ``move`` in words: "rises 3 m in 2 s when gate_open is set" (metres, as it is written)."""
+    if not isinstance(move, dict) or not isinstance(move.get("to"), dict):
+        return f"moves (unreadable: {_short(move)})"
+    to = {k: v for k, v in move["to"].items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v}
+    up = to.pop("up", 0)
+    sideways = [f"{k} {v:+g} m" for k, v in to.items()]
+    what = ([f"{'rises' if up > 0 else 'sinks'} {abs(up):g} m"] if up else []) + ([f"moves {', '.join(sideways)}"] if sideways else [])
+    seconds = move.get("seconds", 1.0)
+    when: Doc = move["when"] if isinstance(move.get("when"), dict) else {}
+    flags = [f"{f} is set" for f in when.get("require_flags") or () if isinstance(f, str)] + \
+        [f"{f} is clear" for f in when.get("forbid_flags") or () if isinstance(f, str)]
+    until = " when " + " and ".join(flags) if flags else " always (it stands there from the start)"
+    return (", ".join(what) or "goes nowhere") + (f" in {seconds:g} s" if isinstance(seconds, (int, float)) else "") \
+        + (until if isinstance(move.get("when"), dict) else " when the game calls it")
 
 
 def _river_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:

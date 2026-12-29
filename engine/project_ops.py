@@ -45,7 +45,10 @@ from engine.project_ops_base import _checked as _checked
 from engine.project_ops_base import _drop_behaviour as _drop_behaviour
 from engine.project_ops_base import _format_id_number as _format_id_number
 from engine.project_ops_base import _had as _had
+from engine.project_ops_base import _merge_objects as _merge_objects
+from engine.project_ops_base import _null_inside as _null_inside
 from engine.project_ops_base import _number as _number
+from engine.project_ops_base import _put_move as _put_move
 from engine.project_ops_base import _put_show_when as _put_show_when
 from engine.project_ops_base import _retired_here as _retired_here
 from engine.project_ops_base import _sanitize_entity_id_token as _sanitize_entity_id_token
@@ -220,21 +223,27 @@ from engine.project_ops_quests import add_quest_to as add_quest_to
 from engine.project_ops_quests import answers_of as answers_of
 from engine.project_ops_quests import behaviour_flags as behaviour_flags
 from engine.project_ops_quests import deep_merge as deep_merge
+from engine.project_ops_quests import done_of as done_of
 from engine.project_ops_quests import event_uses as event_uses
 from engine.project_ops_quests import find_quest as find_quest
 from engine.project_ops_quests import free_id as free_id
+from engine.project_ops_quests import is_link as is_link
 from engine.project_ops_quests import link_quest_in as link_quest_in
+from engine.project_ops_quests import linked_answers as linked_answers
 from engine.project_ops_quests import links_of as links_of
 from engine.project_ops_quests import listened_answers as listened_answers
 from engine.project_ops_quests import quest_item_uses as quest_item_uses
 from engine.project_ops_quests import quest_uses as quest_uses
 from engine.project_ops_quests import quest_view as quest_view
 from engine.project_ops_quests import quest_warnings as quest_warnings
+from engine.project_ops_quests import quests_listening as quests_listening
 from engine.project_ops_quests import quests_of as quests_of
 from engine.project_ops_quests import remove_quest_from as remove_quest_from
 from engine.project_ops_quests import set_quest_in as set_quest_in
+from engine.project_ops_quests import set_step_done_in as set_step_done_in
 from engine.project_ops_quests import start_of as start_of
 from engine.project_ops_quests import steps_gone as steps_gone
+from engine.project_ops_quests import trigger_of as trigger_of
 from engine.project_ops_quests import unlink_in as unlink_in
 from engine.project_ops_templates import MISSING as MISSING
 from engine.project_ops_templates import PLACE_KEYS as PLACE_KEYS
@@ -585,18 +594,6 @@ def set_behaviour_param(scene: Doc, entity_id: str, behaviour: str, param: str, 
         if (behaviour, param) == ("Dialogue", "dialogue"):
             entity.pop("dialogue", None)  # (a conversation kept on the object itself: this one is the game's now)
     return _checked(scene, out)
-
-
-def _merge_objects(current: Doc, patch: Doc) -> Doc:
-    merged = dict(current)
-    for key, value in patch.items():
-        merged[key] = _merge_objects(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) \
-            else copy.deepcopy(value)
-    return merged
-
-
-def _null_inside(value: Any) -> bool:
-    return isinstance(value, dict) and any(v is None or _null_inside(v) for v in value.values())
 
 
 def set_behaviour_params(scene: Doc, entity_id: str, behaviour: str, params: Doc) -> Doc:

@@ -375,6 +375,35 @@ def _put_show_when(entry: Doc, show_when: Any) -> None:
     else:
         entry["show_when"] = copy.deepcopy(show_when)
 
+def _merge_objects(current: Doc, patch: Doc) -> Doc:
+    merged = dict(current)
+    for key, value in patch.items():
+        merged[key] = _merge_objects(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) \
+            else copy.deepcopy(value)
+    return merged
+
+
+def _null_inside(value: Any) -> bool:
+    return isinstance(value, dict) and any(v is None or _null_inside(v) for v in value.values())
+
+
+def _put_move(entry: Doc, move: Any) -> None:
+    """Set a structure's ``move``, or for None / ``{}`` clear it. An object is MERGED into the one it has, at every depth
+    (``{"seconds": 2}`` keeps its ``to`` and ``when``; a list replaces whole), as a behaviour's settings are; to take a part
+    out, clear it and give the whole again. Its shape is checked by ``parse_hd2d`` after (the settings' own words, in metres)."""
+    if move is None or move == {}:
+        entry.pop("move", None)
+        return
+    if not isinstance(move, dict):
+        raise OpError("A structure's move must be an object like {\"to\": {\"up\": 3}, \"seconds\": 2, \"when\": "
+                      "{\"require_flags\": [\"gate_open\"]}}; its offsets are in METRES (got " + repr(move) + ").")
+    if _null_inside(move):
+        raise OpError("A structure's move has a null inside it, and a patch can't take a part out that way. To take something "
+                      "out, clear the move (null or {}) and give the whole again.")
+    current = entry.get("move")
+    entry["move"] = _merge_objects(current, move) if isinstance(current, dict) else copy.deepcopy(move)
+
+
 # --- rooms, and the shared player (moved here from engine.project_ops, which loads arcade: this module doesn't) ------
 def world_rooms(world: Doc) -> list[tuple[str, str, str]]:
     """``(key, label, path)`` for every room registered in the world, start room first."""
