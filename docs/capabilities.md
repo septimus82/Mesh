@@ -664,8 +664,8 @@ without a line here.
   so. An error of another call is logged once, and the game goes on; out of memory while drawing also tells the player once,
   to save and start again (text `UI_GRAPHICS_MEMORY_FULL`). A refused draw is only missing (water, footprints, a campfire,
   bloom, character shadows, the rain's shelter), never a black screen: a 2D room is then lit without shadows, a 3D room drawn
-  without its colour grade, haze and blur (at most a second late). A mod that calls OpenGL through `pyglet.gl.gl_compat` gets
-  no checks there (`pyglet.gl` has them). `MESH_GL_CHECK=1` checks every call, to find the one behind a logged error:
+  without its colour grade, haze and blur (at most a second late). On Windows, a mod that calls OpenGL through
+  `pyglet.gl.gl_compat` gets no checks there (`pyglet.gl` has them). `MESH_GL_CHECK=1` checks every call, to find the one behind a logged error:
   it raises there. Nothing to set in a game's `main.py`; an older one gets it too (`engine/gl_checks.py`).
 - **A game that can't start, with no console** - a game started with `pythonw` (or a shortcut or file association to
   it, or a frozen `--windowed` build: Windows, no `sys.stderr`) that fails before its loop runs (its config, its window,

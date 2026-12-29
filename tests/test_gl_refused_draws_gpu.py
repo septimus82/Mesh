@@ -6,6 +6,7 @@ MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import sys
@@ -168,15 +169,15 @@ def test_a_3d_picture_refused_in_the_middle_of_a_game_is_plain_within_a_second(v
 
 
 def test_full_memory_noticed_only_by_the_frames_question_reaches_the_player(lit_room: Any) -> None:
-    """Through GameWindow.on_draw: a call nobody asks about (pyglet.gl.gl_compat's are never) found no memory."""
+    """Through GameWindow.on_draw: a call nobody asked about found no memory."""
     from pyglet import gl
-    from pyglet.gl import gl_compat
 
     text = "The graphics card is out of memory. Save your game, then start it again."
     if gl_checks.every_call():
         gl.current_context.mesh_short_of_memory = True  # (every call is asked about: what the first of them found)
     else:
-        gl_compat.glBufferData(gl.GL_ARRAY_BUFFER, 1 << 60, None, gl.GL_STATIC_DRAW)
+        unasked = inspect.getclosurevars(gl.glBufferData).nonlocals["function"]  # (the driver's own, under the question)
+        unasked(gl.GL_ARRAY_BUFFER, 1 << 60, None, gl.GL_STATIC_DRAW)
     for _ in range(gl_checks.ASK_EVERY):
         _picture(lit_room)
     assert text in lit_room.player_hud.active_toasts()
