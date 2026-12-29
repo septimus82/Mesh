@@ -292,8 +292,11 @@ def edit_enemy(p: Person) -> None:
     add_behaviour(d, "Health", "Has health", max_hp="20")
     add_behaviour(d, "Combat", "Can attack", damage="5")
     add_behaviour(d, "EnemyAI", "Enemy: chase and attack", detect_radius="200")
-    add_behaviour(d, "DropTable", "Drops items when defeated",
-                  drops='[{"item_id": "healing_potion", "chance": 1.0}, {"gold": 7, "chance": 1.0}]')
+    add_behaviour(d, "DropTable", "Drops items when defeated")
+    d.button("+ Item")
+    d.type_into("item_search", "potion")  # (Enter: the first one listed)
+    d.button("+ Gold")
+    d.type_into("param_DropTable_drops_1_gold", "7")
     facts["goblin"] = made(d, "Goblin")
     d.key(K.S, K.MOD_CTRL)
     facts["saved"], facts["made"] = not d.studio.project.is_dirty, rooms(d)

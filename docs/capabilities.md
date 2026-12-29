@@ -538,14 +538,16 @@ without a line here.
   are neither listed nor in the way of a name; a separate game process reads the items when it starts.
 - **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;
   no id is typed: a conversation choice's Takes, Gives and Must have (how many of each) and Costs gold; `PickupCollectible`
-  (with how many), `RewardChest` and `InventoryHolder` in the Behaviours tab; the conversation tester's pretend items. The picker
+  (with how many), `RewardChest` and `InventoryHolder` in the Behaviours tab; what a `Vendor` sells (item, price, how many are
+  left: empty is no end of them) and buys, what a `DropTable` drops (an item, from how many to how
+  many, or an amount of gold; the chance in percent); the conversation tester's pretend items. The picker
   searches as you type (Enter takes the first), and **+ New item** makes one there (a name, and what it is for: just an item,
   eat/drink, weapon, worn), used where it was asked for in the same undo step. A number that can't work is refused in words
   beside its box, which keeps it to correct (a comma is a decimal point in every number box of Studio, `2,5`; `1,000` is
   refused, as it could be a thousand or one); an item the project doesn't have, more of it than can be carried and an object
   with no picture (E doesn't reach one) are said, not refused. What a row can't show is named "made in the file" and kept as it is, also
   when a row beside it changes. Limits: a new item starts with its kind's defaults (`set_item` changes them); a setting
-  written beside the behaviour in `behaviours`, or on the object itself, is named and not changed there.
+  written beside the behaviour in `behaviours`, or on the object itself, is named and not changed there; coin pictures (`DropTable` `coins`) are still typed as JSON.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file. The old editor's light keys (`color_rgba`, `cookie_id`, `cookie_scale`, `cookie_rotation_deg`, `cookie_offset_px`) are in the room format too. 2D rooms only: an HD-2D room draws neither planes nor cookies.
   [mesh_scene_spec.md](mesh_scene_spec.md)
 - **Saves** - exported games keep each player's saves and settings in their own folder. A game's own autosave can
