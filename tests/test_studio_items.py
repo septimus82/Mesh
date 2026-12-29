@@ -103,7 +103,8 @@ def test_every_box_of_studio_for_a_number_says_so() -> None:
     from pathlib import Path
 
     words = {"picker", "room_name", "tileset_path", "tileset_name", "name", "water_colour", "water_deep", "water_sound", "says",
-             "dlg_speaker", "line_text", "line_speaker", "choice_text", "choice_counters", "preview_flags", "self.box", "item_name", "quest_title", "quest_first_step",
+             "dlg_speaker", "line_text", "line_speaker", "choice_text", "choice_counters", "preview_flags", "self.box", "item_name",
+             "quest_title", "quest_first_step",
              "light_rgb", "model_search", "model_path", "reimport_path", "f'model_import_{key}'", "key",
              "f'points_{behaviour}_{name}'", "f'param_{behaviour}_{name}'",  # (names, points and structured settings)
              "dlg_start", "choice_next", "line_next", "f'open_node_{i}'"}  # (a line's number)
