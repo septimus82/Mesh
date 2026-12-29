@@ -334,6 +334,7 @@ class Studio(InspectorMixin, SoundMixin):
             get_prefab_manager().put(player)
         self._install_items()
         self._install_quests()
+        self._install_templates()
         self.window.world_controller = WorldController(copy.deepcopy(self.project.world))
 
     def _install_items(self) -> None:
@@ -349,6 +350,22 @@ class Studio(InspectorMixin, SoundMixin):
             install_item_database(ItemDatabase.from_document(items))
         except (TypeError, ValueError, AttributeError):  # (an id the game takes for another's, a field that is no list...: the
             install_item_database(None)  # game reads the file as it is, and says so; Studio goes on)
+
+    def _install_templates(self) -> None:
+        """The play-test uses the templates as edited, saved or not (an object that follows one is read through it)."""
+        from .project_data import PREFABS  # noqa: PLC0415
+
+        doc = self.project.data.get(PREFABS)
+        held = doc.get("prefabs") if isinstance(doc, dict) else None
+        packs = set(self.project.pack_templates())  # (the game reads a pack's template after the project's: the pack's wins)
+        now = {e["id"]: e for e in held if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"] != "player"
+               and e["id"] not in packs} if isinstance(held, list) else {}
+        manager = get_prefab_manager()
+        for gone in getattr(self, "_installed_templates", set()) - set(now):
+            manager.forget(gone)  # (made here and undone: the window doesn't keep it)
+        for entry in now.values():
+            manager.put(copy.deepcopy(entry))  # (the shared player has its own way in, above)
+        self._installed_templates = set(now)
 
     def _install_quests(self) -> None:
         """The play-test uses the quests as edited, saved or not (the quest manager reads the document Studio holds)."""
