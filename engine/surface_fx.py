@@ -528,7 +528,7 @@ class MarkLayer:
 
 
 def _gpu_refused() -> tuple[type[BaseException], ...]:
-    """What the GPU raises when it refuses a program, a buffer or a draw (as engine.hd2d.renderer's)."""
+    """What the GPU raises when it refuses a program or a buffer (a draw only with MESH_GL_CHECK=1: engine.gl_checks; as engine.hd2d.renderer's)."""
     from pyglet.gl import GLException  # noqa: PLC0415
 
     import engine.optional_arcade as optional_arcade  # noqa: PLC0415  # the engine's one arcade import route

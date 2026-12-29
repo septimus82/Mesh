@@ -10,6 +10,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+# Tests ask the graphics driver after every OpenGL call, so a wrong call of Mesh's fails where it is made; a game asks only
+# after the calls that can be refused (engine/gl_checks.py; tests/test_gl_checks*.py run that way, in child processes).
+os.environ.setdefault("MESH_GL_CHECK", "1")
+
 # The test process is DPI-unaware, as Mesh's default entry points are (#304), before pyglet or arcade is imported:
 # otherwise, when the first test module collected imported arcade before any engine code, pyglet.display made the
 # whole process per-monitor DPI-aware, and on a scaled display (125%) window sizes and mouse positions stopped matching
