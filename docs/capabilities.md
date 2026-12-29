@@ -326,7 +326,7 @@ without a line here.
   layer file warns once and shows nothing. 2D and HD-2D. Limits: the player only (the one the game finds, `engine/player_identity.py`); `Animator` sheet
   clips only (not picture-path clips, `engine/animation.py`, PictureByFlags); no per-item order; reordering
   `equipment_slots` at runtime shows at the next equipment change; JSON only (the legacy editor's item form keeps the
-  field but can't edit it, and Mesh Studio has no item editor).
+  field but can't edit it, and Mesh Studio's Items panel names it under More and keeps it).
 - **Healing items** - item field `effects.heal` (`assets/data/items.json`): a number above 0, the health it gives back.
   Every new project has one, `healing_potion` (heals 2; the player starts with 30). The player uses it in the bag
   (`show_inventory`, Tab; Enter or Space): up to the maximum, one used up, a click. At full health a message says so and
@@ -509,8 +509,15 @@ without a line here.
   Studio's play-test and rooms use unsaved items; stopping writes nothing. An item added to the file by something else
   while Studio is open is never written over: the add is refused, naming it, and a save that merged it knows it
   afterwards. `read_project` lists `items` (`data` holds the file's own entries; `items_error` says why there are none
-  when the file can't be read). Limits: Studio picks and makes items (next entry) but has no panel yet that changes one; the game itself reads only the project's file, so items packs bring
+  when the file can't be read). Studio: the Items panel (next entry). Limits: the game itself reads only the project's file, so items packs bring
   are neither listed nor in the way of a name; a separate game process reads the items when it starts.
+- **Items panel** - Studio, Objects tools, **Items...**: the project's items with their pictures and a search; **+ New item**; a
+  click opens an item's form: name, picture, what it is for, how much it heals / its attack / its defence, where it is worn
+  (the game's `equipment_slots`), how many can be carried, and where it is used. **Put one in this room**: a click on the map
+  places it to be picked up (it needs a picture). **Delete** is refused, with the places, while something uses it; undo brings a deleted
+  one back (and while a room's file can't be read: "Village: can't be read"). A change of what it is for says first what the item would lose (its healing, where it is worn). **More** has the
+  description, names what else the file holds for it (bonuses, layers, tags: kept, changed only in the file) and its id, which never
+  changes. The same edits as `add_item`, `set_item` and `remove_item`; looking changes nothing.
 - **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;
   no id is typed: a conversation choice's Takes, Gives and Must have (how many of each) and Costs gold; `PickupCollectible`
   (with how many), `RewardChest` and `InventoryHolder` in the Behaviours tab; what a `Vendor` sells (item, price, how many are
@@ -521,7 +528,7 @@ without a line here.
   beside its box, which keeps it to correct (a comma is a decimal point in every number box of Studio, `2,5`; `1,000` is
   refused, as it could be a thousand or one); an item the project doesn't have, more of it than can be carried and an object
   with no picture (E doesn't reach one) are said, not refused. What a row can't show is named "made in the file" and kept as it is, also
-  when a row beside it changes. Limits: a new item starts with its kind's defaults (`set_item` changes them); a setting
+  when a row beside it changes. Limits: a new item starts with its kind's defaults (the Items panel changes them); a setting
   written beside the behaviour in `behaviours`, or on the object itself, is named and not changed there; coin pictures (`DropTable` `coins`) are still typed as JSON.
 - **2D parallax backgrounds** - `background_planes` (and legacy `background_layers`) in the room file. The old editor's light keys (`color_rgba`, `cookie_id`, `cookie_scale`, `cookie_rotation_deg`, `cookie_offset_px`) are in the room format too. 2D rooms only: an HD-2D room draws neither planes nor cookies.
   [mesh_scene_spec.md](mesh_scene_spec.md)

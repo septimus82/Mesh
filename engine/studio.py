@@ -520,6 +520,7 @@ class Studio(InspectorMixin, SoundMixin):
             self._say(f"{self.message} Correct the box, or click it and press Esc to put back what it was; until then "
                       "nothing else is done.", ok=False)
             return
+        self._stop_placing_item()
         if tab != self.left_tab:
             self.left_tab, self.left_scroll = tab, 0
         self.show_left, self._compact_side = True, "left"
@@ -672,6 +673,11 @@ class Studio(InspectorMixin, SoundMixin):
     def switch_room(self, key: str) -> None:
         if not self._settle_fields():
             return
+        try:
+            self.project.scene(key)
+        except ops.OpError as err:  # (its file is damaged: the room being edited stays)
+            self._say(f"{err} Still editing {self.project.label(self.project.current)}.", ok=False)
+            return
         left = self.project.current
         kept = (self.selected, self.place_prefab, self.stroke, self.lighting.light, self.panel, self.tool, list(self.cam),
                 self.zoom)
@@ -722,6 +728,7 @@ class Studio(InspectorMixin, SoundMixin):
     def undo(self) -> None:
         if not self._settle_fields():
             return
+        self._stop_placing_item()
         if self.hd2d.brush.cancel_stroke("Stroke cancelled (undo): the ground is as it was."):  # mid-stroke: only that
             return
         if self.hd2d.river.cancel_edit("River edit cancelled (undo): the river is as it was."):
@@ -738,6 +745,7 @@ class Studio(InspectorMixin, SoundMixin):
     def redo(self) -> None:
         if not self._settle_fields():
             return
+        self._stop_placing_item()
         try:
             redone = self.project.redo()
         except ops.OpError as err:  # (#462 S4: a room's map file couldn't be written again: nothing redone)
@@ -756,6 +764,13 @@ class Studio(InspectorMixin, SoundMixin):
             target = self.selected
             self.selected = None
             self._edit(lambda s: ops.remove_entity(s, target), f"Deleted {name}.")
+
+    def _stop_placing_item(self) -> bool:
+        """End "Put one in this room" (engine.studio_items), if it is on; whether it was."""
+        if (self.place_prefab or {}).get("built_in") != "pickup":
+            return False
+        self.place_prefab = None
+        return True
 
     def arm_place(self, prefab: dict[str, Any]) -> None:
         self._flush_fields()
@@ -1063,8 +1078,8 @@ class Studio(InspectorMixin, SoundMixin):
         def change(scene: dict[str, Any]) -> dict[str, Any]:
             kind, at = prefab.get("built_in"), ((_snap(wx), _snap(wy)) if snap else (round(wx, 2), round(wy, 2)))
             if kind:
-                name = {"zone": "Zone", "water": "Puddle", "sound": "Sound", "campfire": "Campfire"}.get(str(kind),
-                                                                                                       "Object")
+                name = {"zone": "Zone", "water": "Puddle", "sound": "Sound", "campfire": "Campfire",
+                        "pickup": str(prefab.get("display_name"))}.get(str(kind), "Object")
                 out, new_id = ops.place_blank(scene, self.project.current, name, *at)
                 if kind == "zone":
                     out = ops.set_trigger_zone(out, new_id, width=96, height=96)
@@ -1074,6 +1089,10 @@ class Studio(InspectorMixin, SoundMixin):
                     out = ops.set_sound_emitter(out, new_id)
                 elif kind == "campfire":  # Milestone 23B: burning, with its settings on the right
                     out = ops.set_campfire(out, new_id)
+                elif kind == "pickup":  # an item from its form (engine.studio_items): ``id`` is the item's
+                    out = ops.set_picture(out, new_id, prefab["entity"]["sprite"])
+                    out = ops.add_behaviour(out, new_id, "PickupCollectible")
+                    out = ops.set_behaviour_param(out, new_id, "PickupCollectible", "item_id", prefab["id"])
             else:
                 out, new_id = ops.place_prefab(scene, self.project.current, prefab, *at, elevation=elevation)
             if elevation and kind:
@@ -1084,7 +1103,7 @@ class Studio(InspectorMixin, SoundMixin):
         hint = {"blank": " Give it a picture in Look.", "zone": " Drag its orange corner to size it.",
                 "water": " Puddle or pond, size and look: on the right.",
                 "sound": " Choose its sound and how far it is heard: on the right.",
-                "campfire": " Its flames, smoke and light: on the right."}.get(
+                "campfire": " Its flames, smoke and light: on the right.", "pickup": " The player picks it up with E."}.get(
             str(prefab.get("built_in")), "")
         on = f" on {where}, {elevation / 32:.1f} m up" if where else ""
         if self._edit(change, f"Placed {prefab.get('display_name', prefab['id'])}{on}.{hint}"):
@@ -1562,6 +1581,8 @@ class Studio(InspectorMixin, SoundMixin):
     def _rebuild(self) -> None:
         if self.mode != "edit":
             return
+        if self.panel != "item" or self.item_forms.gone(self.place_prefab):
+            self._stop_placing_item()  # (it is armed from its form: whatever leaves that ends it)
         self.ui.clear()
         self._fields, self._focusable, self._says_beside = [], {}, set()
         self._windows, self._rows_as_of = {}, None
@@ -1750,6 +1771,10 @@ class Studio(InspectorMixin, SoundMixin):
                 box.add(self._label("3D models", bold=True, size=12))
                 self.hd2d.models_button(box, width)
                 box.add(gui.UISpace(height=10))
+            box.add(self._label("Items", bold=True, size=12))
+            box.add(self._button("Items...", self.item_forms.open_items, width=width,
+                                 style=S_ACTIVE if self.panel == "item" or self.item_forms.listing() else S_BUTTON))
+            box.add(gui.UISpace(height=10))
             box.add(self._label("Objects", bold=True, size=12))
             if not self.prefabs:
                 box.add(self._label("This project has no objects in assets/prefabs.json.", color=C_MUTED, width=width))
@@ -1929,6 +1954,8 @@ class Studio(InspectorMixin, SoundMixin):
             self._picture_picker(rows, width)
         elif self.panel == "pick_item":
             self.item_forms.picker(rows, width)
+        elif self.panel == "item":
+            self.item_forms.form(rows, width)
         elif self.panel == "pick_sound":
             self._sound_picker(rows, width)
         elif self.panel == "sound":
@@ -2942,8 +2969,13 @@ class Studio(InspectorMixin, SoundMixin):
             self._close_choice("cancel")
         elif symbol == k.ESCAPE and self.panel == "route":
             self.routes.finish_route()
-        elif symbol == k.ESCAPE and self.panel == "pick_item":
+        elif symbol == k.ESCAPE and self._stop_placing_item():
+            self._rebuild()
+            self._say("Not placed.")
+        elif symbol == k.ESCAPE and self.panel in ("pick_item", "item"):
             self.item_forms.leave()
+        elif symbol == k.ESCAPE and self.panel == "pick_image":
+            self._leave_pictures()
         elif symbol == k.ESCAPE:
             self.menu, self.place_prefab, self.stroke, self.sheet_drag = None, None, None, None
             if self.panel == "preview":
