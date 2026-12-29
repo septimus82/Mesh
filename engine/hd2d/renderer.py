@@ -1752,8 +1752,8 @@ class Hd2dRenderer:
         if self.terrain is not None:  # sculpted ground: its own program (its materials)
             self._draw_terrain(ground_draws, vp)
             ground_draws = []
-        in_view = _in_view(self.last_vp)
-        statics = ground_draws + self.static + live + (self.scatter.statics(in_view) if self.scatter is not None else [])
+        statics = ground_draws + self.static + live + (self.scatter.statics(self.last_vp, _in_view)
+                                                         if self.scatter is not None else [])
         self._bind_cutaway(mp, cam if camera is None else None)
         mp["u_emissive"], mp["u_emissive_tex"], mp["u_emissive_map"] = (0.0, 0.0, 0.0), 0, EMISSIVE_UNIT
         mp["u_glow"] = (0.0, 0.0, 0.0)
@@ -1777,10 +1777,12 @@ class Hd2dRenderer:
             geometry.render(mp)
             self.draw_calls += 1
         if self.scatter is not None and solid is None:  # grass, flowers, bushes, reeds: billboards, a draw a chunk
-            self.scatter.draw_sprites(vp, cam.target, cam.right(), stretch, lighting, in_view, self.motion_time)
+            self.scatter.draw_sprites(vp, self.last_vp, cam.target, cam.right(), stretch, lighting, _in_view,
+                                      self.motion_time)
             self.draw_calls += self.scatter.draw_calls
         if fires and self.fire_sprites is not None:  # campfires' logs and flames: depth-tested as the decoration
-            self.fire_sprites.draw_sprites(vp, cam.target, cam.right(), stretch, lighting, in_view, self.motion_time)
+            self.fire_sprites.draw_sprites(vp, self.last_vp, cam.target, cam.right(), stretch, lighting, _in_view,
+                                           self.motion_time)
             self.draw_calls += self.fire_sprites.draw_calls
         if solid is not None:  # keep the depth, clear the colour
             fbo.depth_mask = False
