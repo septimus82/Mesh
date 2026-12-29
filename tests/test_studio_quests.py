@@ -304,6 +304,37 @@ def _click(panel: rows.Panel, text: str) -> None:
 
 @pytest.mark.fast
 @needs_gui
+def test_what_finishes_a_step_is_changed_from_one_kind_to_another_in_one_undo_step(panel: rows.Panel) -> None:
+    project, forms = panel.project, panel.studio.quest_forms
+    project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
+    forms.open_quest("wolf")
+
+    def done() -> tuple[str, Any]:
+        return ops.done_of(_quest(project)["stages"][0])
+
+    def pick(kind: str, words: str) -> None:
+        _click(panel, kind)
+        forms.query = words
+        forms.take_first()
+
+    forms._open_step(0)
+    pick("An answer", "yes")
+    assert done() == ("answer", "wolf_beat_done") and len(project._undo) == 1, "the defeat went as the answer came"
+    pick("A defeat", "wolf")
+    assert done() == ("defeated", "Wolf")
+    _click(panel, "A flag is set")
+    assert done() == ("defeated", "Wolf"), "nothing changes before a flag is named"
+    panel.boxes["quest_done_flags"][1]("dawn")
+    assert done() == ("flags", ["dawn"]) and len(project._undo) == 3
+    pick("An answer", "yes")
+    assert done()[0] == "answer"
+    for _ in range(4):
+        project.undo()
+    assert _quest(project) == WOLF
+
+
+@pytest.mark.fast
+@needs_gui
 def test_an_answer_shared_with_another_person_is_asked_about_first(panel: rows.Panel) -> None:
     project, forms = panel.project, panel.studio.quest_forms
     project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF), {
