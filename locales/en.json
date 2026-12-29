@@ -6,6 +6,7 @@
   "UI_DIALOGUE_HANDED_OVER": "Handed over: {item}",
   "UI_DEFEAT_RESPAWNED": "You were defeated.",
   "UI_DISCARD": "Discard",
+  "UI_GRAPHICS_MEMORY_FULL": "The graphics card is out of memory. Save your game, then start it again.",
   "UI_LIGHT_EDITOR": "Light Editor",
   "UI_LOADING": "LOADING\u2026",
   "UI_NO_FIX_AVAILABLE": "No fix available",
