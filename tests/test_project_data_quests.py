@@ -1093,6 +1093,26 @@ def test_a_copy_drops_an_id_a_step_listens_to_even_one_the_creator_wrote(root: P
     assert [c.get("id") for c in answers_of(copy_)] == [None] and [c.get("id") for c in answers_of(hunter)] == ["my_own_id"]
 
 
+def test_copy_delete_paste_keeps_the_id_the_quest_listens_to_also_in_another_room(root: Path) -> None:
+    from engine.project_ops_quests import answers_of
+
+    _with_hunter(root, "list", OTHER)
+    project = _open(root)
+    assert _apply(root, [{"op": "add_quest", "title": "Wolf Pelts", "steps": ["a"]}, {**LINK, "quest": "@0"}])["ok"]
+    project = _open(root)
+    start = project.current
+    hall = project.add_room("Hall")
+    hunter = next(e for e in project.scene(start)["entities"] if e["id"] == "hunter")
+    authoring.apply(project, [{"op": "paste_entity", "entity": hunter, "x": 300, "y": 300}])  # (copy and paste, none deleted)
+    assert [c.get("id") for c in answers_of(next(e for e in project.scene(start)["entities"] if e.get("name") == "Hunter 2"))] == [None]
+    authoring.apply(project, [{"op": "remove_entity", "entity_id": "hunter"}])  # (the move: cut, then paste)
+    authoring.apply(project, [{"op": "remove_entity", "room": start, "entity_id": next(
+        e["id"] for e in project.scene(start)["entities"] if e.get("name") == "Hunter 2")}])
+    authoring.apply(project, [{"op": "paste_entity", "room": hall, "entity": hunter, "x": 64, "y": 64}])
+    moved = next(e for e in project.scene(hall)["entities"] if e.get("name") == "Hunter")
+    assert [c.get("id") for c in answers_of(moved)] == ["wolf_pelts_start"]
+
+
 # --- the quest owns its flags (P2-4, P3-6): each row of the review's table -------------------------------------------------------
 def test_a_second_answer_linked_to_the_same_step_takes_over_and_no_answer_sets_a_flag(root: Path) -> None:
     project = _open(root)

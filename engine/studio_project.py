@@ -587,8 +587,11 @@ class Project:
         return self.quest_uses()
 
     def listened_answers(self) -> set[str]:
-        """The answer ids the quests listen to (none if the quests file can't be read)."""
-        return ops.listened_answers(self.data[project_data.QUESTS]) if project_data.QUESTS in self._readable_data() else set()
+        """The answer ids the quests listen to and some answer still has (none if the quests file can't be read): a copy that
+        was cut and pasted, or moved to another room, keeps the id, as nobody else has it."""
+        if project_data.QUESTS not in self._readable_data():
+            return set()
+        return ops.listened_answers(self.data[project_data.QUESTS]) & set(self._answers())
 
     def _answer_flags(self) -> set[str]:
         """Every flag name an answer of the project sets or clears."""
