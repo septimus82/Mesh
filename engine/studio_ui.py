@@ -7,6 +7,7 @@ arcade.gui (through ``optional_arcade``), so they look and behave the same.
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
@@ -219,6 +220,23 @@ def set_app_icon(window: Any) -> None:
                 images.append(pyglet.image.load(str(path), file=handle))
     if images:
         window.set_icon(*images)
+
+
+_COMMA_NUMBER = re.compile(r"\s*([+-]?)(\d*),(\d+)\s*(%?)\s*")
+
+
+def typed_number(text: str) -> str:
+    """What was typed in a number box, with a decimal comma as the point it means (``2,5``: ``2.5``); anything that is no
+    such number as it is, for the box to check. ``1,000`` may be a thousand or one: ValueError, in words, never a guess."""
+    found = _COMMA_NUMBER.fullmatch(text)
+    if found is None:
+        if re.fullmatch(r"\s*[+-]?\d{1,3}(([.,'\u2019 ])\d{3})+([.,]\d+)?\s*", text) and len(re.findall(r"[.,'\u2019 ]", text.strip())) > 1:
+            raise ValueError(f"'{text.strip()}': write a number without marks for the thousands, like 1000 or 1000.5.")
+        return text
+    sign, whole, part, percent = found.groups()
+    if len(part) == 3 and whole.strip("0") and len(whole) <= 3:
+        raise ValueError(f"'{text.strip()}' could be {whole}{part} or {whole}.{part}: write one of those.")
+    return f"{sign}{whole or '0'}.{part}{percent}"
 
 
 _InputText: Any = gui.UIInputText  # arcade.gui comes through optional_arcade, untyped
