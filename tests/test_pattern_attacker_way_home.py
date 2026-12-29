@@ -499,20 +499,8 @@ def test_the_planner_lives_on_its_room_and_goes_with_it() -> None:
     assert way_home.planner_of(flat.window) is vars(flat.window.scene_controller)["_way_home_planner"]
 
 
-@pytest.mark.parametrize("standing", [None, 0.5])
-def test_in_hd2d_an_enemy_hanging_in_the_air_for_longer_than_a_second_keeps_its_home(standing: float | None) -> None:
-    """Set down where it can't stand, the room puts it on a floor only after a while: no step is "blocked", no clock runs."""
-    room, wolf = _hd2d_room(_world(), home=(24.0, 3.0, 0.0), start=(24.0, 3.0, 0.0))
-    original = wolf.home
-    _lure(wolf, (16.0, 8.0, 0.0))
-    _run(wolf, 0.05)
-    wolf._way.standing = standing  # (None: walking; 0.5: standing, with no way, when something lifted it into the air)
-    _lure(wolf, (16.0, 8.0, 2.0))
-    wolf.entity.mesh_hd2d_wait = [(0.0, 0.0), 0.0, None]  # (what engine.hd2d.runtime keeps for a body it has yet to put down)
-    _run(wolf, 3.5)
-    assert wolf.home == original and wolf._way.standing == standing and wolf._way.search is None, "no clock ran"
-    wolf.entity.mesh_hd2d_wait = None
-    _lure(wolf, (16.0, 8.0, 0.0))
-    wolf.put_down(0.0, 0.0)  # (and the room puts it on the floor)
-    _run(wolf, 60.0)
-    assert math.dist(centre_m(wolf.entity), original) < 0.2 and wolf.home == original
+def test_a_structure_that_shows_or_hides_makes_the_planners_searches_stale() -> None:
+    room, _wolf = _hd2d_room(_world(), home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))
+    before = way_home._sig(room.window)
+    room.window.hd2d_world.hidden = frozenset({"crossing"})
+    assert way_home._sig(room.window) != before

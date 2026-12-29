@@ -352,6 +352,14 @@ def world_of(window: BehaviourWindow) -> World | None:
     return world if isinstance(world, World) else None
 
 
+def awaits_floor(sprite: Any) -> bool:
+    """Whether the room still has to put this body on a floor (engine.hd2d.runtime.put_down_the_moved): it is marked as waiting
+    for the place where it is NOW, and does not stand there. The mark alone is not enough: every walker is marked when the room
+    starts, and one that stands keeps it."""
+    wait = getattr(sprite, "mesh_hd2d_wait", None)
+    return wait is not None and wait[0][0] == place_of(sprite) and getattr(sprite, "mesh_hd2d_stood", None) != wait[0]
+
+
 def place_of(sprite: Any) -> tuple[float, float, float]:
     """Where a character is: x, y (px) and its elevation (m)."""
     return sprite.center_x, sprite.center_y, elevation_of(sprite)

@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 from engine.combat_constants import EVENT_COMBAT_DEATH, EVENT_COMBAT_HIT
 from engine.combat_phases import FACING_VECTORS, TICK_HZ, AttackPattern, AttackRun, Cooldown, cardinal, in_reach, ticks
 from engine.event_emit import emit_gameplay_event
-from engine.hd2d.world import World, elevation_of, same_level
+from engine.hd2d.world import World, awaits_floor, elevation_of, same_level
 from engine.hud_model import find_player
 from engine.physics_model import entity_aabb
 from engine.swallowed_exceptions import _log_swallow
@@ -371,7 +371,7 @@ class PatternAttacker(Behaviour):
         for (it stands while that is looked for, and the search is spread over frames); no way, it stands STAND_S and its
         home is where it stands. Returns its velocity (``speed`` units)."""
         way = self._way
-        waiting = getattr(self.entity, "mesh_hd2d_wait", None) is not None  # (set down where it can't stand: the room puts it on a floor)
+        waiting = awaits_floor(self.entity)  # (set down where it can't stand: the room has yet to put it on a floor)
         if way.home != self.home:  # (a new home, set from outside too: the real game's own workaround sets ``attack.home``)
             way.start(self.home)
         if way.standing is not None:

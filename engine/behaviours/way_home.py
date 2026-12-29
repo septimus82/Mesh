@@ -155,7 +155,7 @@ def _sig(window: BehaviourWindow) -> Any:
     """What a room's searches are made for: another one (walls, floors or grid changed) and they are thrown away."""
     world = world_of(window)
     if world is not None:
-        return ("3d", id(world), len(world.walls), id(world.terrain), len(world.surfaces))
+        return ("3d", id(world), len(world.walls), id(world.terrain), len(world.surfaces), world.hidden)
     return ("2d", id(path_grid(window)))
 
 
