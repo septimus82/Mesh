@@ -163,7 +163,10 @@ def test_build_round_trip_create_add_validate(tmp_path) -> None:
     assert after["entity_count"] == 1
 
     validated = tools.validate_scene("scenes/round_trip.json", root=root)
-    assert "ok" in validated  # validation runs and returns a structured verdict
+    assert validated["ok"] is True and validated["data"]["errors"] == []  # the room it was given, not the working folder's
+    (tmp_path / "scenes" / "round_trip.json").write_text("{ broken", encoding="utf-8")
+    broken = tools.validate_scene("scenes/round_trip.json", root=root)  # (a verdict that can fail: it really looked)
+    assert broken["ok"] is False and "round_trip.json" in str(broken["data"]["errors"])
 
 
 def test_add_entity_unknown_prefab_is_structured_not_raised(tmp_path) -> None:

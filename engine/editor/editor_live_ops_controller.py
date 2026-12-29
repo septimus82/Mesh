@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from engine.ai_ops import _deep_merge, find_prefab_palette_entry
-from engine.project_ops_base import build_prefab_entity_definition
+from engine.project_ops_base import OpError, build_prefab_entity_definition, find_by_ref
 
 
 @dataclass(frozen=True)
@@ -379,6 +379,9 @@ class EditorLiveOpsController:
             return _result(False, f"Behaviour '{behaviour_name}' not found on '{entity_ref}'")
 
         entity_name = _sprite_entity_name(entity)
+        problem = self._name_reaches_another(entity, entity_name)
+        if problem:
+            return _result(False, problem)
         current = _entity_behaviour_config(entity_data, behaviour_name)
         child_commands: list[dict[str, Any]] = []
         for key, value in params.items():
@@ -419,6 +422,9 @@ class EditorLiveOpsController:
             return _result(False, f"Entity '{entity_ref}' not found")
 
         entity_name = _sprite_entity_name(entity)
+        problem = self._name_reaches_another(entity, entity_name)
+        if problem:
+            return _result(False, problem)
         entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         command = {
             "type": "DeleteEntity",
@@ -453,6 +459,9 @@ class EditorLiveOpsController:
             return _result(False, f"Entity '{entity_ref}' not found")
 
         entity_name = _sprite_entity_name(entity)
+        problem = self._name_reaches_another(entity, entity_name)
+        if problem:
+            return _result(False, problem)
         entity_data = self._editor.window.scene_controller.entities.ensure_entity_data_dict(entity)
         before_x = float(entity_data.get("x", getattr(entity, "center_x", 0.0)) or 0.0)
         before_y = float(entity_data.get("y", getattr(entity, "center_y", 0.0)) or 0.0)
@@ -716,10 +725,24 @@ class EditorLiveOpsController:
             entity = finder_by_id(entity_ref)
             if entity is not None:
                 return entity
+        sprites = getattr(self._editor.window.scene_controller, "all_sprites", None) or ()
+        if sum(1 for s in sprites if getattr(s, "mesh_name", None) == entity_ref) > 1:
+            return None  # (a name several objects have is no reference: the id first, then a name only when it is one's alone)
         finder_by_name = getattr(self._editor, "_find_entity_by_name", None)
         if callable(finder_by_name):
             return finder_by_name(entity_ref)
         return None
+
+    def _name_reaches_another(self, entity: Any, entity_name: str) -> str:
+        """Why the command can't be made (else ""): this editor's commands, and their undo and redo, reach an object by its
+        NAME, so with several objects of that name one of them would be changed in place of another. Nothing is done."""
+        sprites = getattr(self._editor.window.scene_controller, "all_sprites", None) or ()
+        same = [s for s in sprites if getattr(s, "mesh_name", None) == entity_name]
+        if not entity_name or len(same) < 2:
+            return ""
+        return (f"Several objects are called '{entity_name}', and this editor changes an object (and undoes or redoes it) by "
+                "its name, so the change could reach another one than the one named. Nothing was changed: give them "
+                "different names first (Mesh Studio's inspector).")
 
     def _find_live_entity_by_stable_id(self, entity_ref: str) -> Any:
         finder_by_id = getattr(self._editor, "_find_entity_by_id", None)
@@ -803,14 +826,13 @@ def _find_scene_entity(scene: dict[str, Any], entity_ref: str) -> dict[str, Any]
     entities = scene.get("entities")
     if not isinstance(entities, list):
         return None
-    for entity in entities:
-        if isinstance(entity, dict) and _entity_matches(entity, entity_ref):
-            return entity
-    return None
-
-
-def _entity_matches(entity: dict[str, Any], entity_ref: str) -> bool:
-    return any(entity.get(key) == entity_ref for key in ("id", "entity_id", "name", "mesh_name"))
+    try:  # (the one rule: id first, then a name that is one object's alone; an ambiguous reference finds none)
+        found: dict[str, Any] = find_by_ref([e for e in entities if isinstance(e, dict)], entity_ref,
+                                            id_of=lambda e: e.get("id") or e.get("entity_id"),
+                                            name_of=lambda e: e.get("name") or e.get("mesh_name"))
+        return found
+    except OpError:
+        return None
 
 
 def _find_scene_entity_by_stable_id(scene: dict[str, Any], entity_ref: str) -> dict[str, Any] | None:

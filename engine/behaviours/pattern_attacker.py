@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 from engine.combat_constants import EVENT_COMBAT_DEATH, EVENT_COMBAT_HIT
 from engine.combat_phases import FACING_VECTORS, TICK_HZ, AttackPattern, AttackRun, Cooldown, cardinal, in_reach, ticks
 from engine.event_emit import emit_gameplay_event
-from engine.hd2d.world import World, elevation_of, same_level
+from engine.hd2d.world import World, awaits_floor, elevation_of, same_level
 from engine.hud_model import find_player
 from engine.physics_model import entity_aabb
 from engine.swallowed_exceptions import _log_swallow
@@ -58,6 +58,7 @@ from .auto_attack import PX, alive, behaviour_named, centre_m, line_clear, pad_m
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 from .utils import play_blocked
+from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, plan, poll
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -127,12 +128,19 @@ class PatternAttacker(Behaviour):
         self.cooldowns = {p.name: Cooldown() for p in self.patterns}
         self.resting = Cooldown()
         self.home = centre_m(entity)
+        self._way = WayHome()  # (the way home when its straight walk is blocked)
+        self._home_z = elevation_of(entity)  # (the level its home is on, and the home it is for)
+        self._home_z_of: tuple[float, float] | None = self.home
         self.target: Any | None = None
         self.run: AttackRun | None = None
         self._warned_short = False
         self._after_clip = False  # (a travel clip after the blow was really asked for: the recovery's waits for it)
         self._lunge: _Lunge | None = None  # (a pattern with ``travel``: from its commit to its impact)
         self.provoked = False
+        self._side: tuple[Any, int] = (None, 1)  # (_apart: its target, and which way round it the body steps)
+        self._stepping = False
+        self._scanned = -1
+        self._own_rest = 0  # (ticks left of the rest after its own blow; ``resting`` longer than this was set from outside: a stun)
         self.facing = "down"
         self.tick_count = 0
         self._acc = 0.0
@@ -319,13 +327,24 @@ class PatternAttacker(Behaviour):
     def put_down(self, dx: float, dy: float) -> None:
         """An HD-2D room put it on a floor, (dx, dy) px from where it couldn't stand (engine.hd2d.runtime): if that was its
         home, its home is here now."""
+        self._way.clear()  # (what it knew of the walk was from the air)
         me = centre_m(self.entity)
         if math.dist((me[0] - dx / PX, me[1] - dy / PX), self.home) < 0.1:
-            self.home = me
+            self.home, self._home_z_of = me, None  # (even straight down: x and y the same, the level is not)
+            self._home_level()
+
+    def _home_level(self) -> None:
+        """A home set from outside (the room, or a script, which may do it while the enemy stands at it) is on the level the
+        enemy is on now."""
+        if self._home_z_of != self.home:
+            self._home_z, self._home_z_of = elevation_of(self.entity), self.home
 
     def _walk(self, dt: float) -> None:
         """Between attacks: towards the engaged target until a pattern reaches it, or home when there is none."""
         vx = vy = 0.0
+        self._home_level()
+        if self.target is not None and self._way.home is not None:
+            self._way.clear()  # (a new chase: nothing of the last walk home may spoil the next)
         if self.run is None and self.resting.ready:
             me = centre_m(self.entity)
             goal, short = None, 0.0
@@ -335,19 +354,134 @@ class PatternAttacker(Behaviour):
                 if math.hypot(there[0] - me[0], there[1] - me[1]) > stop:
                     goal, short = there, stop  # (it stops ``stop`` short of the target, not on top of it)
             elif math.hypot(self.home[0] - me[0], self.home[1] - me[1]) > 0.1:
-                goal = self.home
+                vx, vy = self._home_step(me, dt)
+            else:
+                self._way.clear()  # (it is home: the next walk home starts afresh)
             if goal is not None:
                 d = math.hypot(goal[0] - me[0], goal[1] - me[1])
                 step = min(d - short, self.speed / PX * dt)
                 nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step
-                if self.target is None or self._within_leash((nx, ny)):
+                if self._within_leash((nx, ny)):
                     vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
                     # the step the leash check passed, capped at the goal: a long frame never carries it past
                     # its leash or beyond home
                     self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
+        if not (vx or vy) and self.run is None and self.target is not None:
+            self.body.mesh_velocity_x, self.body.mesh_velocity_y = self._apart(dt)  # (it keeps facing its target)
+            return
         self.body.mesh_velocity_x, self.body.mesh_velocity_y = vx, vy
         if vx or vy:
             self.facing = cardinal(vx, vy)
+
+    def _apart(self, dt: float) -> tuple[float, float]:
+        """``_step_round`` and, during and after a step, facing the target (the picture follows the step otherwise)."""
+        stepping = self._stepping
+        velocity = self._step_round(dt, stepping)
+        self._stepping = velocity != (0.0, 0.0)
+        if (stepping or self._stepping) and self.target is not None:
+            me, there = centre_m(self.entity), centre_m(self.target)
+            self._face(cardinal(there[0] - me[0], there[1] - me[1]))
+        return velocity
+
+    def _step_round(self, dt: float, stepping: bool) -> tuple[float, float]:
+        """Between attacks (in the rest after its own blow, not one set from outside: a stun), in reach of its target: if a
+        settled mate with a lower id covers over half of its body (once stepping, over a fifth: no twitch), step round the
+        target (same distance) away from it, always the same way for this target, while its own attack would still hit from
+        there and it still sees the target. A wall, a ledge, its leash, no hit or sight from there or nothing covering it: it
+        stands, and the speed it really moved is returned (px/s). Nobody waits: with no room they overlap as before."""
+        target, pattern = self.target, min(self.patterns, key=lambda p: p.start_range, default=None)
+        if target is None or pattern is None or self.resting.remaining > self._own_rest:
+            return 0.0, 0.0
+        me, there, pad = centre_m(self.entity), centre_m(target), pad_m(target)
+        r = math.hypot(me[0] - there[0], me[1] - there[1])
+        if r < 1e-6 or not in_reach(me, there, pattern.start_range, pad):
+            return 0.0, 0.0
+        if not stepping and self._scanned == self.tick_count:  # (looking round is once a tick, a step is every frame)
+            return 0.0, 0.0
+        self._scanned = self.tick_count
+        mine, mate, near = entity_aabb(self.entity), None, (pattern.start_range + pad) * 2 * PX + 64.0
+        for s in getattr(self.window.scene_controller, "all_sprites", None) or ():
+            if (abs(s.center_x - self.entity.center_x) > near or abs(s.center_y - self.entity.center_y) > near
+                    or s is self.entity or s is target or getattr(s, "mesh_tag", None) != getattr(self.entity, "mesh_tag", None)
+                    or str(getattr(s, "mesh_id", "")) >= str(getattr(self.entity, "mesh_id", "")) or not alive(s)
+                    or not self._same_level(s)):
+                continue
+            other, c = entity_aabb(s), centre_m(s)
+            share = (max(0.0, (mine.w + other.w) / 2 - abs(mine.x - other.x)) * max(0.0, (mine.h + other.h) / 2 - abs(mine.y - other.y))
+                     / min(mine.w * mine.h, other.w * other.h))
+            if share > (0.2 if stepping else 0.5) and math.hypot(c[0] - there[0], c[1] - there[1]) <= pattern.start_range + pad:
+                mate = c
+                break
+        if mate is None:
+            return 0.0, 0.0
+        if self._side[0] is not target:  # (once per target: it never turns back)
+            cross = (me[0] - there[0]) * (mate[1] - there[1]) - (me[1] - there[1]) * (mate[0] - there[0])
+            self._side = (target, -1 if cross > 0 else 1)
+        turn = self._side[1] * self.speed / PX * dt / r
+        sx, sy = me[0] - there[0], me[1] - there[1]
+        new = (there[0] + sx * math.cos(turn) - sy * math.sin(turn), there[1] + sx * math.sin(turn) + sy * math.cos(turn))
+        if not (self._within_leash(new) and pattern.area.contains(new, FACING_VECTORS[cardinal(there[0] - new[0], there[1] - new[1])], there, pad)):
+            return 0.0, 0.0
+        x, y = self.entity.center_x, self.entity.center_y
+        self._move((new[0] - me[0]) * PX, (new[1] - me[1]) * PX)
+        done = centre_m(self.entity)
+        if math.hypot(done[0] - new[0], done[1] - new[1]) > 0.02 or not self._valid(target):  # (stopped short by a wall or a ledge, or out of sight: back, as
+            self._move((me[0] - done[0]) * PX, (me[1] - done[1]) * PX)  # a half step is off the circle and walks it inwards)
+            self.entity.center_x, self.entity.center_y = x, y  # (exactly: a 2D mover pushes a body out of a wall, the way back may throw it)
+            return 0.0, 0.0
+        return (done[0] - me[0]) / dt * PX, (done[1] - me[1]) / dt * PX
+
+    def _home_step(self, me: tuple[float, float], dt: float) -> tuple[float, float]:
+        """One frame of the walk home with no target: straight; held up for BLOCKED_S, by a route the room shares a search
+        for (it stands while that is looked for, and the search is spread over frames); no way, it stands STAND_S and its
+        home is where it stands. Returns its velocity (``speed`` units)."""
+        way = self._way
+        waiting = awaits_floor(self.entity)  # (set down where it can't stand: the room has yet to put it on a floor)
+        if way.home != self.home:  # (a new home, set from outside too: the real game's own workaround sets ``attack.home``)
+            way.start(self.home)
+        if way.standing is not None:
+            way.standing += 0.0 if waiting else dt  # (no clock runs while it hangs: its spot in the air is no home)
+            if way.standing >= STAND_S:
+                self.home = me
+                self._home_z, self._home_z_of = elevation_of(self.entity), me
+                way.start(me)
+            return 0.0, 0.0
+        if way.search is not None:
+            state = poll(self.window, way.search)
+            if state == "found":
+                way.route, way.search = way.search.route, None
+            elif state == "stale":  # (the room changed under it: ask again)
+                way.search = plan(self, self.window, me, elevation_of(self.entity), self.home, self._home_z)
+                return 0.0, 0.0
+            elif state != "searching":  # none, or cancelled: no way home
+                way.search, way.standing = None, 0.0
+                return 0.0, 0.0
+            else:
+                return 0.0, 0.0  # (it stands while its way is looked for: no steps, no running on the spot)
+        goal = way.route[0] if way.route else self.home
+        d = math.hypot(goal[0] - me[0], goal[1] - me[1])
+        step = min(d, self.speed / PX * dt)
+        if d < 1e-9:
+            way.route = way.route[1:]
+            return 0.0, 0.0
+        nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step  # (as it always was, to the bit)
+        self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
+        now = centre_m(self.entity)
+        if way.route and math.hypot(goal[0] - now[0], goal[1] - now[1]) <= REACHED:
+            way.route, way.tries = way.route[1:], 0  # (on: the failures were not in a row)
+        if step > 0 and math.hypot(now[0] - me[0], now[1] - me[1]) < 0.25 * step and not waiting:  # (hanging: not "blocked")
+            way.held += dt
+            if way.held >= BLOCKED_S:
+                way.held = 0.0
+                way.tries += 1
+                way.route = []
+                way.search = plan(self, self.window, now, elevation_of(self.entity), self.home, self._home_z) if way.tries <= TRIES else None
+                if way.search is None:
+                    way.standing = 0.0  # (no way: it stands, and its home is here after a while)
+                return 0.0, 0.0
+        else:
+            way.held = 0.0
+        return (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
 
     def _move(self, dx: float, dy: float) -> None:
         controller = self.window.scene_controller
@@ -364,6 +498,7 @@ class PatternAttacker(Behaviour):
         for cd in self.cooldowns.values():
             cd.tick()
         self.resting.tick()
+        self._own_rest = max(0, self._own_rest - 1)
         if self._flash > 0:
             self._flash -= 1
             if self._flash == 0:  # the landed flash is over (a windup under way draws its own again this tick)
@@ -450,6 +585,7 @@ class PatternAttacker(Behaviour):
             self.run = None
             self.cooldowns[p.name].start(p.cooldown)
             self.resting.start(self.rest)
+            self._own_rest = self.resting.remaining
             if self._flash == 0:
                 self.body.mesh_telegraph = None
             self._emit("enemy_attack_done", pattern=p.name)

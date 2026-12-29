@@ -202,6 +202,51 @@ def test_a_number_that_cant_work_is_refused_beside_its_box_and_stays_to_correct(
     assert _answer(d) == {"text": "Here they are"}
 
 
+def test_a_refused_box_typed_back_to_what_it_was_is_no_longer_refused(opened: Any) -> None:
+    d = opened()
+    s, k = d.studio, d.arcade.key
+    _guide_with_an_answer(d)
+    beside(d, "Takes", "+ Item")
+    d.type_into("item_search", "key")
+    d.key(k.S, k.MOD_CTRL)
+
+    def saved_and_played() -> None:
+        d.key(k.S, k.MOD_CTRL)
+        assert s.message == "Nothing to save.", s.message
+        with Game(d):
+            pass
+
+    d.type_into("choice_take_item_0", "five")
+    assert REFUSED in panel(d)
+    d.type_into("choice_take_item_0", "1")  # (what the row started with)
+    assert REFUSED not in panel(d) and s.message_ok and s._focusable["choice_take_item_0"].text == "1"
+    saved_and_played()
+    d.type_into("choice_take_item_0", "five")
+    beside(d, "Takes", "+ Another item")  # (that waits; typed back, it goes on)
+    assert s.panel == "inspect"
+    d.type_into("choice_take_item_0", "1")
+    beside(d, "Takes", "+ Another item")
+    assert s.panel == "pick_item"
+    d.key(k.ESCAPE)
+    d.key(k.ESCAPE)
+    assert s._focusable["choice_take_item_0"].text == "1" and REFUSED not in panel(d)
+    saved_and_played()
+    # a box that says why only in the status line: the same
+    d.button("Look")
+    for text in ("big", "1"):
+        d.type_into("look_scale", text)
+    assert s.message_ok
+    s._rebuild()
+    assert s._focusable["look_scale"].text == "1"
+    saved_and_played()
+    d.type_into("name", "")
+    assert not s.message_ok
+    d.type_into("name", "Guide")
+    s._rebuild()
+    assert s._focusable["name"].text == "Guide"
+    saved_and_played()
+
+
 def test_what_the_file_holds_in_another_way_is_named_and_kept(opened: Any) -> None:
     things = [{"id": name, "name": name.title(), "x": 40 * i + 100, "y": 300, "behaviours": [behaviour], "behaviour_config": config}
               for i, (name, behaviour, config) in enumerate([
