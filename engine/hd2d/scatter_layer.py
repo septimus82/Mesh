@@ -297,7 +297,7 @@ class ScatterLayer:
                     if asset.shadow:  # (its triangles, positions only, for the block's one caster draw)
                         for j in part.indices:
                             shadow.extend(placed[j * 3:j * 3 + 3])
-                reach = max(abs(mx0), abs(mx1), abs(my0), abs(my1)) * k  # (its box, turned any way)
+                reach = math.hypot(max(abs(mx0), abs(mx1)), max(abs(my0), abs(my1))) * k  # (its box, turned any way)
                 for n, (a, b) in enumerate(((fx - reach, fx + reach), (fy - reach, fy + reach),
                                             (z + mz0 * k, z + mz1 * k))):
                     lo[n], hi[n] = min(lo[n], a), max(hi[n], b)
@@ -377,10 +377,13 @@ class ScatterLayer:
                 b.delete()
 
     # ------------------------------------------------------------------ drawing
-    def statics(self, vp: list[list[float]] | None, in_view: Callable[..., bool]) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        """The model chunks in the picture, as the structures' draws (geometry, texture, matrix)."""
+    def statics(self, vp: list[list[float]] | None, in_view: Callable[..., Callable[..., bool]]) -> \
+            list[tuple[Any, Any, tuple[float, ...]]]:
+        """The model chunks in the picture (``in_view(vp)``: whether a box is), as the structures' draws (geometry,
+        texture, matrix)."""
+        shown = in_view(vp) if vp is not None else None
         return [(g, t, IDENTITY) for key, draws in self.model_draws.items()
-                if vp is None or in_view(*self.boxes[key], vp) for g, _b, t, _c in draws]
+                if shown is None or shown(*self.boxes[key]) for g, _b, t, _c in draws]
 
     def casters(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
         """What casts the sun's shadow: the models whose assets do, one position-only draw per 32 m block (a draw
@@ -497,7 +500,7 @@ class ScatterLayer:
 
     def draw_sprites(self, vp_cols: tuple[float, ...], vp: list[list[float]], focus: tuple[float, float, float],
                      right: tuple[float, float, float], stretch: float, lighting: Any,
-                     in_view: Callable[..., bool], time: float = 0.0) -> None:
+                     in_view: Callable[..., Callable[..., bool]], time: float = 0.0) -> None:
         self.draw_calls = 0
         if not self.sprite_draws:
             return
@@ -508,13 +511,14 @@ class ScatterLayer:
         self.texture.use(0)
         far = SPRITE_FAR * SPRITE_FAR
         moving = self.motion.enabled
+        shown = in_view(vp)
         for key, (geometry, _b) in self.sprite_draws.items():
             cx, cy = self.centres[key]
             (x0, y0, z0), (x1, y1, z1) = self.boxes[key]
             m = self.swing.get(key, 0.0) if moving else 0.0
             # (far off, small things are a few pixels; not trees' canopies, whose trunks and shadows are drawn)
             if (cx - focus[0]) ** 2 + (cy - focus[1]) ** 2 > far and key not in self.cast_quads \
-                    or not in_view((x0 - m, y0 - m, z0), (x1 + m, y1 + m, z1), vp):
+                    or not shown((x0 - m, y0 - m, z0), (x1 + m, y1 + m, z1)):
                 continue
             geometry.render(prog)
             self.draw_calls += 1
