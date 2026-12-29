@@ -781,6 +781,7 @@ class Studio(InspectorMixin, SoundMixin):
         if (self.place_prefab or {}).get("built_in") != "pickup":
             return False
         self.place_prefab = None
+        self._say("Not placed.")  # (what ended it may say more: "Undone.")
         return True
 
     def arm_place(self, prefab: dict[str, Any]) -> None:
@@ -1593,8 +1594,12 @@ class Studio(InspectorMixin, SoundMixin):
     def _rebuild(self) -> None:
         if self.mode != "edit":
             return
-        if self.panel != "item" or self.item_forms.gone(self.place_prefab):
-            self._stop_placing_item()  # (it is armed from its form: whatever leaves that ends it)
+        if (self.place_prefab or {}).get("built_in") == "pickup":  # (armed from the item's form: whatever leaves that ends it)
+            pickup = self.item_forms.pickup() if self.panel == "item" else None
+            if pickup is None:
+                self._stop_placing_item()
+            else:
+                self.place_prefab = pickup  # (the item as it is now: its name, its picture)
         self.ui.clear()
         self._fields, self._focusable, self._says_beside = [], {}, set()
         self._windows, self._rows_as_of = {}, None
@@ -2993,7 +2998,6 @@ class Studio(InspectorMixin, SoundMixin):
             self.routes.finish_route()
         elif symbol == k.ESCAPE and self._stop_placing_item():
             self._rebuild()
-            self._say("Not placed.")
         elif symbol == k.ESCAPE and self.panel in ("pick_item", "item"):
             self.item_forms.leave()
         elif symbol == k.ESCAPE and self.panel in ("quest_pick", "quest", "errand"):

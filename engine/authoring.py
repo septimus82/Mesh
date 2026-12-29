@@ -679,7 +679,32 @@ def _quest_lines(before: Doc, after: Doc) -> list[str]:
     for i, e in new.items():
         if i in old and old[i] != e:
             lines.append(f"Changed quest: {e.get('title') or i} ({'; '.join(_quest_changes(old[i], e)) or 'empty fields taken away'})")
-    return lines + [f"New quest: {e.get('title') or i}" for i, e in new.items() if i not in old]
+    for i, e in new.items():
+        if i not in old:
+            title = e.get("title") or i
+            lines += [f"New quest: {title}", *(f"'{title}': {what}" for what in _quest_made(e))]
+    return lines
+
+
+def _quest_made(quest: Doc) -> list[str]:
+    """What a new quest holds, each as a few words: how it starts, its steps and what finishes them, its pay, anything else."""
+    out = [f"starts {ops.STARTS[ops.start_of(quest)]}"]
+    stages, reward = quest.get("stages"), quest.get("reward")
+    for n, step in enumerate(stages if isinstance(stages, list) else [], 1):
+        if not isinstance(step, dict):
+            out.append(f"step {n}: {_short(step, 120)}")
+            continue
+        kind, value = ops.done_of(step)
+        done = {"answer": f"done by the answer '{value}'", "defeated": f"done when {value} is defeated",
+                "flags": f"done when {', '.join(value or [])} {'are' if len(value or []) > 1 else 'is'} set" if kind == "flags" else "",
+                "none": "nothing finishes it yet"}.get(kind, "")
+        told = {"id", "title", "text", *(["complete_on", "requirements"] if done else [])}
+        rest = [f"{key} {_short(value, 120)}" for key, value in step.items() if key not in told]
+        text = _short(step["text"], 120) if step.get("text") else ""
+        out.append(f"step {n} '{step.get('title') or step.get('id')}': " + "; ".join(part for part in (text, done, *rest) if part))
+    said = {"id", "title", "auto_start", *(["stages"] if isinstance(stages, list) else []), *(["reward"] if isinstance(reward, dict) else [])}
+    more = [(key, value) for key, value in quest.items() if key not in said] + (list(reward.items()) if isinstance(reward, dict) else [])
+    return out + [f"{_QUEST_WORDS.get(key, key)} {_short(value, 120)}" for key, value in more]
 
 
 def _quest_changes(old: Doc, new: Doc) -> list[str]:
@@ -741,12 +766,31 @@ def _structure_lines(label: str, before: list[Doc], after: list[Doc]) -> list[st
 
     olds = {str(s.get("id")): s for s in before if isinstance(s, dict)}
     news = {str(s.get("id")): s for s in after if isinstance(s, dict)}
-    lines = [f"{label}: places structure '{sid}' ({s.get('model')}) at {where(s)}" for sid, s in news.items()
-             if sid not in olds]
+    lines = [f"{label}: places structure '{sid}' ({s.get('model')}) at {where(s)}"
+             + (f"; it {_move_words(s['move'])}" if s.get("move") else "") for sid, s in news.items() if sid not in olds]
     lines += [f"{label}: moves structure '{sid}' {where(olds[sid])} -> {where(s)}" for sid, s in news.items()
-              if sid in olds and olds[sid] != s]
+              if sid in olds and {k: v for k, v in olds[sid].items() if k != "move"} != {k: v for k, v in s.items() if k != "move"}]
+    lines += [f"{label}: structure '{sid}' {_move_words(s['move']) if s.get('move') else 'no longer moves'}"
+              for sid, s in news.items() if sid in olds and olds[sid].get("move") != s.get("move")]
     lines += [f"{label}: removes structure '{sid}'" for sid in olds if sid not in news]
     return lines
+
+
+def _move_words(move: Any) -> str:
+    """A structure's ``move`` in words: "rises 3 m in 2 s when gate_open is set" (metres, as it is written)."""
+    if not isinstance(move, dict) or not isinstance(move.get("to"), dict):
+        return f"moves (unreadable: {_short(move)})"
+    to = {k: v for k, v in move["to"].items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v}
+    up = to.pop("up", 0)
+    sideways = [f"{k} {v:+g} m" for k, v in to.items()]
+    what = ([f"{'rises' if up > 0 else 'sinks'} {abs(up):g} m"] if up else []) + ([f"moves {', '.join(sideways)}"] if sideways else [])
+    seconds = move.get("seconds", 1.0)
+    when: Doc = move["when"] if isinstance(move.get("when"), dict) else {}
+    flags = [f"{f} is set" for f in when.get("require_flags") or () if isinstance(f, str)] + \
+        [f"{f} is clear" for f in when.get("forbid_flags") or () if isinstance(f, str)]
+    until = " when " + " and ".join(flags) if flags else " always (it stands there from the start)"
+    return (", ".join(what) or "goes nowhere") + (f" in {seconds:g} s" if isinstance(seconds, (int, float)) else "") \
+        + (until if isinstance(move.get("when"), dict) else " when the game calls it")
 
 
 def _river_lines(label: str, before: list[Doc], after: list[Doc]) -> list[str]:

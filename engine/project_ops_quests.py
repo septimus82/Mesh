@@ -250,7 +250,7 @@ def _steps(value: Any, old: list[Doc]) -> list[Doc]:
             continue
         else:
             base = slug(title) if slug(title) != "room" or title.strip().lower() == "room" else "step"
-            found = free_id(base, used | set(had) | given_ids)
+            found = free_id(base, used | set(had) | given_ids | {"start"})  # ("start" names the quest's start: ``link_answer``)
         used.add(found)
         out.append({"id": found, **{k: v for k, v in step.items() if k != "id"}})
     return out
@@ -528,13 +528,17 @@ def _step_named(qid: str, entry: Doc, step: Any) -> tuple[int, bool]:
         raise OpError(f"The quest '{title}' has no steps.")
     text = str(step if step is not None else "start").strip()
     if text.lower() == "start":
+        own = next((s for s in stages if isinstance(s.get("id"), str) and s["id"].strip().lower() == "start"), None)
+        if own is not None:
+            raise OpError(f"The step '{own.get('title') or 'start'}' of '{title}' has the id '{own['id']}', which means the quest's own "
+                          f"start here, so it can't be told which is meant: give that step another id in {SPEC.rel}.")
         return 0, True
     named = [n for n, s in enumerate(stages) if s.get("id") == text] or [
         n for n, s in enumerate(stages) if str(s.get("title") or "").strip() == text]
     if len(named) > 1:
         raise OpError(f"{len(named)} steps of '{title}' are called '{text}': give them different titles first.")
     if not named:
-        names = ", ".join(f"'{s.get('title') or s.get('id')}'" for s in stages)
+        names = ", ".join(f"'{s.get('title') or s.get('id')}' ('{s.get('id')}')" for s in stages)
         raise OpError(f"The quest '{title}' has no step '{text}'. Its steps: {names}; or \"start\" for the answer that starts it.")
     return named[0], False
 
@@ -612,25 +616,13 @@ def link_quest_in(doc: Doc, ref: Any, step: Any, choice_id: str, packs: Mapping[
     starts it."""
     qid, key, entry = find_quest(doc, ref, packs)
     _check_entry(qid, entry)
-    stages = entry.get("stages")
-    if not isinstance(stages, list) or not stages:
-        raise OpError(f"The quest '{entry.get('title') or qid}' has no steps to link an answer to.")
-    text = str(step if step is not None else "start").strip()
-    starts = text.lower() == "start"
-    pool = [s for s in stages if isinstance(s, dict)]
-    by_id = [s for s in pool if s.get("id") == text]
-    by_title = [s for s in pool if str(s.get("title") or "").strip() == text]
-    named = by_id or by_title
-    target: Doc | None = pool[0] if starts else (named[0] if named else None)
-    if target is None:
-        names = ", ".join(f"'{s.get('id')}'" for s in pool)
-        raise OpError(f"The quest '{entry.get('title') or qid}' has no step '{text}'. Its steps: {names}; or \"start\" "
-                      "for the answer that starts it.")
+    at, starts = _step_named(qid, entry, step)
+    target = entry["stages"][at]
     if not starts and not isinstance(target.get("id"), str):
         raise OpError(f"The step '{target.get('title')}' of '{entry.get('title') or qid}' has no id of its own, and the "
                       f"game keeps a player's progress by it: give it one in {SPEC.rel}, then link the answer.")
     new = copy.deepcopy(entry)
-    stage = new["stages"][next(n for n, s in enumerate(stages) if s is target)]
+    stage = new["stages"][at]
     keys = _START_KEYS if starts else _DONE_KEYS
     used, trigger = _trigger_of(stage, keys)
     if trigger and not _is_link(trigger):

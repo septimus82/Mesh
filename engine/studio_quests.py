@@ -1,7 +1,7 @@
 """Mesh Studio's quests, made and changed without the file: the Quests panel (``open_quests``, from the Objects tools), and
 the "Quest" row of a conversation's answer.
 
-One list (``picker``, the right panel "quest_pick": search as you type, Enter takes the first) serves the quests, the answers
+One list (``picker``, the right panel "quest_pick", a ``SearchList``) serves the quests, the answers
 of every conversation, who can be defeated, and what an answer may do for a quest. A quest's form (the panel "quest") has its
 title, how it starts, its steps (one open at a time: its title, what the log says, what finishes it), and what it pays.
 "Bring me something..." (the panel "errand") asks who wants what and what they give for it, and makes the quest and the talk.
@@ -22,10 +22,10 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from engine import project_ops as ops
-from engine.player_identity import is_player_payload
 from engine.prefabs import with_prefab
 from engine.project_data import QUESTS
-from engine.studio_inspector import LazyRow, _short
+from engine.studio_inspector import _short
+from engine.studio_lists import Option, SearchList
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, gui
 
 if TYPE_CHECKING:
@@ -41,14 +41,6 @@ NO_ANSWERS = "Nobody has an answer to give yet: select a person, open Dialogue, 
 
 
 @dataclass(frozen=True)
-class Option:
-    """One line of the list: what it says, what a click does (None: it can't be chosen, and ``note`` says why)."""
-    text: str
-    act: Callable[[], object] | None
-    note: str = ""
-
-
-@dataclass(frozen=True)
 class Answer:
     """One answer of a conversation, and where it is (``Project.conversation_answers``)."""
     room: str
@@ -61,12 +53,10 @@ class Answer:
     id: str | None = None
 
 
-class QuestForms:
+class QuestForms(SearchList):
     def __init__(self, studio: Studio) -> None:
         self.studio = studio
-        self.pick: Doc | None = None  # the list: {"title", "options": makes them, "back": panel, "scroll", "new", "empty"}
-        self.query = ""
-        self.new: Doc | None = None  # the quest being made: {"title", "step", "why", "link": the answer that is to start it}
+        self._list_in("quest_pick", "quest_search")
         self.errand: Doc | None = None  # "Bring me something" being filled in: {"who", "item", "count", "give", "gold", "why"}
         self.quest: str | None = None  # the quest whose form is open (its id), and the pack it is from
         self.pack: str | None = None
@@ -76,8 +66,6 @@ class QuestForms:
         self.asking: tuple[str, str, str, Callable[[], object], int] | None = None
         self.refused: tuple[str, str, int] | None = None  # why something wasn't done: where, the words, the ``revision``
         self.note: tuple[str, str, int] | None = None  # what the last change said about itself, likewise
-        self.last: tuple[str, int] = ("", 0)  # what the quests were searched for and scrolled to when one was opened
-        self._shown: tuple[Rows, int, int] | None = None
         self._answers_of: tuple[int, list[Answer]] | None = None
 
     # ---------------------------------------------------------------- what the project has
@@ -92,7 +80,10 @@ class QuestForms:
         return [(qid, entry) for qid, _key, entry in ops.quests_of(self._doc()[0])]
 
     def _title(self, qid: str) -> str:
-        return next((_words(entry.get("title")) or qid for q, entry in self._own() if q == qid), qid)
+        """What a quest is called; its id too where another has the same title."""
+        titles = {q: _words(entry.get("title")) or q for q, entry in self._own()}
+        title = titles.get(qid, qid)
+        return f"{title} ({qid})" if list(titles.values()).count(title) > 1 else title
 
     def _answers(self) -> list[Answer]:
         """Every answer of every person's conversation, room by room (read again only after an edit)."""
@@ -106,137 +97,39 @@ class QuestForms:
 
     def _said(self, choice_id: str) -> str:
         answer = self._answer(choice_id)
-        return _spoken(answer) if answer is not None else "An answer that isn't in any room"
+        return _spoken(answer) if answer is not None else f"An answer that isn't in any room{self._that_can_be_read()}"
 
-    def _beaten(self) -> dict[str, list[str]]:
-        """Who can be defeated (has health, isn't the player), by name: the rooms, one for each."""
-        found: dict[str, list[str]] = {}
-        project = self.studio.project
-        unread = project.unreadable_rooms()
-        for key, label, _path in project.rooms():
-            for entity in ops.entities(project.scene(key)) if key not in unread else ():
-                view = with_prefab(entity)
-                if "Health" in ops.entity_behaviours(view) and not is_player_payload(view) and str(view.get("name") or "").strip():
-                    found.setdefault(str(view["name"]), []).append(label)
-        return dict(sorted(found.items(), key=lambda pair: pair[0].casefold()))
+    def _that_can_be_read(self) -> str:
+        return " that can be read" if self.studio.project.unreadable_rooms() else ""
 
     # ---------------------------------------------------------------- the list
-    def _open_list(self, title: str, options: Callable[[], list[Option]], *, empty: str = "Nothing here yet.",
-                   new: Callable[[], object] | None = None) -> None:
-        studio = self.studio
-        self.pick = {"title": title, "options": options, "empty": empty, "new": new, "back": studio.panel, "scroll": studio.panel_scroll}
-        self.query, self.new = "", None
-        studio.panel, studio.panel_scroll, studio._focus_after_build = "quest_pick", 0, "quest_search"
-        studio._rebuild()
-        studio._say("Click one, or type its name and press Enter for the first one listed. Esc goes back.")
-
-    def listing(self) -> bool:
-        """Whether the list open is the Quests panel's own."""
-        return self.studio.panel == "quest_pick" and (self.pick or {}).get("options") == self._quest_options
-
-    def _back(self) -> None:
-        pick, self.pick, self.new = self.pick or {"back": "inspect", "scroll": 0}, None, None
-        self.studio.panel, self.studio.panel_scroll = pick["back"], pick["scroll"]
-
     def leave(self) -> None:
         """Cancel, or Esc: out of a question, of the new quest, of the list; out of a quest, back to the list."""
         self.asking, asked = None, self.asking
         if asked is not None and asked[4] == self.studio.project.revision:
-            pass
+            self.studio._rebuild()
         elif self.studio.panel in ("quest", "errand"):
             self._list_again()
-            return
-        elif self.new is not None:
-            self.new, self.studio._focus_after_build = None, "quest_search"
         else:
-            self._back()
-        self.studio._rebuild()
+            super().leave()
 
-    def _take(self, option: Option) -> None:
-        if self.listing():
-            self.last = (self.query, self.studio.panel_scroll)
-        self._back()
-        if option.act is not None:
-            option.act()
-
-    def take_first(self) -> None:
-        """Enter in the search box: the first one that can be chosen, once something was searched for."""
-        first = next((o for o in self._matches() if o.act is not None), None)
-        if self.query.strip() and first is not None:
-            self._take(first)
-
-    def _matches(self) -> list[Option]:
-        query = " ".join(self.query.split()).casefold()
-        options: list[Option] = (self.pick or {"options": list})["options"]()
-        return [o for o in options if query in o.text.casefold()]
+    def _unread(self) -> str:
+        return self._doc()[1]
 
     def picker(self, rows: Rows, width: int) -> None:
-        studio, pick = self.studio, self.pick or {}
-        rows.add(studio._label("New quest" if self.new is not None else str(pick.get("title", "Quests")), bold=True, size=12, width=width))
-        if self.new is not None:
-            self._new_quest(rows, self.new, width)
+        if self.new is None:
+            self._list_rows(rows, width)
             return
-        row = gui.UIBoxLayout(vertical=False, space_between=6)
-        if pick.get("new") is not None:
-            row.add(studio._button("+ New quest", pick["new"], width=130))
-        row.add(studio._button("Close" if self.listing() else "Cancel", self.leave, width=80))
-        rows.add(row)
+        rows.add(self.studio._label("New quest", bold=True, size=12, width=width))
+        self._new_quest(rows, self.new, width)
+
+    def _own_buttons(self, rows: Rows, width: int) -> None:
         if self.listing():
-            rows.add(studio._button("Bring me something...", self._open_errand, width=width))
-        search = studio._field(self.query, lambda text: None, width=width - 54, key="quest_search")
-        search.on_change = lambda _event: self._search(search.text)
-        row = gui.UIBoxLayout(vertical=False, space_between=4)
-        row.add(studio._label("Search", color=C_MUTED, size=10, width=50))
-        row.add(search)
-        rows.add(row)
-        self._shown = (rows, len(rows.items), width)
-        self._fill(rows, width)
-
-    def _fill(self, rows: Rows, width: int) -> None:
-        found, why = self._matches(), self._doc()[1]
-        if why:
-            rows.add(self.studio._label(why, color=C_ERROR, size=10, width=width))
-        elif not found:
-            query = " ".join(self.query.split())
-            rows.add(self.studio._label("Nothing is called that." if query else str((self.pick or {}).get("empty")), color=C_MUTED,
-                                        size=10, width=width))
-            if query and (self.pick or {}).get("new") is not None:
-                rows.add(self.studio._button(f"+ Make \"{_short(query, 24)}\"", (self.pick or {})["new"], width=width, style=S_ACTIVE))
-        for option in found:
-            rows.add(LazyRow(48 if option.note else 28, partial(self._line, option, width)))
-
-    def _line(self, option: Option, width: int) -> Any:
-        box = gui.UIBoxLayout(vertical=True, align="left", space_between=2)
-        box.add(self.studio._button(_short(option.text, 44), partial(self._take, option), width=width, disabled=option.act is None))
-        if option.note:
-            box.add(self.studio._label(_short(option.note, 62), color=C_MUTED, size=9))
-        return box
-
-    def _search(self, text: str) -> None:
-        """What is typed narrows the list at once: only its lines are made again, the box stays the one typed in."""
-        studio, self.query = self.studio, text
-        if self._shown is None:
-            return
-        rows, start, width = self._shown
-        del rows.items[start:]
-        self._fill(rows, width)
-        studio.panel_scroll = 0
-        field = studio._focusable["quest_search"]
-        at = field.caret.position
-        if studio._rewindow("right"):
-            field.activate()
-            field.caret.position = at
-        else:
-            studio._focus_after_build = "quest_search"
-            studio._rebuild()
+            rows.add(self.studio._button("Bring me something...", self._open_errand, width=width))
 
     # ---------------------------------------------------------------- the quests
     def _quest_options(self) -> list[Option]:
-        own = self._own()
-        titles = [(_words(entry.get("title")) or qid) for qid, entry in own]
-        lines = [Option(f"{title} ({qid})" if titles.count(title) > 1 else title, partial(self.open_quest, qid))
-                 for (qid, _entry), title in zip(own, titles, strict=True)]
-        lines.sort(key=lambda o: o.text.casefold())
+        lines = sorted((Option(self._title(qid), partial(self.open_quest, qid)) for qid, _entry in self._own()), key=lambda o: o.text.casefold())
         for pack, doc in self.studio.project.pack_quests():
             lines += [Option(f"{_words(entry.get('title')) or qid} (from the pack {pack})", partial(self.open_quest, qid, pack))
                       for qid, _key, entry in ops.quests_of(doc)]
@@ -252,16 +145,12 @@ class QuestForms:
         self._list_quests()
 
     def _list_quests(self) -> None:
-        self._open_list("Quests", self._quest_options, empty=EMPTY, new=self._open_new)
-        if self.pick is not None:
-            self.pick["back"], self.pick["scroll"] = "inspect", 0
-        self.studio._say("Click a quest to change it. Esc closes the list.")
+        self.open_list("Quests", self._quest_options, empty=EMPTY, new=("+ New quest", self._open_new), own=True,
+                       say="Click a quest to change it. Esc closes the list.")
 
     def _list_again(self) -> None:
-        query, scroll = self.last
         self._list_quests()
-        self.query, self.studio.panel_scroll, self.studio._focus_after_build = query, scroll, "quest_search"
-        self.studio._rebuild()
+        self._search_again()
 
     def open_quest(self, qid: str, pack: str | None = None) -> None:
         self.quest, self.pack, self.step, self.flag_step = qid, pack, None, False
@@ -380,7 +269,7 @@ class QuestForms:
         return True
 
     def _choose_who(self) -> None:
-        self._open_list("Who asks for it?", lambda: [Option(f"{p.who}, {p.where}", partial(self._fill_in, who=p)) for p in self._people()],
+        self.open_list("Who asks for it?", lambda: [Option(f"{p.who}, {p.where}", partial(self._fill_in, who=p)) for p in self._people()],
                         empty="Nobody is there yet: put a person in a room first (Objects, Person).")
 
     def _choose_thing(self, key: str) -> None:
@@ -641,7 +530,7 @@ class QuestForms:
         self._answer_to(rows, "start", width)
 
     def _choose_start(self) -> None:
-        self._open_list("Which answer starts it?", partial(self._answer_options, True, self._start_by), empty=NO_ANSWERS)
+        self.open_list("Which answer starts it?", partial(self._answer_options, True, self._start_by), empty=NO_ANSWERS)
 
     def _start_by(self, answer: Answer) -> None:
         self._linking("start", answer, f"It starts with {_spoken(answer)}.", lambda own: self._link(answer, str(self.quest), "start", own))
@@ -706,7 +595,7 @@ class QuestForms:
             title = _words(stage.get("title")) or f"Step {i + 1}"
             if i == self.step:
                 rows.anchor("quest_step")
-            rows.add(studio._button(f"{i + 1}. {_short(title, 24)} ({_short(self._done_words(stage), 20)})", partial(self._open_step, i),
+            rows.add(studio._button(f"{i + 1}. {_short(title, 24)} ({_short(self._done_words(stage), 22)})", partial(self._open_step, i),
                                     width=width, style=S_ACTIVE if i == self.step else S_BUTTON))
             if i == self.step:
                 self._step(rows, i, stage, width)
@@ -763,8 +652,8 @@ class QuestForms:
         kind, value = ops.done_of(stage)
         if kind == "answer":
             answer = self._answer(value)
-            return f"{answer.who}'s answer" if answer is not None else "answer is gone"
-        return {"defeated": f"{value} defeated", "flags": f"flag {', '.join(value or [])}", "other": "made in the file"}.get(kind, "nothing yet")
+            return f"{answer.who}'s answer" if answer is not None else "answer not found"
+        return {"defeated": f"{value} defeated", "flags": f"flag {', '.join(value or [])}", "other": "made in the file"}.get(kind, "nothing finishes it")
 
     def _done_rows(self, rows: Rows, kind: str, value: Any, width: int) -> None:
         studio = self.studio
@@ -772,8 +661,9 @@ class QuestForms:
             self._linked(rows, value, self._choose_answer, width, self._undone)
         elif kind == "defeated":
             self._pair(rows, "  Who", value, self._choose_beaten, width, self._undone)
-            rooms = self._beaten().get(value, [])
-            rows.add(studio._label(f"Nobody called {value} can be defeated in any room." if not rooms else (f"In {rooms[0]}." if len(rooms) == 1
+            rooms = studio.project.can_be_defeated().get(value, [])
+            rows.add(studio._label(f"Nobody called {value} can be defeated in any room{self._that_can_be_read()}." if not rooms else
+                                   (f"In {rooms[0]}." if len(rooms) == 1
                                    else f"There are {len(rooms)} called {value}: the first one defeated finishes the step.")
                                    + " It counts only while this step is the one to do.",
                                    color=C_MUTED if rooms else C_WARN, size=9, width=width))
@@ -795,14 +685,14 @@ class QuestForms:
 
     def _choose_answer(self) -> None:
         self.flag_step = False
-        self._open_list("Which answer finishes this step?", partial(self._answer_options, False, self._finish_by), empty=NO_ANSWERS)
+        self.open_list("Which answer finishes this step?", partial(self._answer_options, False, self._finish_by), empty=NO_ANSWERS)
 
     def _finish_by(self, answer: Answer) -> None:
         self._linking("done", answer, f"{_spoken(answer)} finishes the step.", lambda own: self._finish(answer, own_id=own))
 
     def _choose_beaten(self) -> None:
         self.flag_step = False
-        self._open_list("Who has to be defeated?", self._beaten_options,
+        self.open_list("Who has to be defeated?", self._beaten_options,
                         empty="Nobody can be defeated yet: give somebody the behaviour Has health.")
 
     def _beaten_options(self) -> list[Option]:
@@ -810,7 +700,7 @@ class QuestForms:
             self._change("done", f"The step is done when {name} is defeated.",
                          lambda: self._finish(defeated=name))
 
-        return [Option(name, partial(finish, name), f"In {', '.join(dict.fromkeys(rooms))}") for name, rooms in self._beaten().items()]
+        return [Option(name, partial(finish, name), f"In {', '.join(dict.fromkeys(rooms))}") for name, rooms in self.studio.project.can_be_defeated().items()]
 
     def _choose_flag(self) -> None:
         self.flag_step, self.studio._scroll_to, self.studio._focus_after_build = True, "quest_done", "quest_done_flags"
@@ -866,7 +756,8 @@ class QuestForms:
             return
         for label, key in (("  Gold", "gold"), ("  Experience", "xp")):
             self._box(rows, label, key, _words((reward or {}).get(key)), partial(self._pay, key, label.strip()), width, 80, number=True)
-        rows.add(studio._label("An item too? The answer that finishes the quest gives it (its Gives row).", color=C_MUTED, size=9, width=width))
+        if ops.done_of((self._stages() or [{}])[-1])[0] == "answer":
+            rows.add(studio._label("An item too? The answer that finishes the quest gives it (its Gives row).", color=C_MUTED, size=9, width=width))
 
     def _pay(self, key: str, label: str, text: str) -> None:
         try:
@@ -938,7 +829,8 @@ class QuestForms:
         links = ops.links_of(self._doc()[0], answer.id)
 
         def choose() -> None:
-            self._open_list("What does it do for a quest?", partial(self._role_options, answer), empty=EMPTY, new=partial(self._open_new, answer))
+            self.open_list("What does it do for a quest?", partial(self._role_options, answer), empty=EMPTY,
+                           new=("+ New quest", partial(self._open_new, answer)))
 
         for n, link in enumerate(links):
             words = self._link_words(link)
@@ -952,8 +844,9 @@ class QuestForms:
         """What an answer can do: start each quest, or finish each of its steps; one that can't be said why."""
         out: list[Option] = []
         links = ops.links_of(self._doc()[0], answer.id)
+        ends = f"This answer no longer {' or '.join(self._link_words(link) for link in links)} then." if links else ""
         for qid, entry in sorted(self._own(), key=lambda pair: _words(pair[1].get("title")).casefold()):
-            title, steps = _words(entry.get("title")) or qid, _steps_of(entry)
+            title, steps = self._title(qid), _steps_of(entry)
             for stage, starts in [(s, True) for s in steps[:1]] + [(s, False) for s in steps]:
                 text = f"Starts {title}" if starts else f"Finishes {_words(stage.get('title')) or 'a step'} ({title})"
                 trigger = ops.trigger_of(stage, starts=starts)[1]
@@ -965,7 +858,7 @@ class QuestForms:
                     out.append(Option(text, None, f"No: it {'starts' if starts else 'is done'} another way ({how})."))
                 else:
                     note = f"Now: {self._said(trigger['payload']['choice_id'])}. This one takes its place." if trigger else (
-                        "It starts as the game starts now: this switches that off." if starts and ops.start_of(entry) == "game" else "")
+                        "It starts as the game starts now: this switches that off." if starts and ops.start_of(entry) == "game" else ends)
                     step = "start" if starts else str(stage.get("id"))
                     out.append(Option(text, partial(self._linking, _at(answer), answer, f"This answer {text[0].lower()}{text[1:]}.",
                                                     partial(self._link, answer, qid, step)), note))
@@ -975,13 +868,28 @@ class QuestForms:
         self._change(_at(answer), "This answer does nothing for a quest now.", lambda: self.studio.project.link_answer(
             answer.entity_id, answer.node_id, answer.index, None, room=answer.room))
 
-    # ---------------------------------------------------------------- the flags quests set, in words
+    # ---------------------------------------------------------------- the flags there are, the quests' in words
+    def pick_flag(self, text: str, commit: Callable[[str], object], key: str | None) -> None:
+        """"Pick" beside a box of flags (``key``, holding ``text``): one more of the flags the rooms use, or of those a quest sets."""
+        studio, current = self.studio, [n.strip() for n in text.split(",") if n.strip()]
+
+        def type_it() -> None:
+            studio._focus_after_build = key
+            studio._rebuild()
+
+        def options() -> list[Option]:
+            known = [*((name, name) for name in studio._flag_uses()), *self.flag_words()]
+            return [Option(words, partial(commit, ", ".join([*current, name])), also=name) for words, name in known if name not in current] + [
+                Option("New flag... (type it in the box)", type_it)]
+
+        self.open_list("Which flag?", options)
+
     def flag_words(self) -> list[tuple[str, str]]:
         """``("Wolf Pelts is started", "wolf_pelts_started")`` and "is finished", for every flag a quest sets (the flag's name
         too where one sets several)."""
         out: list[tuple[str, str]] = []
         for qid, entry in self._own():
-            view, title = ops.quest_view(qid, entry), _words(entry.get("title")) or qid
+            view, title = ops.quest_view(qid, entry), self._title(qid)
             for words, names in (("is started", view["start_flags"]), ("is finished", view["flags"])):
                 out += [(f"{title} {words}" + (f" ({name})" if len(names) > 1 else ""), name) for name in names]
         return out
