@@ -765,9 +765,14 @@ class ItemForms:
         self.query, self.studio.panel_scroll, self.studio._focus_after_build = query, scroll, "item_search"
         self.studio._rebuild()
 
-    def gone(self, prefab: Doc | None) -> bool:
-        """Whether what is ready to be placed is an item that isn't there any more (undone, deleted)."""
-        return (prefab or {}).get("built_in") == "pickup" and not self._known(str((prefab or {}).get("id")))
+    def pickup(self) -> Doc | None:
+        """The open item as an object the player picks up, as it is now; None when it can't be put in the room: it isn't
+        there any more (undone, deleted), or has no picture to be drawn with."""
+        view = next((ops.item_view(e) for e in self._items()[0] if e["id"] == self.item), None)
+        picture = view["picture"] if view is not None else None
+        if view is None or not isinstance(picture, str) or not (self.studio.project.root / picture).is_file():
+            return None
+        return {"id": view["id"], "display_name": view["name"], "built_in": "pickup", "entity": {"sprite": picture}}
 
     def open_item(self, item: str) -> bool:
         self.item, self.asking, self.refused = item, None, ""
@@ -831,7 +836,7 @@ class ItemForms:
         box("Can carry", "carry", str(view["carry"]), self._set_carry, 80, True)
         rows.add(gui.UISpace(height=4))
         row = gui.UIBoxLayout(vertical=False, space_between=6)
-        row.add(studio._button("Put one in this room", partial(self._place, view), width=170))
+        row.add(studio._button("Put one in this room", self._place, width=170))
         row.add(studio._button("Delete", partial(self._delete, view), width=80, style=S_DANGER))
         rows.add(row)
         if self.refused:
@@ -920,14 +925,13 @@ class ItemForms:
             rows.add(self.studio._label(f"Nobody can wear it there: this game has {', '.join(map(_slot_name, places))}.", color=C_WARN,
                                         size=9, width=width))
 
-    def _place(self, view: Doc) -> None:
+    def _place(self) -> None:
         """Arm it for a click in the room: an object with its picture that the player picks up."""
-        picture = view["picture"]
-        if not isinstance(picture, str) or not (self.studio.project.root / picture).is_file():
+        pickup = self.pickup()
+        if pickup is None:
             self._refuse("Choose a picture first: the player can't pick up what isn't drawn.")
-            return
-        self.studio.arm_place({"id": view["id"], "display_name": view["name"], "built_in": "pickup",
-                               "entity": {"sprite": view["picture"]}})
+        else:
+            self.studio.arm_place(pickup)
 
     def _refuse(self, why: str) -> None:
         self.refused, self.studio._scroll_to = why, "refused"

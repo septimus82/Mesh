@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import weakref
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from engine.environment import environment_of
+from engine.hd2d.walkers import WALKERS as WALKERS  # (who walks: engine.hd2d.walkers)
 from engine.logging_tools import get_logger
 from engine.player_identity import find_player_sprite
 
@@ -103,12 +105,17 @@ def refresh_structures(window: Any) -> None:
                 world.reseat(sprite)
 
 
-# Who walks on the ground, and so gets a floor where something else than their own steps left them off any (the player:
-# only where a cutscene or a loaded save did). Not a boat, a bird or a lamp: those keep the height they are given.
-WALKERS = frozenset(("ChaseTarget", "EnemyAI", "FleeFromTarget", "FloorRoute", "FollowPath", "FollowTarget", "Patrol",
-                     "PatrolChase", "PatrolPath", "PatternAttacker", "RangedEnemyAI", "Wander"))
 STILL_S = 0.5  # s: one that a game's script may be carrying is let be until nothing has moved it for this long
 SPOTS_A_FRAME = 100  # how many spots (World.search) are looked at in one frame, shared by all who wait
+
+
+def _not_held(renderer: Any) -> Any:
+    """The renderer as the collision world's hooks may keep it: not held (it holds this world: a cycle would keep its GL
+    objects alive); a stand-in that can't be weakly referenced is held."""
+    try:
+        return weakref.proxy(renderer)
+    except TypeError:
+        return renderer
 
 
 def put_down_the_moved(window: BehaviourWindow) -> None:
@@ -271,6 +278,7 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
         except WindError as exc:  # (still air, the reason kept: the room stands, its decoration flutters as in calm)
             window.hd2d_motion_error = window.hd2d_motion_error or f"its wind is set aside (still air): {exc}"
             logger.error("[Mesh][HD-2D] this room's wind is set aside (still air): %s", exc)
+        from engine.hd2d.movers import release_pose, show_pose  # noqa: PLC0415
         from engine.hd2d.world import build_world  # noqa: PLC0415
 
         resolve = _contained(resolve_path)
@@ -307,6 +315,9 @@ def configure_scene(window: Any, settings: Any, scene: Any = None) -> None:
             collision.tended = True
             collision.set_hidden(window.hd2d_renderer.hidden)  # (what its flags hide now blocks nothing)
             window.hd2d_world.on_wade = partial(_wade, window)
+            picture = _not_held(window.hd2d_renderer)
+            window.hd2d_world.on_pose = partial(show_pose, picture)  # (a structure that moves: drawn there)
+            window.hd2d_world.on_rest = partial(release_pose, picture)
             if window.hd2d_renderer.terrain is not None:  # one set of heights: what is drawn is what is walked on
                 window.hd2d_world.update_terrain(window.hd2d_renderer.terrain)
             window.hd2d_renderer.floor_at = partial(_floor_m, collision)  # telegraphs lie on these floors
