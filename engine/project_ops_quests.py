@@ -60,12 +60,13 @@ def quests_of(doc: Doc) -> list[tuple[str, str | None, Doc]]:
     return project_data.members(doc, SPEC)
 
 
-def find_quest(doc: Doc, ref: Any, packs: Mapping[str, str] | None = None) -> tuple[str, str | None, Doc]:
-    """The project's quest ``ref`` names: its id, or its title when exactly one has it. One a pack brings is the pack's:
-    refused, and said so."""
+def find_quest(doc: Doc, ref: Any, packs: Mapping[str, str] | None = None, *, by_key: bool = False) -> tuple[str, str | None, Doc]:
+    """The project's quest ``ref`` names: its id, or its title when exactly one has it (``by_key``, the old AI tools: last,
+    the name an object holding quests by id gives it). One a pack brings is the pack's: refused, and said so."""
     text = str(ref or "").strip()
     rows = quests_of(doc)
-    hit = [r for r in rows if r[0] == text] or [r for r in rows if str(r[2].get("title") or "").strip() == text]
+    hit = ([r for r in rows if r[0] == text] or [r for r in rows if str(r[2].get("title") or "").strip() == text]
+           or [r for r in rows if by_key and r[1] == text])
     if len(hit) == 1:
         return hit[0]
     if len(hit) > 1:
@@ -744,3 +745,22 @@ def quest_warnings(doc: Doc, uses: list[Doc]) -> list[str]:
         if first and start_of(entry) == "answer" and not first[0]["start_event"] and qid not in named:
             out.append(f"Nothing starts the quest '{title}': link an answer to it, or let it start as the game starts.")
     return list(dict.fromkeys(out))
+
+
+def missing_quest_warnings(root: Any, room: Doc, label: str) -> list[str]:
+    """The quests a behaviour of ``room`` names (``QUEST_SETTINGS``: exact references only) that the project's quests, or a
+    pack's, don't have. None if the quests can't be read (that is for their own file to say). Warnings, never a refusal."""
+    from pathlib import Path  # noqa: PLC0415
+
+    spec = project_data.DATA_FILES[project_data.QUESTS]
+    known: set[str] = set()
+    try:
+        for folder in [Path(root), *sorted(p for p in (Path(root) / "packs").glob("*") if p.is_dir())]:
+            known |= {qid for qid, _key, _entry in project_data.members(project_data.read(folder, spec)[0], spec)}
+    except project_data.DataError:
+        return []
+    found = [f"{where}: {who} ({behaviour}) names the quest '{named}', but this project has no such quest."
+             for where, who, entity in _entities({"room": room}, {"room": label}, (), None)
+             for behaviour, settings in _settings(entity)
+             if isinstance(named := settings.get(QUEST_SETTINGS.get(behaviour, "")), str) and named.strip() not in known | {""}]
+    return list(dict.fromkeys(found))

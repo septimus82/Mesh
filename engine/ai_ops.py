@@ -410,28 +410,31 @@ class AIOps:
         """Why the quests file can't have the quest ``quest_id`` edited or removed (None: it can): not an object holding quests,
         a list with an entry that has no id or two with one, or no such quest. The shared operations
         (``engine.project_ops_quests``) do the editing; these are the old tools' own refusals, kept as they were."""
+        from . import project_ops as ops  # noqa: PLC0415
+
         quests = payload.get("quests") if isinstance(payload, dict) else None
         if isinstance(quests, list):
             index, why = AIOps._quest_index(quests)
             if index is None:
                 return AIOpsResult(False, why)
-            return None if quest_id in index else AIOpsResult(False, f"Quest '{quest_id}' not found")
-        if not isinstance(quests, dict):
+        elif not isinstance(quests, dict):
             return AIOpsResult(False, "quests.json missing quests object")
-        found = isinstance(quests.get(quest_id), dict) or any(i == quest_id for i, _k, _e in AIOps._members(payload))
-        return None if found else AIOpsResult(False, f"Quest '{quest_id}' not found")
-
-    @staticmethod
-    def _members(payload: Any) -> list[tuple[str, str | None, dict[str, Any]]]:
-        from . import project_ops as ops  # noqa: PLC0415
-
-        return list(ops.quests_of(payload))
+        try:
+            ops.find_quest(payload, quest_id, by_key=True)
+        except ops.OpError:
+            return AIOpsResult(False, f"Quest '{quest_id}' not found")
+        return None
 
     @staticmethod
     def _quest_ref(payload: Any, quest_id: str) -> str:
-        """The id of the quest an object holding them by id has under the name ``quest_id`` (as the old tools found it: by
-        its name), else ``quest_id``."""
-        return next((i for i, key, _e in AIOps._members(payload) if key == quest_id), quest_id)
+        """The id of the quest ``quest_id`` names, found as every other tool finds it (``ops.find_quest``: the id decides; a
+        title, or the name an object holding them by id gives it, only when no quest has that id), else ``quest_id``."""
+        from . import project_ops as ops  # noqa: PLC0415
+
+        try:
+            return ops.find_quest(payload, quest_id, by_key=True)[0]
+        except ops.OpError:
+            return quest_id
 
     def edit_quest(self, quest_id: str, patch: dict[str, Any], quests_path: str = "assets/data/quests.json") -> AIOpsResult:
         from . import project_ops as ops  # noqa: PLC0415
@@ -483,8 +486,9 @@ class AIOps:
     def _quest_uses(self, payload: Any, quests_path: str) -> list[dict[str, Any]]:
         """Where the project's rooms and templates name a quest (what ``Studio`` checks before it removes one); none for
         another quests file or a folder that isn't a project."""
-        if quests_path != "assets/data/quests.json":
-            return []
+        given, own = self._scene_path(quests_path), self._scene_path("assets/data/quests.json")
+        if given != own and not (given.exists() and own.exists() and os.path.samefile(given, own)):
+            return []  # (another file: the resolved files are compared, not how the path was written)
         return self.quest_uses_of(payload) if self.quest_uses_of is not None else []
 
     def delete_quest_definition(self, quest_id: str, quests_path: str = "assets/data/quests.json") -> AIOpsResult:
@@ -824,6 +828,12 @@ class AIOps:
                 report = SceneLoader().validate_scene_file(str(path))
             errors += [where + e for e in report.errors]
             warnings += [where + w for w in report.warnings]
+            try:  # (a quest nobody has: said, as an item nobody has is)
+                from .project_ops_quests import missing_quest_warnings  # noqa: PLC0415
+
+                warnings += [where + w for w in missing_quest_warnings(self.base_dir.resolve(), json.loads(path.read_text(encoding="utf-8")), path.stem)]
+            except (OSError, ValueError, AttributeError):
+                pass  # (a room that can't be read, or isn't an object: the loader's report above says so)
         ok = not errors
         message = (f"ok ({len(rooms)} room(s) checked)" if scene_path is None else "ok") if ok else f"{len(errors)} error(s)"
         return AIOpsResult(ok, message, {"errors": errors, "warnings": warnings, "checked": rooms})

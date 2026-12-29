@@ -25,6 +25,7 @@ pointed at a sandbox in tests.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -605,11 +606,14 @@ def _owned_ops(root: str, held: Any) -> Any:
 
     def uses(payload: Any) -> list[dict[str, Any]]:
         from engine import authoring, authoring_session
+        from engine.project_ops import OpError
 
-        try:
+        if not os.path.lexists(os.path.join(root, "config.json")):
+            return []  # (no project here at all: no rooms to look through)
+        try:  # (a project that can't be read isn't "no uses found": refused, naming the file, nothing written)
             return authoring_session.open_project(root).quest_uses(payload, unread=True)
-        except (authoring.ChangeError, OSError, ValueError):  # (not a project: no rooms to look through)
-            return []
+        except authoring.ChangeError as err:
+            raise OpError(f"{err} Nothing was written.") from err
 
     if isinstance(held, Ownership):
         return AIOps(base_dir=root, owner=held, quest_uses_of=uses)

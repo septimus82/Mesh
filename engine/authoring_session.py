@@ -70,7 +70,12 @@ def open_project(root: str | Path) -> Project:
             reload_from_disk()  # (a long-running server: the prefab file as it is now, not as it was first read)
         except (SchemaValidationError, ValueError, OSError):
             pass  # (a damaged prefab file: said where a prefab object is changed; plain objects still work)
-    project = Project.open(root, config.get("world_file"))
+    try:  # (the one place a world or room file that can't be read becomes a refusal naming it: nothing was written)
+        project = Project.open(root, config.get("world_file"))
+    except json.JSONDecodeError as exc:
+        raise authoring.ChangeError(0, "open", f"{config.get('world_file')} can't be read ({exc}); repair or restore it.") from exc
+    except (OSError, ValueError) as exc:  # (OpError, a room that can't be read, is a ValueError and names its file)
+        raise authoring.ChangeError(0, "open", str(exc)) from exc
     if project is None:
         raise authoring.ChangeError(0, "open", f"{root} has no world file, so it has no rooms to edit.")
     return project
@@ -300,7 +305,7 @@ def _apply_to_files(root: str | Path, changes: list[Doc], dry_run: bool, held: A
         result = authoring.apply(project, changes)
         written = project.save(owner=held)
     except authoring.ChangeError as err:
-        return _fail("invalid_change", str(err), index=err.index, op=err.op)
+        return _fail("invalid_change", str(err), index=err.index, op=err.op, written=[])
     except SaveError as err:
         project.discard_unsaved_files()  # (#462 S4: nothing saved, so a new room's map file goes, unless it needs recovery)
         again = ("Apply the changes again once the files are put back." if err.report["recovery_required"]
