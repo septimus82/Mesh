@@ -4,6 +4,7 @@ World answers for the part laid on the floor. The pictures: tests/test_feet_up_g
 
 from __future__ import annotations
 
+import json
 import math
 import random
 from pathlib import Path
@@ -191,9 +192,109 @@ def test_it_rises_over_a_step_and_stays_level_over_a_drop_or_a_terrace() -> None
     world = _world(_box("step", "solid", -2, -3, 2, -0.5, 0.3), _box("terrace", "solid", 3, -3, 5, -0.5, 2.0))
     rise, wall = world.ahead(0.0, 0.0, 0.0, 0.0, -1.0, 1.0)
     assert wall == 1.0 and all(rise * far >= 0.3 - 1e-6 for far in (0.5, 0.75, 1.0)) and rise < 1.0
-    assert world.ahead(4.0, 0.0, 0.0, 0.0, -1.0, 1.0)[0] == 0.0, "higher than a step: that hides it"
+    assert world.ahead(4.0, 0.0, 0.0, 0.0, -1.0, 1.0) == (0.0, pytest.approx(0.5, abs=0.002)), "higher than a step: it ends there"
     assert world.ahead(4.0, -0.7, 2.0, 0.0, 1.0, 1.0)[0] == 0.0, "out over the edge"
     assert world.ahead(50.0, 0.0, 3.0, 0.0, -1.0, 1.0) == (0.0, 1.0), "no floor anywhere under it"
+
+
+KIT = Path(__file__).resolve().parents[1] / "assets" / "hd2d_starter" / "models"
+
+
+@pytest.mark.parametrize(("model", "edge"), [("crate", 0.5), ("barrel", 0.38), ("fence_2m", 0.06), ("platform_4m", 2.0)])
+def test_the_kits_blocks_stop_it_like_its_walls(model: str, edge: float) -> None:
+    from engine.hd2d.glb import load_glb
+
+    settings = parse_hd2d({"structures": [{"id": "s", "model": "m.glb", "x": 0, "y": 0}], "ground": {"from": [-320, -320], "to": [320, 320]}})
+    world = World(settings, {"m.glb": load_glb(KIT / f"{model}.glb")})
+    for gap in (0.02, 0.3, 0.77):
+        assert world.ahead(0.0, edge + gap, 0.0, 0.0, -1.0, 1.5) == (0.0, pytest.approx(gap, abs=0.003))
+    top = max(h for h, _s in world.heights_at(0.0, 0.0))
+    if top > 0.5:
+        assert world.ahead(0.0, 0.0, top, 0.0, -1.0, 3.0) == (0.0, 3.0), "on top of it: out over its edge"
+
+
+def test_the_kits_stairs_rise_under_it_and_do_not_stop_it() -> None:
+    from engine.hd2d.glb import load_glb
+
+    settings = parse_hd2d({"structures": [{"id": "s", "model": "m.glb", "x": 0, "y": 0}], "ground": {"from": [-320, -320], "to": [320, 320]}})
+    world = World(settings, {"m.glb": load_glb(KIT / "stairs.glb")})  # (they rise north from y = -2.5 to 2 m at 1.5)
+    for y in (-3.0, -2.4, -1.0, 0.5):
+        z = max(h for h, _s in world.heights_at(0.0, y))
+        rise, wall = world.ahead(0.0, y, z, 0.0, 1.0, 1.5)
+        assert wall == 1.5 and 0.2 < rise < 1.0, y
+        assert all(max(h for h, _s in world.heights_at(0.0, y + 1.5 * i / 6)) <= z + rise * 1.5 * i / 6 + 1e-6 for i in range(1, 7))
+    assert world.ahead(0.0, 1.0, 1.75, 0.0, -1.0, 1.5) == (0.0, 1.5), "down them: level"
+
+
+# ------------------------------------------------------------------------------------------- who else asks where it is
+def test_it_rests_in_its_idle_clip_wherever_that_stands_in_the_list() -> None:
+    from engine.behaviours.animator import resting_clip
+
+    assert resting_clip({"attack": 1, "idle": 2}) == "idle"
+    assert resting_clip({"attack_down": 1, "idle_down": 2, "idle_up": 3}) == "idle_down"
+    assert resting_clip({"attack": 1, "stand": 2}, "stand") == "stand" and resting_clip({"attack": 1, "walk": 2}) == "attack"
+
+
+def test_studio_and_the_editing_operations_place_it_by_the_same_picture() -> None:
+    from engine import project_ops as ops
+    from engine.studio_hd2d import Hd2dView
+
+    auto = {"components": {"collider": {"kind": "box", "auto": True}}}
+    entity = _object({"attack_down": BLOW, "idle_down": CLIP}, feet_up=6, tag="player", **auto)
+    game = _sprite(64.0, 48.0, clip=(48.0, 64.0, None), feet_up=6, **auto)
+    below = Hd2dView._feet_below_centre(SimpleNamespace(studio=None), entity)
+    assert below == pytest.approx(game.center_y - entity_aabb(game).y)
+    size = (48.0, 64.0)
+    box, now = ops.collider_of(entity, size), entity_aabb(game)
+    assert (box["w"], box["h"], box["offset_y"]) == (now.w, now.h, now.y - game.center_y)
+    plain = ops.collider_of(_object({"idle": CLIP}, **auto), size)
+    assert box["offset_y"] == plain["offset_y"] + 6
+
+
+def _screen(sprite: Any) -> Any:
+    from engine import screen_pick
+    from engine.hd2d.camera import Camera
+
+    cam = Camera(30.0, 12.0, 53.5, False)
+    cam.target = (3.0, 5.0, 0.0)
+    window = SimpleNamespace(width=960, height=540, hd2d_renderer=SimpleNamespace(camera=cam, last_vp=cam.view_projection(16 / 9)))
+    return screen_pick.screen_rect(window, sprite)
+
+
+def test_names_and_clicks_go_by_the_whole_picture_and_the_bounded_camera_by_the_resting_one() -> None:
+    from engine.hd2d.camera import Camera
+    from engine.hd2d.renderer import Hd2dRenderer
+
+    rest = _sprite(64.0, 48.0, clip=(48.0, 64.0, None), feet_up=0)
+    blow = _sprite(88.0, 64.0, clip=(48.0, 64.0, 24.0), feet_up=0)
+    (_l0, low0, _r0, high0), (_l1, low1, _r1, high1) = _screen(rest), _screen(blow)
+    a_row = (high0 - low0) / 64
+    assert high1 == pytest.approx(high0, abs=0.01), "64 rows above the feet, both"
+    assert low1 == pytest.approx(low0 - 24 * a_row, rel=0.02), "and 24 below them"
+    renderer = SimpleNamespace(camera=Camera(30.0, 12.0, 53.5, False), elevation_of=Hd2dRenderer.elevation_of)
+    assert Hd2dRenderer._body(renderer, blow) == Hd2dRenderer._body(renderer, rest), "no blow moves the camera"
+
+
+def test_a_prefabs_object_with_a_line_on_its_clip_alone_is_refused_when_its_room_is_read(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import scene_loader
+    from engine.prefabs import PrefabManager
+
+    manager = PrefabManager()
+    manager._loaded = True
+    manager._prefabs = {"with": {"id": "with", "entity": {"name": "A", "feet_up": 0}}, "none": {"id": "none", "entity": {"name": "B"}}}
+    monkeypatch.setattr(scene_loader, "get_prefab_manager", lambda: manager)
+    entity = {k: v for k, v in _object().items() if k != "name"}
+    room = tmp_path / "room.json"
+    for prefab, refused in (("with", False), ("none", True), ("unknown", False)):
+        room.write_text(json.dumps({"name": "R", "schema_version": 1, "version": 1, "layers": [],
+                                    "entities": [{**entity, "prefab_id": prefab}]}), encoding="utf-8")
+        if not refused:
+            assert len(scene_loader.SceneLoader().load_scene(str(room))["entities"]) == 1
+            continue
+        with pytest.raises(SchemaValidationError, match="the object none") as caught:
+            scene_loader.SceneLoader().load_scene(str(room))
+        assert caught.value.json_pointer == "/entities/0/behaviour_config/Animator/animations/attack"
 
 
 def test_the_picture_is_picked_where_it_is_drawn() -> None:

@@ -872,25 +872,33 @@ class World:
 
     def ahead(self, x: float, y: float, z: float, dx: float, dy: float, reach: float) -> tuple[float, float]:
         """What a picture's part below the feet meets, laid from (x, y) at ``z`` m along (dx, dy) (unit) as far as ``reach``
-        (engine.hd2d.below_feet): how steeply it must rise to clear the floors there no more than a step up (0: level), and how
-        far the first wall is (``reach``: none), walls as ``line_clear`` counts them."""
-        rise = 0.0
-        for i in range(1, 5):
-            far = reach * i / 4
-            for h, _surface in self.heights_at(x + dx * far, y + dy * far):
-                if h <= z + self.step:
-                    rise = max(rise, (h - z) / far)
+        (engine.hd2d.below_feet): how steeply it must rise to clear the floors there (0: level), and how far the first wall or
+        solid is (``reach``: none), both found as ``line_clear`` finds them: step by step, a stair at a time. Unlike a blow it
+        goes out over a drop, level."""
         ex, ey = x + dx * reach, y + dy * reach
-        walls = [w for w in self.walls_near(min(x, ex), min(y, ey), max(x, ex), max(y, ey))
-                 if w.lo[2] < z + self.body and w.hi[2] > z + self.step and _segment_crosses(w, x, y, ex, ey)]
-        near, wall = 0.0, reach
-        for _ in range(10 if walls else 0):  # (halved to under 1/1000 of the way)
-            middle = (near + wall) / 2
-            if any(_segment_crosses(w, x, y, x + dx * middle, y + dy * middle) for w in walls):
-                wall = middle
-            else:
-                near = middle
-        return rise, wall
+        walls = self.walls_near(min(x, ex), min(y, ey), max(x, ex), max(y, ey))
+
+        def stopped(near: float, far: float, floor: float, tops: list[tuple[float, Surface]]) -> bool:
+            return any(h > floor + self.step and s.solid for h, s in tops) or any(
+                w.lo[2] < floor + self.body and w.hi[2] > floor + self.step
+                and _segment_crosses(w, x + dx * near, y + dy * near, x + dx * far, y + dy * far) for w in walls)
+
+        rise, floor, near, n = 0.0, z, 0.0, max(4, math.ceil(reach / 0.25))
+        for i in range(1, n + 1):
+            far = reach * i / n
+            tops = self.heights_at(x + dx * far, y + dy * far)
+            if stopped(near, far, floor, tops):
+                clear = near
+                for _ in range(8):  # (halved to about a millimetre)
+                    middle = (clear + far) / 2
+                    if stopped(near, middle, floor, self.heights_at(x + dx * middle, y + dy * middle)):
+                        far = middle
+                    else:
+                        clear = middle
+                return rise, far
+            floor = max([floor, *(h for h, _s in tops if h <= floor + self.step)])
+            rise, near = max(rise, (floor - z) / far), far
+        return rise, reach
 
     def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:
         """How far the water under a feet box centred at (x, y) on a floor at ``h`` m is over the depth it may be

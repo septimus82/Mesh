@@ -282,6 +282,13 @@ def test_it_ends_at_the_first_wall_as_it_stands_now(room: Room) -> None:
     hide(set())
 
 
+def test_a_kit_crate_hides_it_and_nothing_comes_out_in_front(room: Room) -> None:
+    crate = next(s for s in room.renderer.settings.structures if s.model.endswith("crate.glb"))
+    at = (crate.x / PX, crate.y / PX + 0.52, crate.elevation / PX)  # (2 cm behind it)
+    room.put(room.player, *at)
+    assert _below(room, room.camera(at)) == 0
+
+
 def _reach(room: Room) -> float:
     """How far (m) towards the camera the player's part below its feet is laid."""
     from engine.hd2d import below_feet

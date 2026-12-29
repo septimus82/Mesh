@@ -151,8 +151,10 @@ without a line here.
   object or its prefab (`set_entity_fields`) says that 24 rows of its picture (before `scale`) lie below its feet; `0`: none.
   An Animator clip drawn differently has its own `feet_up` beside its `sheet` (the object must have one too). The feet stay on
   one spot whichever clip plays, whatever its frame size: the one of the resting picture (the `idle_clip`, else the first clip),
-  which the automatic footprint is made for too, so a drawn club never changes what the character bumps into or reaches. In
-  HD-2D the rows below lie over the floor in front, up to the first wall, and cast no shadow; people and things nearer hide them.
+  which the automatic footprint is made for too, so a drawn club never changes what the character bumps into or how far its
+  blows reach. A mere touch (`DamageOnTouch`, projectiles, coins, doors) goes by the picture drawn, as for every object. In HD-2D
+  the rows below lie over the floor in front, up to the first wall, crate or other block straight ahead of the feet (a club as
+  wide as the picture may show beside a doorway or a wall's end), and cast no shadow; people and things nearer hide them.
   A 2D room sorts and shades the character by the line; its picture stays centred on the object there, so clips of different
   height still hop. Refused with a reason: less than 0, more than the frame's rows, text.
 

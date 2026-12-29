@@ -822,6 +822,11 @@ class Hd2dView:
         animator = config.get("Animator") if isinstance(config, dict) else None
         clips = animator.get("animations") if isinstance(animator, dict) else None
         clips = clips if isinstance(clips, dict) else {}
+        if clips and entity.get("feet_up") is not None:  # (it stands by its resting picture, as in the game)
+            from engine.behaviours.animator import resting_clip  # noqa: PLC0415
+
+            rest = resting_clip(clips, str((animator or {}).get("idle_clip") or "idle"))
+            clips = {rest: clips[rest], **clips}
         height = next((float(c["frame_height"]) for c in clips.values() if isinstance(c, dict) and c.get("frame_height")), 0.0)
         if not height and isinstance(entity.get("sprite"), str):
             image = self.studio._image(str(Path(self.studio.project.root) / entity["sprite"]))

@@ -120,10 +120,12 @@ def test_a_clip_of_another_frame_size_keeps_its_feet_line_with_layers_on(world: 
     from engine.physics_model import feet_line
 
     clips = world.clips()
-    clips["attack"]["feet_up"] = 6
+    clips = {"attack": {**clips.pop("attack"), "feet_up": 6}, **clips}  # (the blow first: it rests in its idle clip all the same)
     world.sprite.mesh_entity_data = {"feet_up": 0}  # type: ignore[attr-defined]
     world.sprite.center_y = 100.0
-    world.anim = A.SpriteAnimatorBehaviour(world.sprite, world.window, animations=clips, animation_state="walk_right")
+    world.anim = A.SpriteAnimatorBehaviour(world.sprite, world.window, animations=clips, animation_state="attack",
+                                           idle_clip="walk_right")
+    assert feet_line(world.sprite).rest == (8.0, 8.0)  # type: ignore[union-attr]
     lines = []
     for item in (None, "sword"):
         if item:

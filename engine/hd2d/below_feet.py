@@ -4,9 +4,9 @@ The renderer stands the part above the feet up as ever. An upright rest would be
 towards the camera: each point of it moved along its own line of sight to just over the floor. In the picture nothing moves
 (the rows go on straight down, pixel for pixel: a corner carries its weight, so the perspective doesn't bend them); only the
 depth is the floor's, so what stands nearer hides it, a wall, a person, grass, and it reaches out over a terrace's edge. It
-rises with a floor that rises towards the camera, up to a step, and ends at the first wall (``World.ahead``, asked every
-frame: floors and walls as they are now). In the air it lies level at the feet's height. It casts no shadow and is lit as the
-feet are. Everything here is made in the first frame that has such a part.
+rises with a floor that rises towards the camera, a step at a time, and ends at the first wall or block (``World.ahead``,
+asked every frame on the line from the feet's middle: floors and walls as they are now). In the air it lies level at the
+feet's height. It casts no shadow and is lit as the feet are. Everything here is made in the first frame that has such a part.
 """
 
 from __future__ import annotations

@@ -65,6 +65,14 @@ def _feet_lines(_validator: Any, _on: Any, entity: Any, _schema: Any) -> Iterato
                 yield from fault(own, frame, at)
 
 
+def check_feet_lines(entity: dict[str, Any], pointer: str, file_path: str | Path) -> None:
+    """``_feet_lines`` for an object with its prefab filled in: only together do they say whether a clip's line has the
+    object's. Raises SchemaValidationError, as ``validate`` does."""
+    for error in _feet_lines(None, True, {**entity, "prefab_id": None}, None):
+        raise SchemaValidationError(file_path=file_path, json_pointer=pointer + _json_pointer(error.absolute_path),
+                                    message=error.message, schema_name="scene.schema.json")
+
+
 _Validator = cast(type[Draft202012Validator], extend(Draft202012Validator, {"items": _items, "feetLines": _feet_lines}))
 
 
