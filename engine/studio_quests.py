@@ -869,7 +869,7 @@ class QuestForms(SearchList):
             answer.entity_id, answer.node_id, answer.index, None, room=answer.room))
 
     # ---------------------------------------------------------------- the flags there are, the quests' in words
-    def pick_flag(self, text: str, commit: Callable[[str], object], key: str | None) -> None:
+    def pick_flag(self, text: str, commit: Callable[[str], object], key: str) -> None:
         """"Pick" beside a box of flags (``key``, holding ``text``): one more of the flags the rooms use, or of those a quest sets."""
         studio, current = self.studio, [n.strip() for n in text.split(",") if n.strip()]
 
@@ -878,11 +878,19 @@ class QuestForms(SearchList):
             studio._rebuild()
 
         def options() -> list[Option]:
-            known = [*((name, name) for name in studio._flag_uses()), *self.flag_words()]
+            quests = self.flag_words()
+            known = [*((name, name) for name in studio._flag_uses() if name not in {flag for _words, flag in quests}), *quests]
             return [Option(words, partial(commit, ", ".join([*current, name])), also=name) for words, name in known if name not in current] + [
                 Option("New flag... (type it in the box)", type_it)]
 
-        self.open_list("Which flag?", options)
+        def new() -> None:
+            name = " ".join(self.query.split())
+            self._back()
+            type_it()
+            if name:
+                commit(", ".join([*current, name]))
+
+        self.open_list("Which flag?", options, new=("+ New flag", new))
 
     def flag_words(self) -> list[tuple[str, str]]:
         """``("Wolf Pelts is started", "wolf_pelts_started")`` and "is finished", for every flag a quest sets (the flag's name

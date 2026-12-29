@@ -378,6 +378,15 @@ def test_a_flag_is_picked_from_a_list_however_many_quests_there_are(opened: Any)
         d.key(k.ENTER)
         assert s._focusable["choice_req"].text == "dusk"
         beside(d, "Requires flags", "Pick")
+        forms.types(d, "my flag")
+        d.button('+ Make "my flag"')
+        assert s.panel == "inspect" and not s.message_ok and s._focusable["choice_req"].text == "dusk", "no name for a flag: said"
+        beside(d, "Requires flags", "Pick")
+        forms.types(d, "dawn")
+        d.button('+ Make "dawn"')
+        assert s._focusable["choice_req"].text == "dusk, dawn"
+        d.type_into("choice_req", "dusk")
+        beside(d, "Requires flags", "Pick")
         d.key(k.ESCAPE)
         d.key(k.ESCAPE)
         assert s.panel == "inspect" and s._focusable["choice_req"].text == "dusk"

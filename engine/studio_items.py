@@ -591,8 +591,8 @@ class ItemForms(SearchList):
     def _options(self) -> list[Option]:
         items = self._items()[0]
         names = [str(e.get("name") or e["id"]).casefold() for e in items]
-        return [Option(_short(str(e.get("name") or e["id"]), 34) + (f" ({e['id']})" if names.count(name) > 1 else ""),  # (which is which)
-                       partial(self._choose, self.chosen, e["id"]), picture=e["icon"] if isinstance(e.get("icon"), str) else "",
+        return [Option(str(e.get("name") or e["id"]), tail=f" ({e['id']})" if names.count(name) > 1 else "",  # (which is which)
+                       act=partial(self._choose, self.chosen, e["id"]), picture=e["icon"] if isinstance(e.get("icon"), str) else "",
                        also=f"{e.get('name') or ''}\n{e['id']}") for e, name in zip(items, names, strict=True)]
 
     def _unread(self) -> str:
