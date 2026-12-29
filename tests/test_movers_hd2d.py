@@ -954,14 +954,14 @@ def test_an_enemy_that_stood_for_a_second_and_then_has_no_way_home_stands_and_ta
 
 def test_an_enemy_left_hanging_longer_than_the_walk_home_waits_keeps_its_home_and_gets_there(
         world: World, monkeypatch: pytest.MonkeyPatch) -> None:
-    real = World.search
+    real = world.search
 
-    def slow(self: World, *args: Any, **kwargs: Any) -> Iterator[Any]:  # (the room takes its time to find a floor)
+    def slow(*args: Any, **kwargs: Any) -> Iterator[Any]:  # (the room takes its time to find a floor)
         for _ in range(4000):  # (SPOTS_A_FRAME a frame: a second and more)
             yield None
-        yield from real(self, *args, **kwargs)
+        yield from real(*args, **kwargs)
 
-    monkeypatch.setattr(World, "search", slow)
+    monkeypatch.setattr(world, "search", slow)
     goblin = character(24, 3)
     window = room_of(world, goblin)
     it = attacker(goblin, window)
