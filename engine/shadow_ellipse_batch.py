@@ -66,7 +66,7 @@ def segments_for(width: float, height: float) -> int:
 
 
 def _gpu_refused() -> tuple[type[BaseException], ...]:
-    """What the GPU raises when it refuses a program, a buffer or a draw (as engine.surface_fx's)."""
+    """What the GPU raises when it refuses a program or a buffer (a draw only with MESH_GL_CHECK=1: engine.gl_checks; as engine.surface_fx's)."""
     from pyglet.gl import GLException  # noqa: PLC0415  # only reached when GL draws
 
     return (optional_arcade.arcade.gl.ShaderException, GLException)
