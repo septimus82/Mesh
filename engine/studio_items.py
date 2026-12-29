@@ -2,8 +2,9 @@
 
 One picker (``open_picker``, the right panel "pick_item"): a search box, the project's items with their pictures, and
 "+ New item", which makes one on the spot; the new item and what it was made for are one undo step. The rows that use
-it: a conversation answer's (takes, gives, costs gold, must have), a pickup's and a chest's (in Behaviours), and what the
-conversation tester pretends the player has.
+it: a conversation answer's (takes, gives, costs gold, must have), a pickup's, a chest's, a shop's (what, price, how many
+are left) and what an enemy drops (what or how much gold, how often, from how many to how many) in Behaviours, and what
+the conversation tester pretends the player has.
 
 Every edit is an ``engine.project_ops`` one through Studio's ``_edit``, or ``Project.add_item``. An entry a row can't
 show is named ("made in the file") and stays as it is; an entry that is shown keeps whatever else it holds. A number that
@@ -21,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from engine import project_ops as ops
 from engine.behaviours.dialogue import parse_counter_amounts
+from engine.combat_model import drop_odds
 from engine.prefabs import with_prefab
 from engine.project_data import DATA_FILES, ITEMS
 from engine.project_data import entries as entries_of
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
     from engine.studio_inspector import Rows
 
 Doc = dict[str, Any]
+Box = tuple[str, str, str, Callable[[str], object], int]  # (key, words before it, value, commit, width)
 LIMIT = 1_000_000  # (a bigger number is a slip of the keyboard, as for the items themselves)
 LABEL_W = 84  # an item row's label
 USE_TITLES = {"nothing": "Just an item", "heal": "Eat/drink", "weapon": "Weapon", "worn": "Worn"}
@@ -110,6 +113,38 @@ def gold_cost(choice: Doc) -> tuple[int, str]:
     return 0, f"It {' and '.join(s for s in said if s)} (set in the file or under Counts up). A number here sets both."
 
 
+def _number(value: Any, whole: bool = True) -> bool:
+    """Whether a file's ``value`` is a number a box can show (no true or false, nor one too big to be meant)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) <= 1e15 and (
+        not whole or float(value).is_integer())
+
+
+def stock_of(entry: Any) -> tuple[str, int, int | None] | None:
+    """``(item id, price, how many are left)`` of one thing a shop sells (None left: it never runs out); None when a row
+    can't show it."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("item_id"), str) or not entry["item_id"].strip():
+        return None
+    price, left = entry.get("price", 0), entry.get("quantity", -1)
+    if not _number(price) or price < 0 or not _number(left):
+        return None
+    return entry["item_id"].strip(), int(price), int(left) if left >= 0 else None
+
+
+def drop_of(entry: Any) -> tuple[str | int, float, int, int] | None:
+    """``(item id, or an amount of gold, chance in percent, fewest, most)`` of one thing dropped, as the game rolls it
+    (``combat_model.drop_odds``); None when a row can't show it."""
+    if not isinstance(entry, dict) or not all(_number(entry[key], key != "chance") for key in (
+            "chance", "quantity", "min_quantity", "max_quantity") if entry.get(key) not in (None, "")):
+        return None
+    chance, low, high = drop_odds(entry)
+    item, gold = entry.get("item_id"), entry.get("gold")
+    if isinstance(item, str) and item.strip() and gold is None and low >= 0:
+        return item.strip(), round(chance * 100, 4), low, high
+    if not item and gold is not None and _number(gold) and gold >= 0 and (low, high) == (1, 1):
+        return int(gold), round(chance * 100, 4), 1, 1
+    return None
+
+
 class ItemForms:
     def __init__(self, studio: Studio) -> None:
         self.studio = studio
@@ -146,6 +181,7 @@ class ItemForms:
         """Under a box's row: why what is typed in it was refused."""
         why = self.studio.why_refused(key)
         if why:
+            rows.anchor("refused")  # (Studio scrolls it into view)
             rows.add(self.studio._label(why, color=C_ERROR, size=9, width=width))
 
     def _whole(self, text: str, what: str, low: int = 1) -> int | None:
@@ -189,8 +225,8 @@ class ItemForms:
             self._warnings(rows, who, kind, *shown, width)
 
     def item_list(self, rows: Rows, label: str, read: Callable[[], Any], put: Callable[[list[Any]], bool], key: str,
-                  width: int, who: str, kind: str, shape: Shape = ANSWER) -> None:
-        """A list of items and how many of each: ``read`` is the list now, ``put`` writes another."""
+                  width: int, who: str, kind: str, shape: Shape = ANSWER, counted: bool = True) -> None:
+        """A list of items and (``counted``) how many of each: ``read`` is the list now, ``put`` writes another."""
         entries = _list_of(read(), shape)
         rest = entries or []
 
@@ -205,7 +241,8 @@ class ItemForms:
 
         for i, entry in enumerate(rest):
             self._entry_row(rows, label if i == 0 else "", _read(entry, shape), f"{key}_{i}", width, who, kind,
-                            pick=partial(change, i), amount=partial(change, i, None), remove=partial(change, i))
+                            pick=partial(change, i), amount=partial(change, i, None) if counted else None,
+                            remove=partial(change, i))
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self.studio._label("" if rest else label, color=C_MUTED, size=10, width=LABEL_W))
         if entries is None:
@@ -325,7 +362,7 @@ class ItemForms:
         shape = next((shape for name, shape, _how, _what in ops.ITEM_SETTINGS.get(behaviour, ()) if name == setting), None)
         if behaviour == "PickupCollectible" and setting == "item_amount":
             return True  # (beside its item)
-        if shape not in ("id", "holder"):
+        if shape in (None, "dialogue"):  # (a conversation has its own tab)
             return False
         target = entity["id"]
         if ops.setting_in_file(entity, behaviour, setting) is not None:
@@ -346,6 +383,22 @@ class ItemForms:
         if shape == "holder":
             self.item_list(rows, label, lambda: config().get(setting), partial(put, setting), key, width, "This object",
                            "gives", CHEST)
+            return True
+        if shape == "ids":
+            self.item_list(rows, label, lambda: config().get(setting), partial(put, setting), key, width, "This shop's list",
+                           "lists", counted=False)
+            if setting == "sell_whitelist":  # (Vendor.get_sellable_items: of what it sells, never anything else)
+                rows.add(self.studio._label("A shop only buys what it also sells above, for part of that price.", color=C_MUTED,
+                                            size=9, width=width))
+                stock = config().get("stock")
+                sold = {entry[0] for entry in map(stock_of, stock) if entry} if isinstance(stock, list) else set()
+                for bought in dict.fromkeys(e for e in _list_of(config().get(setting), ANSWER) or [] if isinstance(e, str)):
+                    if bought not in sold:
+                        rows.add(self.studio._label(f"{self.name(bought)} isn't for sale here, so this shop won't buy it.",
+                                                    color=C_WARN, size=9, width=width))
+            return True
+        if behaviour in ("Vendor", "DropTable"):
+            self._things(rows, label, lambda: config().get(setting), partial(put, setting), key, width, shop=behaviour == "Vendor")
             return True
         pickup = behaviour == "PickupCollectible"
         who = "This pickup" if pickup else "This chest"
@@ -372,6 +425,132 @@ class ItemForms:
         self._entry_row(rows, label, shown, key, width, who, "gives", pick=partial(put, setting),
                         amount=partial(put, "item_amount") if pickup else None, remove=clear)
         return True
+
+    # ---------------------------------------------------------------- a shop's stock, an enemy's loot
+    def _things(self, rows: Rows, label: str, read: Callable[[], Any], put: Callable[[list[Any]], bool], key: str, width: int,
+                *, shop: bool) -> None:
+        """What a shop sells, or what is dropped: two lines each, what it is and its numbers."""
+        studio, raw = self.studio, read()
+        entries = list(raw) if isinstance(raw, list) else []
+
+        def change(index: int, **fields: Any) -> bool:
+            """These fields of one thing (None: taken out), whatever else it holds kept; a new one at the end."""
+            now = list(read() or [])
+            old = now[index] if index < len(now) else {}
+            now[index:index + 1] = [{k: v for k, v in {**old, **fields}.items() if v is not None or k not in fields}]
+            if now == read():  # ("05": the number it had)
+                studio._rebuild()
+                return True
+            return put(now)
+
+        def now(index: int) -> Any:
+            held = read() or []
+            return held[index] if isinstance(held, list) and index < len(held) else None
+
+        def picked(index: int, item: str) -> bool:
+            return change(index, item_id=item)
+
+        def remove(index: int) -> None:
+            put([entry for i, entry in enumerate(read() or []) if i != index])
+
+        for i, entry in enumerate(entries):
+            title, name = label if i == 0 else "", f"{key}_{i}"
+            sold, dropped = stock_of(entry) if shop else None, None if shop else drop_of(entry)
+            what = sold[0] if sold else dropped[0] if dropped else None
+            if isinstance(what, int):
+                self._gold_row(rows, title, what, name, width, partial(change, i), partial(remove, i))
+            else:
+                self._entry_row(rows, title, None if what is None else (what, 1), name, width, "This shop" if shop else "This",
+                                "sells" if shop else "drops", pick=partial(picked, i), amount=None,
+                                remove=partial(remove, i))
+            if sold:
+                self._numbers(rows, name, width, [
+                    ("price", "price", str(sold[1]), partial(self._set_whole, partial(change, i), "price", "The price", 0), 52),
+                    ("left", "left", "unlimited" if sold[2] is None else str(sold[2]), partial(self._set_left, partial(change, i)), 84)])
+            elif dropped:
+                chance, low, high = dropped[1:]
+                boxes: list[Box] = [("chance", "chance %", f"{chance:g}", partial(self._set_chance, partial(change, i)), 44)]
+                if not isinstance(what, int):
+                    boxes += [("from", "from", str(low), partial(self._set_span, partial(now, i), partial(change, i), True), 36),
+                              ("to", "to", str(high), partial(self._set_span, partial(now, i), partial(change, i), False), 36)]
+                self._numbers(rows, name, width, boxes)
+                if chance == 0:
+                    rows.add(studio._label("A chance of 0 never drops.", color=C_WARN, size=9, width=width))
+        row = gui.UIBoxLayout(vertical=False, space_between=4)
+        row.add(studio._label("" if entries else label, color=C_MUTED, size=10, width=LABEL_W))
+        if raw and not isinstance(raw, list):
+            row.add(studio._label(IN_FILE.capitalize(), color=C_WARN, size=9, width=width - LABEL_W - 4 - 34))
+            row.add(studio._button("", partial(put, []), width=30, style=S_DANGER, icon="trash-2"))
+            rows.add(row)
+            return
+        new: Doc = {"price": 10} if shop else {"chance": 1.0}
+        row.add(studio._button("+ Another item" if entries else "+ Item", partial(
+            self.open_picker, f"{label.strip()}: which item?", lambda item: change(len(entries), item_id=item, **new)), width=120))
+        if not shop:
+            row.add(studio._button("+ Gold", lambda: change(len(entries), gold=5, chance=1.0), width=80))
+        rows.add(row)
+
+    def _gold_row(self, rows: Rows, label: str, gold: int, key: str, width: int, change: Callable[..., bool],
+                  remove: Callable[[], object]) -> None:
+        studio = self.studio
+        row = gui.UIBoxLayout(vertical=False, space_between=4)
+        row.add(studio._label(label, color=C_MUTED, size=10, width=LABEL_W))
+        row.add(studio._label("Gold", size=10, width=40))
+        row.add(studio._field(str(gold), partial(self._set_whole, change, "gold", "Gold", 1), width=width - LABEL_W - 4 - 34 - 44,
+                              key=f"{key}_gold", number=True))
+        row.add(studio._button("", remove, width=30, style=S_DANGER, icon="trash-2"))
+        rows.add(row)
+        self._refused(rows, f"{key}_gold", width)
+
+    def _numbers(self, rows: Rows, key: str, width: int, boxes: list[Box]) -> None:
+        """The second line of a thing sold or dropped: its boxes side by side."""
+        row = gui.UIBoxLayout(vertical=False, space_between=4)
+        row.add(self.studio._label("", size=10, width=30))
+        for name, words, value, commit, wide in boxes:
+            row.add(self.studio._label(words, color=C_MUTED, size=10, width=7 * len(words) + 4))
+            row.add(self.studio._field(value, commit, width=wide, key=f"{key}_{name}", number=True))
+        rows.add(row)
+        for name, *_rest in boxes:
+            self._refused(rows, f"{key}_{name}", width)
+
+    def _set_whole(self, change: Callable[..., bool], field: str, what: str, low: int, text: str) -> None:
+        number = self._whole(text, what, low)
+        if number is not None:
+            change(**{field: number})
+
+    def _set_left(self, change: Callable[..., bool], text: str) -> None:
+        """How many of it the shop has; empty (or its word) for no end of them."""
+        if text.strip().casefold() in ("", "unlimited"):
+            change(quantity=None)
+        elif text.strip().isdecimal() and 1 <= int(text) <= LIMIT:
+            change(quantity=int(text))
+        else:
+            self.studio._say("How many are left must be a whole number from 1 up, or empty: it never runs out.", ok=False)
+
+    def _set_chance(self, change: Callable[..., bool], text: str) -> None:
+        try:
+            chance = float(text.strip().removesuffix("%"))
+        except ValueError:
+            chance = -1.0
+        if 0 <= chance <= 100:  # (nan is neither)
+            change(chance=round(chance / 100, 6))
+        else:
+            self.studio._say("The chance must be a number from 0 to 100, like 12.5.", ok=False)
+
+    def _set_span(self, now: Callable[[], Any], change: Callable[..., bool], first: bool, text: str) -> None:
+        """From how many, or to how many, beside the other one as it is now (both typed one after the other arrive together,
+        "from" first). A "from" past the "to" takes it along, as the first of two boxes typed; a "to" below the "from" can't
+        be, and waits to be corrected. What was saved is said."""
+        number, dropped = self._whole(text, "How many", 0 if first else 1), drop_of(now())
+        if number is None or dropped is None:
+            return
+        _chance, low, high = dropped[1:]
+        if not first and number < low:
+            self.studio._say(f"It can't be from {low} to {number}: type a \"to\" of {low} or more, or a smaller \"from\".", ok=False)
+            return
+        low, high = (number, max(high, number)) if first else (low, number)
+        if change(quantity=None, min_quantity=low, max_quantity=high):
+            self.studio._say(f"It drops {low} to {high}." if low != high else f"It drops {low}.")
 
     # ---------------------------------------------------------------- the picker
     def open_picker(self, title: str, choose: Callable[[str], bool]) -> None:
