@@ -848,6 +848,9 @@ class InspectorMixin:
             "size", 1.0, 0.5, 1.5, "Flame size"), width=half, key="fire_size", number=True), width)
         rows.add(self._toggle("Smoke", bool(fire["smoke"]), lambda on: change(
             "Smoke rises from it." if on else "No smoke.", smoke=on), width))
+        self._labeled(rows, "Smoke amount (1: a campfire's, 3: a chimney's column)", self._field(
+            saved("smoke_amount"), number("smoke_amount", 1.0, 0.0, 4.0, "Smoke amount"),
+            width=half, key="fire_smoke_amount", number=True), width)
         rows.add(self._toggle("Sparks and embers", bool(fire["sparks"]), lambda on: change(
             "Sparks rise from it." if on else "No sparks or embers.", sparks=on), width))
         self._labeled(rows, "Light strength (0-3)", self._field(saved("light"), number(

@@ -30,7 +30,7 @@ COLOUR = (1.0, 0.56, 0.24)  # the light's: firelight
 STRENGTH = 1.8  # its intensity at strength 1 (the HD-2D template's lamps: 1.6)
 LIGHT_UP = 0.6  # m: the light stands this far above the logs (in the flames)
 DEFAULTS = {"enabled": True, "size": 1.0, "flame": True, "smoke": True, "light": 1.0, "light_radius": 192.0, "logs": True,
-            "sparks": True, "offset_x": 0.0, "offset_y": 0.0, "offset_up": 0.0}
+            "sparks": True, "smoke_amount": 1.0, "offset_x": 0.0, "offset_y": 0.0, "offset_up": 0.0}
 _KEYS = set(DEFAULTS)
 
 
@@ -51,6 +51,7 @@ class Fire:
     offset_x: float = 0.0  # m: where its light, sparks and smoke start, from where the object stands (not the logs and flames)
     offset_y: float = 0.0
     offset_up: float = 0.0  # m above it (a chimney's top)
+    smoke_amount: float = 1.0  # how much smoke (1: a campfire's wisp, up to 4: a chimney's column); ``smoke`` false: none
 
 
 def parse_fire(raw: Any, clamped: list[str] | None = None) -> Fire:
@@ -79,7 +80,7 @@ def parse_fire(raw: Any, clamped: list[str] | None = None) -> Fire:
 
     return Fire(v["enabled"], number("size", 0.5, 1.5), v["flame"], v["smoke"], number("light", 0.0, 3.0),
                 number("light_radius", 32.0, 1280.0), v["logs"], v["sparks"], number("offset_x", -50.0, 50.0),
-                number("offset_y", -50.0, 50.0), number("offset_up", -10.0, 100.0))
+                number("offset_y", -50.0, 50.0), number("offset_up", -10.0, 100.0), number("smoke_amount", 0.0, 4.0))
 
 
 def parse_edited(config: dict[str, Any], given: list[str]) -> Fire:

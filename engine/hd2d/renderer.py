@@ -2252,7 +2252,7 @@ class Hd2dRenderer:
             size = h.fire.size
             anchors.append((x / PIXELS_PER_METRE + h.fire.offset_x, y / PIXELS_PER_METRE + h.fire.offset_y,
                             fire_mod.base(h, self.ground_height) / PIXELS_PER_METRE + h.fire.offset_up,
-                            size if h.fire.smoke else -size, h.fire.sparks))
+                            size if h.fire.smoke else -size, h.fire.sparks, h.fire.smoke_amount))
         tx, ty = cam.target[0], cam.target[1]  # (more than the shader's anchors: the nearest the camera's)
         anchors.sort(key=lambda a: (a[0] - tx) ** 2 + (a[1] - ty) ** 2)
         if not anchors or self.fire_error is not None:

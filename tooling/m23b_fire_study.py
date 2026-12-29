@@ -655,7 +655,7 @@ def chimneys(out: Path) -> dict[str, Any]:
     (no logs, no flame, sparks and light 1 m up) adds to the night, and 20 chimneys' cost."""
     out.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {}
-    top = dict(CHIMNEY, offset_up=4.5)
+    top = dict(CHIMNEY, offset_up=4.5, smoke_amount=3.0)
     game = open_room(out, "chimney_day", fires=[(ROOF, top), (HIDDEN, dict(CHIMNEY))])
     try:
         game.step(240)  # (the smoke has risen by then)
@@ -694,9 +694,70 @@ def chimneys(out: Path) -> dict[str, Any]:
     return report
 
 
+BREEZE = {"speed": 3.0, "direction": 10.0, "gust": 0.3}
+
+
+def _flames_png(path: Path) -> None:
+    """Made-up art: a painted fire (a small heap of logs under three flames), 32 x 40 px."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (32, 40), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((3, 33, 29, 38), fill=(84, 52, 30, 255))
+    d.rectangle((6, 30, 26, 34), fill=(112, 70, 38, 255))
+    for x0, top, wide, colour in ((6, 14, 9, (204, 60, 24, 255)), (16, 8, 10, (226, 92, 30, 255)), (11, 18, 10, (244, 164, 52, 255))):
+        d.polygon([(x0, 31), (x0 + wide // 2, top), (x0 + wide, 31)], fill=colour)
+    d.polygon([(13, 31), (17, 22), (21, 31)], fill=(255, 226, 120, 255))
+    img.save(path)
+
+
+def column(out: Path) -> dict[str, Any]:
+    """The pictures the owner reads (E12, E35): a house with a crate on its roof standing for a chimney, its smoke (amount
+    3) clearly from the top, by day and at dusk, three seconds in; and a painted fire (an object with a picture of flames)
+    with light, sparks and smoke around it at dusk. Each is a fresh room."""
+    from engine import project_ops as ops
+
+    out.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {}
+    flue = dict(CHIMNEY, smoke_amount=4.0, offset_up=3.9)
+    for sun in ("noon", "evening"):
+        project = make_project(out, f"column_{sun}", wind=BREEZE, fires=[(ROOF, flue)])
+        path = project / ROOM
+        scene = json.loads(path.read_text(encoding="utf-8"))
+        scene = ops.set_hd2d_sun(scene, preset=sun)
+        scene["settings"]["hd2d"]["structures"].append({"id": "flue", "model": "assets/models/crate.glb", "x": ROOF[0] * PX,
+                                                        "y": ROOF[1] * PX, "elevation": 3.7 * PX, "scale": 0.5})
+        path.write_text(json.dumps(scene, indent=2) + "\n", encoding="utf-8")
+        game = HiddenGame(project, size=(1280, 720))
+        try:
+            game.load(ROOM)
+            game.step(30)
+            m20e.at(game, 3.0, ROOF[0], ROOF[1] + 2.5, z=3.5, distance=34.0).save(out / f"chimney_{sun}_3s.png")
+        finally:
+            game.close()
+    project = make_project(out, "painted", wind=BREEZE, fires=[(FIRE, {"logs": False, "flame": False, "light": 1.5,
+                                                                          "smoke_amount": 1.5, "offset_up": 0.8})])
+    (project / "assets").mkdir(exist_ok=True)
+    _flames_png(project / "assets" / "painted_fire.png")
+    path = project / ROOM
+    scene = json.loads(path.read_text(encoding="utf-8"))
+    scene = ops.set_hd2d_sun(scene, preset="evening")
+    next(e for e in scene["entities"] if e.get("name") == "Campfire 1")["sprite"] = "assets/painted_fire.png"
+    path.write_text(json.dumps(scene, indent=2) + "\n", encoding="utf-8")
+    game = HiddenGame(project, size=(1280, 720))
+    try:
+        game.load(ROOM)
+        game.step(30)
+        m20e.at(game, 3.0, FIRE[0], FIRE[1], z=0.5, distance=12.0).save(out / "painted_fire_evening_3s.png")
+        report["lamps"] = len(game.window.hd2d_renderer.lighting.extra_lamps)
+    finally:
+        game.close()
+    return report
+
+
 PHASES: dict[str, Callable[[Path], dict[str, Any]]] = {
     "look": look, "states": states, "light": light, "occlusion": occlusion, "perf": perf, "compare": compare,
-    "studio": studio, "export": export, "edges": edges, "chimneys": chimneys}
+    "studio": studio, "export": export, "edges": edges, "chimneys": chimneys, "column": column}
 
 
 def main() -> None:
