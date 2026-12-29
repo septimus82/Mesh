@@ -47,7 +47,7 @@ def saves(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _spoiled(rng: random.Random, data: dict[str, Any]) -> bytes:
     """A slot as it may be found: written by the game, by hand, by a newer version, half gone ..."""
-    how = rng.randrange(9)
+    how = rng.randrange(12)
     if how == 0:
         data["save_schema_version"] = 999
     if how == 1:
@@ -58,8 +58,14 @@ def _spoiled(rng: random.Random, data: dict[str, Any]) -> bytes:
         del data["meta"]
     if how == 4:  # (a text that looks like the meta, and an inner one)
         data["game_state"]["values"] = {"note": '\n  "meta": {"timestamp": "2099"}\n  }', "meta": {"timestamp": "2098"}}
+    if how == 9:  # (written again by another tool: an inner "meta" two spaces in)
+        return json.dumps({"aaa": {"meta": {"timestamp": "1970"}}, **data}, indent=1).encode()
     text = json.dumps(data, indent=2 if how != 5 else rng.choice((None, 1, 4)), sort_keys=how != 6)
     raw = text.encode()
+    if how == 10:  # (merged by hand: the last "meta" counts)
+        raw = raw.replace(b'{\n  "', b'{\n  "meta": {\n    "timestamp": "1970"\n  },\n  "', 1)
+    if how == 11:
+        raw = raw.replace(b'"timestamp": ', b'"deep": ' + b"[" * 100_000 + b"]" * 100_000 + b', "timestamp": ')
     if how == 7:
         raw = raw.replace(b"\n", b"\r\n")
     return raw[:rng.randrange(len(raw))] if how == 8 else raw
@@ -68,7 +74,7 @@ def _spoiled(rng: random.Random, data: dict[str, Any]) -> bytes:
 def test_continue_is_the_slot_that_loading_every_one_gives(saves: Path) -> None:
     good = (saves.parent / "made.json").read_text(encoding="utf-8")
     found = set()
-    for seed in range(60):
+    for seed in range(120):
         rng = random.Random(seed)
         for old in saves.glob("*.json"):
             old.unlink()
@@ -83,6 +89,33 @@ def test_continue_is_the_slot_that_loading_every_one_gives(saves: Path) -> None:
         assert manager.continue_save() == _old_way(manager), seed
         found.add(manager.continue_save())
     assert len(found) > 4, "none, the first, a later one ..."
+
+
+def test_with_one_time_inside_two_slots_the_files_own_time_decides(saves: Path) -> None:
+    good = (saves.parent / "made.json").read_bytes()
+    for newer in ("slot_a", "slot_b"):
+        for slot in ("slot_a", "slot_b"):
+            (saves / f"{slot}.json").write_bytes(good)  # (a slot file copied)
+            seconds = 1_700_000_000 + (slot == newer)
+            os.utime(saves / f"{slot}.json", (seconds, seconds))
+        assert Window(saves).save_manager.continue_save() == newer
+
+
+@pytest.mark.parametrize("how", ["inner meta", "two metas", "very deep"])
+def test_a_slot_not_written_as_the_game_does_is_loaded_to_know_its_time(saves: Path, how: str) -> None:
+    good = (saves.parent / "made.json").read_text(encoding="utf-8")
+    time = json.loads(good)["meta"]["timestamp"]
+    (saves / "older.json").write_text(good.replace(time, "2026-12-01"), encoding="utf-8", newline="\n")
+    newest = good.replace(time, "2026-12-09")
+    if how == "inner meta":
+        newest = json.dumps({"aaa": {"meta": {"timestamp": "1970"}}, **json.loads(newest)}, indent=1)
+    elif how == "two metas":
+        newest = newest.replace('{\n  "', '{\n  "meta": {\n    "timestamp": "1970"\n  },\n  "', 1)
+    else:  # (it can't be loaded: passed over)
+        newest = newest.replace('"timestamp": ', '"deep": ' + "[" * 100_000 + "]" * 100_000 + ', "timestamp": ')
+    (saves / "newest.json").write_text(newest, encoding="utf-8", newline="\n")
+    manager = Window(saves).save_manager
+    assert manager.continue_save() == _old_way(manager) == ("older" if how == "very deep" else "newest")
 
 
 def test_only_the_slot_it_gives_is_loaded(saves: Path, monkeypatch: pytest.MonkeyPatch) -> None:

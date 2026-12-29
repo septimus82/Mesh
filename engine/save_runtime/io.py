@@ -290,9 +290,11 @@ def saved_when(path: Path) -> tuple[str, int]:
     that isn't written so counts as the newest there is: it must be loaded to know."""
     try:
         raw, changed = path.read_bytes(), path.stat().st_mtime_ns
+        if not raw.startswith(b'{\n  "') or raw.count(b'\n  "meta":') != 1:  # (written again by hand or another tool)
+            raise ValueError("not written so")
         start = raw.index(b'\n  "meta": {') + len(b'\n  "meta": ')
         return str(json.loads(raw[start:raw.index(b"\n  }", start) + 4]).get("timestamp") or ""), changed
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return chr(0x10FFFF), 0
 
 
