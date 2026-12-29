@@ -212,8 +212,8 @@ class Project:
                     room = ops.ensure_entity_ids(raw, key)
                 ids = _ids(key, room)
             except (AttributeError, KeyError, OSError, TypeError, ValueError) as err:
-                raise ops.OpError(f"The room {self.label(key)} can't be read ({self.path(key)}: {err}). It was left as it is: "
-                                  "repair or restore that file.") from err
+                raise ops.OpError(f"The room {self.label(key)} can't be read. It was left as it is: repair or restore "
+                                  f"{self.path(key)}.") from err
             if path.is_file():
                 self._seen_on_disk[self.path(key)] = path.stat().st_mtime
             self.scenes[key] = room
