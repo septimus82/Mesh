@@ -22,7 +22,13 @@ from engine import project_ops as ops
 from engine.mcp_server import tools
 from engine.project_scaffold import create_project
 
-pytestmark = pytest.mark.fast
+pytestmark = pytest.mark.integration  # (one case of each rule is also marked fast: the lane every push waits for)
+
+
+def _one_fast(values: list[Any], chosen: Any) -> list[Any]:
+    """``values`` for a parametrize, the one ``chosen`` also marked fast: the family runs in full in the default suite (every CI
+    shard), and one case of it in the fast lane."""
+    return [pytest.param(v, marks=pytest.mark.fast) if v == chosen else v for v in values]
 
 ROOM = "packs/core_regions/scenes/start.json"
 PICTURE = "assets/placeholder.png"
@@ -128,7 +134,7 @@ INTERFACES: dict[str, Callable[[Path, str], Any]] = {
 }
 
 
-@pytest.mark.parametrize("label", sorted(INTERFACES))
+@pytest.mark.parametrize("label", _one_fast(sorted(INTERFACES), "inspect_entity"))
 def test_an_id_is_found_first_and_every_tool_reaches_the_same_object(tmp_path: Path, label: str) -> None:
     """The audit's case: the one the agent inspected is the one it deleted or edited, not another."""
     root = _project(tmp_path, "id_first", GUIDE, IMPOSTOR)
@@ -137,7 +143,7 @@ def test_an_id_is_found_first_and_every_tool_reaches_the_same_object(tmp_path: P
     assert INTERFACES[label](root, "Guide") == "guide"  # (a name only one object has)
 
 
-@pytest.mark.parametrize("label", sorted(INTERFACES))
+@pytest.mark.parametrize("label", _one_fast(sorted(INTERFACES), "inspect_entity"))
 def test_a_name_that_two_objects_have_is_refused_naming_both(tmp_path: Path, label: str) -> None:
     root = _project(tmp_path, "twins", TWIN_A, TWIN_B)
     before = _digest(root)
@@ -157,6 +163,7 @@ def test_a_name_that_is_another_objects_id_cannot_be_given(tmp_path: Path) -> No
     assert own["ok"]  # (its own id is no one else's)
 
 
+@pytest.mark.fast
 def test_the_one_rule_is_ops_find_by_ref() -> None:
     room = {"entities": [GUIDE, IMPOSTOR, TWIN_A, TWIN_B]}
     assert ops.find_by_ref(ops.entities(room), "guide")["id"] == "guide"
@@ -212,7 +219,7 @@ def _the_room_after(root: Path, how: str, operations: list[dict[str, Any]]) -> d
 HOWS = ["apply_ops, alone", "apply_ops, mixed batch", "AIOps", "proposal, accepted"]
 
 
-@pytest.mark.parametrize("how", HOWS)
+@pytest.mark.parametrize("how", _one_fast(HOWS, "apply_ops, alone"))
 def test_a_partial_change_keeps_the_rest_of_the_conversation(tmp_path: Path, how: str) -> None:
     """The audit's case: {"dialogue": {"speaker": "Captain"}} changed the speaker and erased every line."""
     root = _talker(tmp_path, "partial")
@@ -221,7 +228,7 @@ def test_a_partial_change_keeps_the_rest_of_the_conversation(tmp_path: Path, how
     assert dialogue == {**DIALOGUE, "speaker": "Captain"}
 
 
-@pytest.mark.parametrize("how", HOWS)
+@pytest.mark.parametrize("how", _one_fast(HOWS, "apply_ops, alone"))
 def test_objects_merge_at_every_depth_and_lists_are_replaced_whole(tmp_path: Path, how: str) -> None:
     root = _talker(tmp_path, "deep")
     patch = {"dialogue": {"nodes": {"root": {"text": "Welcome.", "choices": [{"id": "bye", "text": "Bye", "next": "who"}]},
@@ -246,6 +253,7 @@ def test_the_ways_to_make_one_change_leave_the_same_room(tmp_path: Path) -> None
     assert len(set(rooms)) == 1
 
 
+@pytest.mark.fast
 def test_set_behaviour_param_replaces_a_whole_setting_and_says_so() -> None:
     from engine import authoring
 
@@ -259,7 +267,7 @@ def test_set_behaviour_param_replaces_a_whole_setting_and_says_so() -> None:
     assert replaced["entities"][0]["behaviour_config"]["Dialogue"]["dialogue"] == {"speaker": "Captain"}
 
 
-@pytest.mark.parametrize("how", HOWS)
+@pytest.mark.parametrize("how", _one_fast(HOWS, "apply_ops, alone"))
 def test_several_settings_of_a_new_behaviour_in_one_batch(tmp_path: Path, how: str) -> None:
     """Two operations on an object that lacks Health: the second sees the first's behaviour (it was "already has Health")."""
     root = _talker(tmp_path, "health")
@@ -269,6 +277,7 @@ def test_several_settings_of_a_new_behaviour_in_one_batch(tmp_path: Path, how: s
     assert next(e for e in room["entities"] if e["id"] == "guide")["behaviours"].count("Health") == 1
 
 
+@pytest.mark.fast
 def test_a_batch_that_has_a_bad_setting_still_changes_nothing(tmp_path: Path) -> None:
     root = _talker(tmp_path, "atomic")
     before = _digest(root)
@@ -349,7 +358,7 @@ def _two_projects(tmp_path: Path) -> tuple[Path, Path]:
     return here, there
 
 
-@pytest.mark.parametrize("working_in", ["another project", "the project itself", "the folder above"])
+@pytest.mark.parametrize("working_in", _one_fast(["another project", "the project itself", "the folder above"], "the project itself"))
 @pytest.mark.parametrize("path_kind", ["relative", "absolute"])
 def test_validate_scene_checks_the_room_of_the_project_it_was_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                                     working_in: str, path_kind: str) -> None:
@@ -363,6 +372,7 @@ def test_validate_scene_checks_the_room_of_the_project_it_was_given(tmp_path: Pa
     assert clean["ok"] is True and clean["data"]["errors"] == []
 
 
+@pytest.mark.fast
 def test_validate_scene_reads_the_given_projects_assets_not_the_working_folders(tmp_path: Path,
                                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
     here, there = _two_projects(tmp_path)
@@ -413,6 +423,7 @@ def _entities_all(root: Path) -> list[dict[str, Any]]:
     return json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"]
 
 
+@pytest.mark.fast
 def test_a_proposal_pins_the_object_the_reference_meant_when_it_was_made(tmp_path: Path) -> None:
     """Studio open: the proposal keeps the id the reference resolved to then, so accepting it later reaches the same
     object, and the same one a tool that inspected it reached."""
@@ -433,7 +444,7 @@ SHARED_A = _person("shared", "Cook", "First cook.")
 SHARED_B = _person("shared", "Baker", "Second baker.")
 
 
-@pytest.mark.parametrize("label", sorted(INTERFACES))
+@pytest.mark.parametrize("label", _one_fast(sorted(INTERFACES), "inspect_entity"))
 @pytest.mark.parametrize("ref", ["shared", "Cook", "Baker"])
 def test_two_objects_with_one_id_are_refused_by_every_tool_and_say_how_to_go_on(tmp_path: Path, label: str, ref: str) -> None:
     root = _project(tmp_path, "same_id", SHARED_A, SHARED_B)
@@ -467,7 +478,7 @@ def _apply_once(how: str, root: Path, ops_: list[dict[str, Any]]) -> Any:
     return tools.apply_ops(ops_ + ([MIXED] if how == "mixed" else []), str(root))
 
 
-@pytest.mark.parametrize("how", ["alone", "mixed"])
+@pytest.mark.parametrize("how", _one_fast(["alone", "mixed"], "alone"))
 def test_a_setting_on_a_prefab_object_keeps_the_prefabs_other_settings(tmp_path: Path, how: str) -> None:
     root = _prefab_project(tmp_path, "prefab_set")
     out = _apply_once(how, root, [{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
@@ -477,7 +488,7 @@ def test_a_setting_on_a_prefab_object_keeps_the_prefabs_other_settings(tmp_path:
     assert config["once"] is True and config["dialogue"]["nodes"]["root"]["text"] == "Hello."
 
 
-@pytest.mark.parametrize("how", ["alone", "mixed"])
+@pytest.mark.parametrize("how", _one_fast(["alone", "mixed"], "alone"))
 def test_a_behaviour_added_to_a_prefab_object_keeps_the_prefabs(tmp_path: Path, how: str) -> None:
     root = _prefab_project(tmp_path, "prefab_add")
     out = _apply_once(how, root, [{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
@@ -486,6 +497,7 @@ def test_a_behaviour_added_to_a_prefab_object_keeps_the_prefabs(tmp_path: Path, 
     assert _entities(root)["elder_1"]["behaviours"] == ["Dialogue", "Health", "Wander"]
 
 
+@pytest.mark.fast
 def test_the_shared_player_is_not_written_over_through_a_room_file(tmp_path: Path) -> None:
     root = _project(tmp_path, "player")
     room = json.loads((root / ROOM).read_text(encoding="utf-8"))
@@ -504,7 +516,7 @@ def _own_dialogue_project(tmp_path: Path, name: str) -> Path:
                                      "dialogue": {"speaker": "Npc", "start": "root", "nodes": {"root": {"text": "Own."}}}})
 
 
-@pytest.mark.parametrize("how", ["alone", "mixed"])
+@pytest.mark.parametrize("how", _one_fast(["alone", "mixed"], "alone"))
 def test_a_partial_change_to_a_conversation_kept_on_the_object_keeps_the_rest(tmp_path: Path, how: str) -> None:
     root = _own_dialogue_project(tmp_path, f"own_{how}")
     out = _apply_once(how, root, [{"type": "edit_dialogue", "scene_path": ROOM, "entity_id": "npc",
@@ -514,6 +526,7 @@ def test_a_partial_change_to_a_conversation_kept_on_the_object_keeps_the_rest(tm
     assert said["speaker"] == "Captain" and said["nodes"]["root"]["text"] == "Own."  # nothing of it lost
 
 
+@pytest.mark.fast
 def test_a_null_inside_a_patch_is_refused_in_plain_words(tmp_path: Path) -> None:
     root = _project(tmp_path, "null", GUIDE)
     before = _digest(root)
@@ -522,6 +535,7 @@ def test_a_null_inside_a_patch_is_refused_in_plain_words(tmp_path: Path) -> None
     assert not out["ok"] and "null" in _text(out) and _digest(root) == before
 
 
+@pytest.mark.fast
 def test_validate_scene_fails_for_a_listed_room_whose_file_is_missing(tmp_path: Path) -> None:
     root = _project(tmp_path, "missing", GUIDE)
     (root / ROOM).unlink()
@@ -529,6 +543,7 @@ def test_validate_scene_fails_for_a_listed_room_whose_file_is_missing(tmp_path: 
     assert not out["ok"] and ROOM in _text(out)
 
 
+@pytest.mark.fast
 def test_validate_scene_on_a_room_that_is_a_list_says_so(tmp_path: Path) -> None:
     root = _project(tmp_path, "listroom", GUIDE)
     (root / ROOM).write_bytes(b"[]")
@@ -557,7 +572,7 @@ def _items_after(root: Path, how: str, changes: list[dict[str, Any]]) -> list[di
     return json.loads((root / ITEMS).read_text(encoding="utf-8"))["items"]
 
 
-@pytest.mark.parametrize("how", ["alone", "in a batch", "proposal, accepted"])
+@pytest.mark.parametrize("how", _one_fast(["alone", "in a batch", "proposal, accepted"], "alone"))
 def test_item_operations_give_the_same_items_whichever_way_they_run(tmp_path: Path, how: str) -> None:
     root = _project(tmp_path, f"items_{how[:2]}", GUIDE)
     first = _items_after(root, how, [{"op": "add_item", "name": "Apple", "use": "heal", "amount": 5, "description": "Red."}])
@@ -593,7 +608,7 @@ def _follow_the_message(tmp_path: Path, how: str) -> tuple[Path, int]:
     return root, second
 
 
-@pytest.mark.parametrize("how", ["ai", "file"])
+@pytest.mark.parametrize("how", _one_fast(["ai", "file"], "ai"))
 def test_the_way_out_the_refusal_names_works_in_one_step_and_loses_nothing(tmp_path: Path, how: str) -> None:
     root, second = _follow_the_message(tmp_path, how)
     ids = [e["id"] for e in json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"]]
@@ -604,6 +619,7 @@ def test_the_way_out_the_refusal_names_works_in_one_step_and_loses_nothing(tmp_p
     assert [e["name"] for e in left if e["id"] == "shared"] == ["Cook"] and "Baker" not in _text(left)
 
 
+@pytest.mark.fast
 def test_studios_delete_copy_and_move_are_refused_on_a_shared_id_and_change_nothing(tmp_path: Path) -> None:
     """Studio's operations are these functions (``Studio.delete_selected`` -> ``remove_entity``, copy -> ``find_entity``, a
     drag -> ``move_entity``): none may reach one of two objects with an id, or both."""
@@ -654,7 +670,7 @@ def _game_view(root: Path, entity_id: str) -> tuple[list[str], dict[str, Any], A
             words if isinstance(words, dict) else seen.get("dialogue"))
 
 
-@pytest.mark.parametrize(("op", "args", "target"), TARGETED, ids=[t[0] for t in TARGETED])
+@pytest.mark.parametrize(("op", "args", "target"), [pytest.param(*t, id=t[0], marks=[pytest.mark.fast] if t[0] == "add_line" else []) for t in TARGETED])
 @pytest.mark.parametrize("kind", ["prefab", "own words"])
 def test_an_operation_changes_only_what_it_was_asked_to_in_what_the_game_sees(
         tmp_path: Path, kind: str, op: str, args: dict[str, Any], target: str) -> None:
@@ -693,7 +709,7 @@ ADDERS = [  # every operation that can add a Dialogue to an object that has none
 ]
 
 
-@pytest.mark.parametrize(("op", "args"), ADDERS, ids=[a[0] for a in ADDERS])
+@pytest.mark.parametrize(("op", "args"), [pytest.param(*a, id=a[0], marks=[pytest.mark.fast] if a[0] == "add_behaviour" else []) for a in ADDERS])
 def test_adding_a_dialogue_to_an_object_with_words_of_its_own_keeps_them(tmp_path: Path, op: str, args: dict[str, Any]) -> None:
     mute = {"id": "mute_1", "name": "Mute", "x": 300, "y": 200, "sprite": PICTURE,
             "dialogue": {"speaker": "Mute", "lines": ["One.", "Two."]}}
@@ -709,6 +725,7 @@ def test_adding_a_dialogue_to_an_object_with_words_of_its_own_keeps_them(tmp_pat
     assert "One." in kept and "Two." in kept, kept  # (a later edit_dialogue doesn't erase the words either)
 
 
+@pytest.mark.fast
 def test_a_damaged_world_file_fails_the_validation_whatever_else_the_project_has(tmp_path: Path) -> None:
     root = _project(tmp_path, "damaged_world", GUIDE)
     (root / "cutscenes.json").write_bytes(b'{"cutscenes": []}')
@@ -735,6 +752,7 @@ def _written_words(root: Path) -> str:
     return _entities(root)["elder_1"]["behaviour_config"]["Dialogue"]["dialogue"]["nodes"]["root"]["text"]
 
 
+@pytest.mark.fast
 def test_a_prefab_file_changed_while_the_server_runs_is_read_again_by_the_authoring_path(tmp_path: Path) -> None:
     root = _prime_then_change_the_prefab(tmp_path, "reload_authoring")
     assert tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
@@ -742,6 +760,7 @@ def test_a_prefab_file_changed_while_the_server_runs_is_read_again_by_the_author
     assert _written_words(root) == "NEW"  # (not the words as first read)
 
 
+@pytest.mark.fast
 def test_a_prefab_file_changed_while_the_server_runs_is_read_again_by_the_file_path(tmp_path: Path) -> None:
     root = _prime_then_change_the_prefab(tmp_path, "reload_files")
     out = tools.apply_ops([{"type": "set_behaviour_params", "scene_path": ROOM, "entity_id": "elder_1",
@@ -750,6 +769,7 @@ def test_a_prefab_file_changed_while_the_server_runs_is_read_again_by_the_file_p
     assert _written_words(root) == "NEW"
 
 
+@pytest.mark.fast
 def test_a_damaged_prefab_file_is_answered_not_raised_and_plain_objects_still_work(tmp_path: Path) -> None:
     root = _prefab_project(tmp_path, "damaged_prefabs")
     (root / "assets" / "prefabs.json").write_bytes(b'[{"id": "elder"}]')
@@ -761,6 +781,7 @@ def test_a_damaged_prefab_file_is_answered_not_raised_and_plain_objects_still_wo
         assert out.get("ok") is False and "prefabs.json can't be read" in _text(out), out
 
 
+@pytest.mark.fast
 def test_the_summary_of_a_change_names_the_setting_asked_for(tmp_path: Path) -> None:
     root = _prefab_project(tmp_path, "summary")
     out = tools.apply_changes([{"op": "set_behaviour_params", "entity_id": "elder_1", "behaviour": "Dialogue",
@@ -770,6 +791,7 @@ def test_the_summary_of_a_change_names_the_setting_asked_for(tmp_path: Path) -> 
     assert len(out["summary"]) >= 3 and all(len(line) < 120 for line in out["summary"])  # (the settings one by one, not one cut-off block)
 
 
+@pytest.mark.fast
 def test_the_summary_never_hides_a_change_or_a_removal_behind_and_more(tmp_path: Path) -> None:
     from engine import authoring
 
@@ -786,6 +808,7 @@ def test_the_summary_never_hides_a_change_or_a_removal_behind_and_more(tmp_path:
     assert "n15" in lines[0] or any("n15" in line for line in lines[:1]), lines  # (what is taken away comes first)
 
 
+@pytest.mark.fast
 def test_studios_copy_says_why_when_two_objects_share_the_id() -> None:
     from types import SimpleNamespace
 
@@ -802,6 +825,7 @@ def test_studios_copy_says_why_when_two_objects_share_the_id() -> None:
 # --- six fixes no test noticed being undone (review r2: P2-5) -----------------------------------------------------
 
 
+@pytest.mark.fast
 def test_setting_the_whole_conversation_drops_the_stale_copy_kept_on_the_object(tmp_path: Path) -> None:
     root = _own_dialogue_project(tmp_path, "stale_copy")
     new = {"speaker": "Z", "start": "root", "nodes": {"root": {"text": "New."}}}
@@ -812,6 +836,7 @@ def test_setting_the_whole_conversation_drops_the_stale_copy_kept_on_the_object(
     assert "dialogue" not in entity and entity["behaviour_config"]["Dialogue"]["dialogue"] == new  # (one conversation)
 
 
+@pytest.mark.fast
 def test_removing_a_behaviour_from_a_prefab_object_keeps_the_prefabs_others(tmp_path: Path) -> None:
     root = _prefab_project(tmp_path, "remove_prefab")
     assert tools.apply_changes([{"op": "remove_behaviour", "entity_id": "elder_1", "behaviour": "Health"}], str(root))["ok"]
@@ -834,6 +859,7 @@ def test_a_relative_prefab_path_is_the_given_projects_not_the_working_folders(tm
     assert count() == before + 1
 
 
+@pytest.mark.fast
 def test_read_dialogue_shows_the_conversation_the_game_reads_when_there_are_two(tmp_path: Path) -> None:
     both = {"id": "npc", "name": "Npc", "x": 1, "y": 1, "sprite": PICTURE, "behaviours": ["Dialogue"],
             "dialogue": {"speaker": "Own", "start": "root", "nodes": {"root": {"text": "Own words."}}},
@@ -861,6 +887,7 @@ def test_mesh_plan_refuses_two_objects_of_one_name_and_changes_nothing(tmp_path:
     assert _digest(root) == before
 
 
+@pytest.mark.fast
 def test_mesh_plan_writes_the_lines_where_the_game_reads_them(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _project(tmp_path, "plan_where", GUIDE)  # (its conversation is in the Dialogue config: the game reads that first)
     _run_plan(root, monkeypatch, "Guide", ["Halt!"])
@@ -895,13 +922,14 @@ def _catalogue_ops_taking_an_object() -> set[str]:
     return {row["op"] for row in authoring.describe() if any(p["name"] == "entity_id" for p in row["params"])}
 
 
+@pytest.mark.fast
 def test_the_family_lists_every_operation_of_the_catalogue_that_takes_an_object() -> None:
     """A new operation that takes an object is refused here until it is added to PLAN (or EXEMPT, with its reason)."""
     assert _catalogue_ops_taking_an_object() - set(PLAN) - set(EXEMPT) == set()
     assert set(PLAN) <= _catalogue_ops_taking_an_object()
 
 
-@pytest.mark.parametrize("op", sorted(PLAN))
+@pytest.mark.parametrize("op", _one_fast(sorted(PLAN), "remove_trigger_zone"))
 @pytest.mark.parametrize("kind", ["prefab", "own words"])
 def test_no_operation_of_the_catalogue_loses_what_the_game_gives_an_object(tmp_path: Path, kind: str, op: str) -> None:
     args, removes = PLAN[op]
