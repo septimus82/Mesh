@@ -1072,7 +1072,7 @@ class Hd2dView:
                 row = _row()
                 for label, key, commit in items[start:start + 2]:
                     row.add(studio._label(label, color=C_MUTED, size=10, width=quarter))
-                    row.add(studio._field(key[1], commit, width=quarter, key=key[0]))
+                    row.add(studio._field(key[1], commit, width=quarter, key=key[0], number=True))
                 box.add(row)
 
         pairs([("m/s", ("wind_speed", f"{wind.speed:g}"),
@@ -1306,7 +1306,7 @@ class Hd2dView:
         def field(label: str, key: str, text: str, commit: Any) -> None:
             row = _row()
             row.add(studio._label(label, color=C_MUTED, size=10, width=118))
-            row.add(studio._field(text, commit, width=half, key=key))
+            row.add(studio._field(text, commit, width=half, key=key, number=True))
             rows.add(row)
 
         size = ops.hd2d_room_size(scene)
@@ -1320,9 +1320,9 @@ class Hd2dView:
             row = _row()
             row.add(studio._label("Width x depth (m)", color=C_MUTED, size=10, width=118))
             row.add(studio._field(str(form.get("width", size["width"])), lambda v: form.update(width=v),
-                                  width=(half - 2), key="grow_width"))
+                                  width=(half - 2), key="grow_width", number=True))
             row.add(studio._field(str(form.get("depth", size["depth"])), lambda v: form.update(depth=v),
-                                  width=(half - 2), key="grow_depth"))
+                                  width=(half - 2), key="grow_depth", number=True))
             rows.add(row)
             rows.add(self._button("Expand room", self.expand_room, "Grow the room's ground to this size (one undo "
                                   "step)", width=width))
@@ -1769,7 +1769,7 @@ class Hd2dView:
                                   ("Height (m)", "elevation", st.elevation / 32), ("Turn (degrees)", "rotation", st.rotation),
                                   ("Scale", "scale", st.scale)):
             studio._labeled(rows, label, studio._field(f"{value:g}", partial(self.set_metres, key),
-                                                       width=field_w, key=f"structure_{key}"), width)
+                                                       width=field_w, key=f"structure_{key}", number=True), width)
         third = (width - 8) // 3
         row = _row()
         row.add(self._button("Turn -90", lambda: self.nudge("Turned.", turn_deg=-90), "Turn it a quarter left", width=third))
