@@ -368,7 +368,7 @@ def settings_of(entity: Doc, *, room_bound: bool = False, names: Collection[str]
                 if _bound(str(name), str(key)) is room_bound:
                     out[f"{name}.{key}"] = copy.deepcopy(value)
     talk = out.get("Dialogue.dialogue")
-    if _own_speaker(entity, talk, names):
+    if isinstance(talk, dict) and _own_speaker(entity, talk, names):
         del talk["speaker"]  # (the object speaks for itself, as when nothing is said about it)
     return out
 
@@ -380,10 +380,10 @@ def names_of(tid: str, entry: Doc, rooms: Iterable[Doc]) -> frozenset[str]:
     return frozenset(e["name"] for e in every if isinstance(e.get("name"), str))
 
 
-def _own_speaker(entity: Doc, talk: Any, names: Collection[str]) -> bool:
+def _own_speaker(entity: Doc, talk: Doc, names: Collection[str]) -> bool:
     """Whether the speaker of this conversation is the object's own name, or that of another one made from the same template (a copy that was
     pasted, or placed as the second of its name, may still speak under that)."""
-    speaker = talk.get("speaker") if isinstance(talk, dict) else None
+    speaker = talk.get("speaker")
     return isinstance(speaker, str) and (speaker == entity.get("name") or speaker in names)
 
 
@@ -417,7 +417,8 @@ def apply_settings(entity: Doc, settings: Iterable[tuple[str, Any]], names: Coll
                 cfg.pop(key, None)
             else:
                 held, cfg[key] = cfg.get(key), copy.deepcopy(value)
-                if label == "Dialogue.dialogue" and isinstance(value, dict) and "speaker" not in value and _own_speaker(entity, held, names):
+                if label == "Dialogue.dialogue" and isinstance(value, dict) and "speaker" not in value and isinstance(held, dict) \
+                        and _own_speaker(entity, held, names):
                     cfg[key] = {"speaker": held["speaker"], **cfg[key]}
             config[name] = cfg
             entity["behaviour_config"] = config
