@@ -913,6 +913,7 @@ PLAN: dict[str, tuple[dict[str, Any], str | None]] = {  # (settings, the behavio
     "set_choice": ({"node_id": "root", "index": 0, "text": "x"}, None),
     "set_sound_emitter": ({"enabled": False}, None),
     "link_answer": ({"node_id": "root", "index": 0, "quest": "q", "step": "start"}, None),  # (the quests' file: engine.project_ops_quests)
+    "add_errand": ({"item": "old_key"}, None),  # (likewise)
 }
 SETUP: dict[str, list[dict[str, Any]]] = {
     "animation_use_picture": [{"op": "set_picture", "sprite": PICTURE}],
@@ -923,7 +924,9 @@ SETUP: dict[str, list[dict[str, Any]]] = {
     "link_answer": [{"op": "add_choice", "node_id": "root", "text": "Ask"}, {"op": "add_quest", "title": "Q", "steps": ["a"]}],
 }
 DATA_OPS = ("add_quest",)  # (operations of the project's data files: they name no object)
-EXEMPT = {"remove_entity": "deletes the object itself"}
+EXEMPT = {"remove_entity": "deletes the object itself",
+          "make_template": "only notes where the object came from (placed_from); its behaviours are untouched",
+          "update_template": "changes the template and its copies, never the object it reads (tests/test_project_data_templates.py)"}
 
 
 def _catalogue_ops_taking_an_object() -> set[str]:

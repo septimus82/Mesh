@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, List, Optional, Protocol, Sequence, Tuple
+from typing import Any, List, NamedTuple, Optional, Protocol, Sequence, Tuple
 
 from engine.geometry_tools import sanitize_poly
 from engine.swallowed_exceptions import _log_swallow
@@ -633,9 +633,12 @@ def collider_box(sprite: Any) -> Aabb | None:
     if not isinstance(collider, dict) or str(collider.get("kind", "") or "").strip().lower() != "box":
         return None
     if collider.get("auto"):  # a character's feet, whatever its picture and size are now
-        box = footprint(as_float(getattr(sprite, "width", 0.0), 0.0), as_float(getattr(sprite, "height", 0.0), 0.0))
+        line = feet_line(sprite)  # (one with a feet line: at its resting size, on that line)
+        size = line.rest if line else (as_float(getattr(sprite, "width", 0.0), 0.0), as_float(getattr(sprite, "height", 0.0), 0.0))
+        box = footprint(*size)
         return Aabb(as_float(getattr(sprite, "center_x", 0.0), 0.0) + box["offset_x"],
-                    as_float(getattr(sprite, "center_y", 0.0), 0.0) + box["offset_y"], box["w"], box["h"])
+                    as_float(getattr(sprite, "center_y", 0.0), 0.0) + box["offset_y"] + (line.rest_below if line else 0.0),
+                    box["w"], box["h"])
     w = as_float(collider.get("w", collider.get("width", 0.0)), 0.0)
     h = as_float(collider.get("h", collider.get("height", 0.0)), 0.0)
     if w <= 0.0 or h <= 0.0:
@@ -681,7 +684,8 @@ def entity_shape(sprite: Any) -> Aabb | Circle:
     cy = as_float(getattr(sprite, "center_y", 0.0), 0.0)
     w = as_float(getattr(sprite, "width", 0.0), 0.0)
     h = as_float(getattr(sprite, "height", 0.0), 0.0)
-    return Aabb(cx, cy, w, h)
+    line = feet_line(sprite)
+    return Aabb(cx, cy, *line.rest) if line else Aabb(cx, cy, w, h)
 
 
 def shape_aabb(shape: Aabb | Circle) -> Aabb:
@@ -704,11 +708,46 @@ def shapes_overlap(shape_a: Aabb | Circle, shape_b: Aabb | Circle) -> bool:
     return shape_a.intersection(shape_b) is not None
 
 
+class FeetLine(NamedTuple):
+    """An object's feet line (``feet_up``), in map px at its size now."""
+
+    stands: float  # y: where its feet are, whichever clip plays
+    below: float  # how much of the picture shown now lies below them
+    rest: tuple[float, float]  # its resting picture's width and height: what its automatic feet box is made for
+    rest_below: float  # how much of that lies below them
+
+
+def _rows(value: Any) -> float | None:
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return max(0.0, float(value)) if ok else None
+
+
+def feet_line(sprite: Any) -> FeetLine | None:
+    """For an object with ``feet_up`` (picture rows, before its scale, that lie below its feet); None for every other. Where
+    it stands comes from its resting picture (the Animator's idle clip; without an Animator the picture shown), so clips of
+    other sizes and other lines all have their feet on that spot. ``sprite.mesh_clip_feet`` (Animator): the resting frame's
+    width and height and the clip's own line or None, in rows. A line out of the picture counts as its nearest edge."""
+    data = getattr(sprite, "mesh_entity_data", None)
+    if not isinstance(data, dict) or (own := _rows(data.get("feet_up"))) is None:
+        return None
+    across, up = (abs(as_float(getattr(sprite, side, data.get("scale", 1.0)), 1.0)) for side in ("scale_x", "scale_y"))
+    shown = rest = (abs(as_float(getattr(sprite, "width", 0.0))), abs(as_float(getattr(sprite, "height", 0.0))))
+    clip, line = getattr(sprite, "mesh_clip_feet", None), None
+    if isinstance(clip, tuple):
+        rest, line = (clip[0] * across, clip[1] * up), _rows(clip[2])
+    rest_below = min(own * up, rest[1])
+    return FeetLine(as_float(getattr(sprite, "center_y", 0.0)) - rest[1] / 2 + rest_below,
+                    min((own if line is None else line) * up, shown[1]), rest, rest_below)
+
+
 def feet_y(sprite: Any) -> float:
     """Where a sprite stands (px): its ``bottom`` (the lowest non-transparent pixel of its frame: arcade's hit box), or,
     for an entity with ``"feet": "frame"``, the bottom edge of its whole frame, so empty rows under the feet (rising
     embers, a hovering effect) don't lift it and a sheet whose frames differ doesn't make it jitter. HD-2D draws,
-    shades, picks, anchors effects and wades from this one point."""
+    shades, picks, anchors effects and wades from this one point. One with a feet line (``feet_line``) stands on that."""
+    line = feet_line(sprite)
+    if line is not None:
+        return line.stands
     data = getattr(sprite, "mesh_entity_data", None)
     if isinstance(data, dict) and data.get("feet") == "frame":
         return as_float(getattr(sprite, "center_y", 0.0), 0.0) - abs(as_float(getattr(sprite, "height", 0.0), 0.0)) / 2

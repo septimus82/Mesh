@@ -870,6 +870,36 @@ class World:
                 return False
         return abs(z - end[2]) <= self.step
 
+    def ahead(self, x: float, y: float, z: float, dx: float, dy: float, reach: float) -> tuple[float, float]:
+        """What a picture's part below the feet meets, laid from (x, y) at ``z`` m along (dx, dy) (unit) as far as ``reach``
+        (engine.hd2d.below_feet): how steeply it must rise to clear the floors there (0: level), and how far the first wall or
+        solid is (``reach``: none), both found as ``line_clear`` finds them: step by step, a stair at a time. Unlike a blow it
+        goes out over a drop, level."""
+        ex, ey = x + dx * reach, y + dy * reach
+        walls = self.walls_near(min(x, ex), min(y, ey), max(x, ex), max(y, ey))
+
+        def stopped(near: float, far: float, floor: float, tops: list[tuple[float, Surface]]) -> bool:
+            return any(h > floor + self.step and s.solid for h, s in tops) or any(
+                w.lo[2] < floor + self.body and w.hi[2] > floor + self.step
+                and _segment_crosses(w, x + dx * near, y + dy * near, x + dx * far, y + dy * far) for w in walls)
+
+        rise, floor, near, n = 0.0, z, 0.0, max(4, math.ceil(reach / 0.25))
+        for i in range(1, n + 1):
+            far = reach * i / n
+            tops = self.heights_at(x + dx * far, y + dy * far)
+            if stopped(near, far, floor, tops):
+                clear = near
+                for _ in range(8):  # (halved to about a millimetre)
+                    middle = (clear + far) / 2
+                    if stopped(near, middle, floor, self.heights_at(x + dx * middle, y + dy * middle)):
+                        far = middle
+                    else:
+                        clear = middle
+                return rise, far
+            floor = max([floor, *(h for h, _s in tops if h <= floor + self.step)])
+            rise, near = max(rise, (floor - z) / far), far
+        return rise, reach
+
     def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:
         """How far the water under a feet box centred at (x, y) on a floor at ``h`` m is over the depth it may be
         waded to (m; at its middle and corners, the most; negative within it, -1e9 where no water with a limit is).
