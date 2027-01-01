@@ -620,6 +620,34 @@ class Project:
                     found.setdefault(str(view["name"]), []).append(label)
         return dict(sorted(found.items(), key=lambda pair: pair[0].casefold()))
 
+    def add_errand(self, entity_id: str, item: str, count: Any = 1, give: Any = None, give_count: Any = 1, gold: Any = 0,
+                   title: Any = None, room: str | None = None) -> str:
+        """Somebody (``room``: default the current one; ``entity_id``) asks the player to bring ``count`` of an ``item``
+        (an id or name) and pays with an item (``give``, ``give_count``), ``gold`` or thanks: the quest (its id is
+        returned; one step, ``title`` default "Bring <item>") and the conversation, as ordinary lines to rewrite: one
+        that asks ("I'll do it" starts the quest), one while the player is at it ("Here you are" needs and takes the
+        items, gives the pay and ends the quest), one of thanks. What the person said already stays: "Not now" and "Not
+        yet" lead to it. An opening with an answer a quest listens to stays before the errand's; their other openings
+        wait until it is done, and an errand of theirs that is there already comes first: said. "Only once" of the
+        conversation goes off, and an answer that gave something once becomes "Choice once": said. Refused: more than
+        can be carried, the player, words made in the file in a way Mesh can't change. One undo step, or nothing. See
+        ``engine.project_errands``."""
+        key = room or self.current
+        if key not in {k for k, _label, _path in self.rooms()}:
+            raise ops.OpError(f"There is no room '{key}'.")
+        from engine import project_errands  # noqa: PLC0415  (it is built from this class's own operations)
+
+        with self.transaction():
+            return project_errands.add(self, entity_id, item, count, give, give_count, gold, title, key)
+
+    def errand_of(self, quest: str) -> Any:
+        """The errand (``engine.project_errands.Errand``) the quest with this id is, or None: another kind of quest."""
+        from engine import project_errands  # noqa: PLC0415
+
+        broken = self.unreadable_rooms()
+        rooms = {key: self.scene(key) for key, _label, _path in self.rooms() if key not in broken}
+        return next((e for e in project_errands.errands_in(rooms, self.data_document(project_data.QUESTS)) if e.quest == quest), None)
+
     def conversation_answers(self) -> list[Doc]:
         """Every answer of every person's conversation in the rooms that can be read: ``{"room", "where" (the room's name),
         "entity_id", "who", "node_id", "index", "text", "id" (None: it has none)}``."""
@@ -634,14 +662,28 @@ class Project:
                         if talk["odd"].get((node, i)) != ["Choice"]:
                             own = choice.get("id")
                             found.append({"room": key, "where": label, "entity_id": str(entity.get("id")),
-                                          "who": str(entity.get("name") or "somebody"), "node_id": node, "index": i,
+                                          "who": str(with_prefab(entity).get("name") or "somebody"), "node_id": node, "index": i,
                                           "text": str(choice.get("text") or ""), "id": own if isinstance(own, str) else None})
         return found
 
-    def remove_quest(self, quest: str) -> None:
+    def remove_quest(self, quest: str, unlink: bool = False) -> None:
         """Remove a quest (its id or title). Refused, with the places, while an object still names it (a quest giver, a
-        hook...); a save of the game that has progress on it drops that progress when it loads."""
+        hook...) or an answer is linked to it; a save of the game that has progress on it drops that progress when it loads.
+        ``unlink``: the linked answers are let go first, and an errand's lines go with it (``add_errand``): the ones it made, with
+        their openings; what waited for it goes on without it."""
         packs = self._pack_quest_ids()
+        if unlink:
+            from engine import project_errands  # noqa: PLC0415
+
+            with self.transaction():
+                qid, _qkey, entry = ops.find_quest(self.data_document(project_data.QUESTS), quest, packs)
+                errand = self.errand_of(qid)
+                if errand is not None:
+                    project_errands.let_go(self, errand)
+                for step, starts, _cid in ops.linked_answers(entry):
+                    self.set_step_done(qid, "start" if starts else step)
+                self.remove_quest(qid)
+            return
         self._edit_data(project_data.QUESTS, lambda doc: (ops.remove_quest_from(doc, quest, self.quest_uses(doc, unread=True), packs), None))
 
     # --- templates (engine.project_ops_templates) -------------------------------------------------------

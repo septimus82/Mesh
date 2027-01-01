@@ -72,6 +72,7 @@ def test_a_quest_given_beaten_and_paid_made_with_clicks_then_played(opened: Any)
     d.button("Make it")
     assert "Say what the first step is: what the player has to do." in panel(d) and _quests(d) == before
     d.type_into("quest_first_step", "Beat the wolf")
+    assert not any(text.startswith("Say what the first") for text in panel(d))
     d.button("Make it")
     assert s.panel == "inspect" and "Starts Wolf Pelts" in forms.scrolled(d) and s.message == "New quest: Wolf Pelts."
     room = copy.deepcopy(s.project.scene())
@@ -293,6 +294,67 @@ def test_it_fits_the_smallest_window(opened: Any) -> None:
     assert ops.done_of(_quests(d)[-1]["stages"][0]) == ("defeated", "Wolf") and _quests(d)[-1]["reward"]["gold"] == 7
 
 
+def test_bring_me_something_filled_in_with_clicks_then_played(opened: Any) -> None:
+    d = opened([], [{**{k: v for k, v in HUNTER.items() if k not in ("behaviours", "behaviour_config")}}, SMITH])
+    s, k = d.studio, d.arcade.key
+    before = copy.deepcopy(s.project.scene())
+    d.button("Objects")
+    d.button("Quests...")
+    d.button("Bring me something...")
+    d.key(k.ESCAPE)
+    assert s.quest_forms.listing()
+    forms.resize(d, 480, 270)
+    d.button("Bring me something...")
+    beside(d, "Who asks", "Choose...")
+    forms.types(d, "hunt")
+    d.key(k.ENTER)
+    beside(d, "Wants", "Choose...")
+    forms.types(d, "Wolf Pelt")
+    d.button('+ Make "Wolf Pelt"')
+    d.button("Make it")
+    assert s.panel == "errand", "the new item is what they want"
+    d.type_into("errand_count", "200")
+    d.button("Make it")
+    assert "Only 99 Wolf Pelt can be carried, not 200. Ask for fewer, or change how many can be carried." in panel(d)
+    d.type_into("errand_count", "2")
+    assert not any(text.startswith("Only 99") for text in panel(d)) and s._focusable["errand_count"].text == "2"
+    d.type_into("errand_gold", "20")
+    beside(d, "Gives", "+ Item")
+    forms.types(d, "rusty")
+    d.key(k.ENTER)
+    forms.resize(d, 1280, 720)
+    d.button("Make it")
+    assert s.message == "Hunter asks for 2 x Wolf Pelt and gives Rusty Sword and 20 gold. Go to this answer: there the words are yours to change."
+    made_room = copy.deepcopy(s.project.scene())
+    d.key(k.Z, k.MOD_CTRL)
+    assert s.project.scene() == before and not any(q["id"].startswith("bring") for q in _quests(d)), "one undo step"
+    d.key(k.Y, k.MOD_CTRL)
+    assert s.project.scene() == made_room
+    d.button("Go to this answer")
+    assert (s.selected, s.dlg_line, s.dlg_choice) == ("hunter", "root", 0)
+
+    with Game(d) as game:
+        from engine.inventory import get_or_create_inventory
+
+        bag = get_or_create_inventory(d.window.game_state_controller.state.values)
+        game.use("Hunter")
+        assert game.answers() == {"I'll do it": True, "Not now": True}
+        game.answer("I'll do it")
+        game.step(5)
+        game.use("Hunter")
+        assert game.answers() == {"Here you are": False, "Not yet": True}, "they have no pelts yet"
+        game.answer("Not yet")
+        bag.add_item("wolf_pelt", 2)
+        game.use("Hunter")
+        game.answer("Here you are")
+        game.step(5)
+        assert game.bag() == {"rusty_sword": 1} and float(d.window.get_counter("gold")) == 20
+        assert d.window.quest_manager._ensure_state("bring_2_x_wolf_pelt")["status"] == "completed"
+        game.press(k.E)
+        game.use("Hunter")
+        assert (d.window.ui_controller.dialogue_box._current_entry or {}).get("text") == "Thank you!" and not game.answers()
+
+
 def test_a_flag_is_picked_from_a_list_however_many_quests_there_are(opened: Any) -> None:
     d = opened([], [HUNTER, {"id": "gate", "name": "Gate", "x": 100, "y": 100, "behaviours": ["ConditionalActivator"], "behaviour_config": {
         "ConditionalActivator": {"require_flags": ["gate_open"]}}}])
@@ -316,8 +378,64 @@ def test_a_flag_is_picked_from_a_list_however_many_quests_there_are(opened: Any)
         d.key(k.ENTER)
         assert s._focusable["choice_req"].text == "dusk"
         beside(d, "Requires flags", "Pick")
+        forms.types(d, "my flag")
+        d.button('+ Make "my flag"')
+        assert s.panel == "inspect" and not s.message_ok and s._focusable["choice_req"].text == "dusk", "no name for a flag: said"
+        beside(d, "Requires flags", "Pick")
+        forms.types(d, "dawn")
+        d.button('+ Make "dawn"')
+        assert s._focusable["choice_req"].text == "dusk, dawn"
+        d.type_into("choice_req", "dusk")
+        beside(d, "Requires flags", "Pick")
         d.key(k.ESCAPE)
         d.key(k.ESCAPE)
         assert s.panel == "inspect" and s._focusable["choice_req"].text == "dusk"
         d.type_into("choice_req", "")
         s.select(None)
+
+
+def test_somebody_who_already_talks_gets_an_errand_and_nothing_old_breaks(opened: Any) -> None:
+    """The Smith ends the Hunter's quest and once gave a potion: given an errand, both are as they were (played)."""
+    from tests.test_studio_errand import PARCEL, _smith
+
+    smith = {**_smith(require_flags=["parcel_on"], forbid_flags=["parcel_off"]), "x": 520, "y": 240, "sprite": PICTURE, "tag": "npc"}
+    d = opened([], [smith])
+    s = d.studio
+    s.project.data_document(QUESTS)["quests"].append({**copy.deepcopy(PARCEL), "reward": {"set_flags": {"parcel_off": True}}})
+    s._reload()
+    s.select("smith")
+    d.button("Objects")
+    d.button("Quests...")
+    d.button("Bring me something...")
+    beside(d, "Wants", "Choose...")
+    d.type_into("item_search", "rusty")
+    d.type_into("errand_gold", "5")
+    d.button("Make it")
+    assert s.message == "Smith asks for Rusty Sword and gives 5 gold. Go to this answer: there the words are yours to change."
+    note = " ".join(panel(d))
+    assert "first, where that applies: a quest waits for an answer there." in note and "'Thirsty', 'Yes' are \"Choice once\" now." in note
+    with Game(d) as game:
+        def text() -> str:
+            return str((d.window.ui_controller.dialogue_box._current_entry or {}).get("text"))
+
+        game.use("Smith")
+        assert text() == "You come from the hunter?", "the parcel's end is still asked for"
+        game.answer("Yes")
+        game.step(5)
+        assert d.window.quest_manager._ensure_state("parcel")["status"] == "completed" and game.bag() == {"rusty_sword": 1}
+        for visit in range(3):
+            game.use("Smith")
+            assert text() == "Can you bring me Rusty Sword? I'll give you 5 gold."
+            game.answer("Not now")
+            assert text() == "Hot work." and game.answers()["Thirsty"] is (visit == 0)
+            game.answer("Thirsty" if visit == 0 else "Bye")
+            game.step(5)
+        assert game.bag() == {"rusty_sword": 1, "healing_potion": 1} and float(d.window.get_counter("gold")) == 50
+        game.use("Smith")
+        game.answer("I'll do it")
+        game.step(5)
+        game.use("Smith")
+        game.answer("Here you are")
+        game.step(5)
+        assert game.bag() == {"healing_potion": 1} and float(d.window.get_counter("gold")) == 55
+        assert d.window.quest_manager._ensure_state("bring_rusty_sword")["status"] == "completed"

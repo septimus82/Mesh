@@ -16,7 +16,7 @@
    "engine.project_ownership", "engine.editor.project_ownership", "mesh_cli.write_guard"]},
   {"name": "authoring", "title": "Authoring operations", "modules": [
    "engine.authoring", "engine.authoring_session", "engine.project_ops", "engine.project_ops_*", "engine.ai_ops",
-   "engine.studio_project", "engine.project_save", "engine.project_data", "engine.ai_history", "engine.ai_audit", "engine.ai_bundle",
+   "engine.studio_project", "engine.project_save", "engine.project_data", "engine.project_errands", "engine.ai_history", "engine.ai_audit", "engine.ai_bundle",
    "engine.provenance", "engine.tooling.plan_*", "engine.scene_runtime.authoring", "engine.scene_runtime.authoring.*"]},
   {"name": "studio", "title": "Mesh Studio", "modules": [
    "engine.studio*"], "except": [

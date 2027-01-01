@@ -4,11 +4,12 @@ the "Quest" row of a conversation's answer.
 One list (``picker``, the right panel "quest_pick", a ``SearchList``) serves the quests, the answers
 of every conversation, who can be defeated, and what an answer may do for a quest. A quest's form (the panel "quest") has its
 title, how it starts, its steps (one open at a time: its title, what the log says, what finishes it), and what it pays.
+"Bring me something..." (the panel "errand") asks who wants what and what they give for it, and makes the quest and the talk.
 
-An answer that starts a quest or finishes a step is linked (``Project.link_answer``): the same link is made from the quest and
-from the conversation. Every edit is ``Project``'s ``add_quest``, ``set_quest``, ``remove_quest``, ``link_answer`` or
-``set_step_done`` (what an AI's edits run), one undo step, also where a room and the quests change together. What the file holds in a way a form can't
-show is named and kept; quests packs bring are shown and not changed.
+An answer that starts a quest or finishes a step is linked (``Project.link_answer``): the same link is made from the quest
+and from the conversation. Every edit is ``Project``'s ``add_quest``, ``set_quest``, ``remove_quest``, ``link_answer`` or
+``set_step_done``, ``add_errand`` (what an AI's edits run), one undo step, also where a room and the quests change together.
+What the file holds in a way a form can't show is named and kept; quests packs bring are shown and not changed.
 
 Owned by the Studio (``Studio.quest_forms``); the Studio members it uses are pinned in ``tests/test_studio_units.py``.
 """
@@ -21,7 +22,8 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from engine import project_ops as ops
-from engine.project_data import QUESTS
+from engine.prefabs import with_prefab
+from engine.project_data import ITEMS, QUESTS
 from engine.studio_inspector import _short
 from engine.studio_lists import Option, SearchList
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, gui
@@ -55,6 +57,7 @@ class QuestForms(SearchList):
     def __init__(self, studio: Studio) -> None:
         self.studio = studio
         self._list_in("quest_pick", "quest_search")
+        self.errand: Doc | None = None  # "Bring me something" being filled in: {"who", "item", "count", "give", "gold", "why"}
         self.quest: str | None = None  # the quest whose form is open (its id), and the pack it is from
         self.pack: str | None = None
         self.step: int | None = None  # its open step
@@ -105,7 +108,7 @@ class QuestForms(SearchList):
         self.asking, asked = None, self.asking
         if asked is not None and asked[4] == self.studio.project.revision:
             self.studio._rebuild()
-        elif self.studio.panel == "quest":
+        elif self.studio.panel in ("quest", "errand"):
             self._list_again()
         else:
             super().leave()
@@ -120,6 +123,10 @@ class QuestForms(SearchList):
         rows.add(self.studio._label("New quest", bold=True, size=12, width=width))
         self._new_quest(rows, self.new, width)
 
+    def _own_buttons(self, rows: Rows, width: int) -> None:
+        if self.listing():
+            rows.add(self.studio._button("Bring me something...", self._open_errand, width=width))
+
     # ---------------------------------------------------------------- the quests
     def _quest_options(self) -> list[Option]:
         lines = sorted((Option(self._title(qid), partial(self.open_quest, qid)) for qid, _entry in self._own()), key=lambda o: o.text.casefold())
@@ -130,7 +137,7 @@ class QuestForms(SearchList):
 
     def open_quests(self) -> None:
         """The Quests button: every quest, or (it is a switch, as Items is) closed again."""
-        if self.listing() or self.studio.panel == "quest":
+        if self.listing() or self.studio.panel in ("quest", "errand"):
             self.pick = None
             self._back()
             self.studio._rebuild()
@@ -160,9 +167,9 @@ class QuestForms(SearchList):
     def _new_quest(self, rows: Rows, form: Doc, width: int) -> None:
         studio = self.studio
         rows.add(studio._label("Title", color=C_MUTED))
-        rows.add(studio._field(form["title"], lambda text: form.update(title=text, why=""), width=width, key="quest_title"))
+        rows.add(studio._field(form["title"], partial(self._typed_in, form, "title"), width=width, key="quest_title"))
         rows.add(studio._label("The first step (like: Bring the pelts)", color=C_MUTED))
-        rows.add(studio._field(form["step"], lambda text: form.update(step=text, why=""), width=width, key="quest_first_step"))
+        rows.add(studio._field(form["step"], partial(self._typed_in, form, "step"), width=width, key="quest_first_step"))
         if form["why"]:
             rows.anchor("refused")
             rows.add(studio._label(form["why"], color=C_ERROR, size=9, width=width))
@@ -201,6 +208,107 @@ class QuestForms(SearchList):
         else:
             self.note = (_at(form["link"]), self.note[1], self.note[2]) if self.note else None
         studio._after_change(f"New quest: {self._title(made[0])}.")
+
+    # ---------------------------------------------------------------- "Bring me something"
+    def _people(self) -> list[Answer]:
+        """Everybody who can ask for something: they talk already, or are a person."""
+        project, found = self.studio.project, []
+        unread = project.unreadable_rooms()
+        for key, label, _path in project.rooms():
+            for entity in ops.entities(project.scene(key)) if key not in unread else ():
+                view = with_prefab(entity)
+                if view.get("tag") == "npc" or "Dialogue" in ops.entity_behaviours(view):
+                    found.append(Answer(key, label, str(entity.get("id")), str(view.get("name") or "somebody"), "", 0, ""))
+        return found
+
+    def _open_errand(self) -> None:
+        self.last, self.pick = (self.query, self.studio.panel_scroll), None
+        here = (self.studio.project.current, self.studio.selected)
+        self.errand = {"who": next((p for p in self._people() if (p.room, p.entity_id) == here), None), "item": None, "count": "1", "give": None,
+                       "gold": "", "why": ""}
+        self.studio.panel, self.studio.panel_scroll = "errand", 0
+        self.studio._rebuild()
+        self.studio._say("Say who asks for what, then click Make it. Esc goes back.")
+
+    def errand_form(self, rows: Rows, width: int) -> None:
+        studio, form = self.studio, self.errand or {}
+        rows.add(studio._label("Bring me something", bold=True, size=12, width=width))
+        rows.add(studio._label("Somebody asks for a thing and gives something for it. Mesh makes the quest and the talk; the words are yours to "
+                               "change.", color=C_MUTED, size=9, width=width))
+        who = form.get("who")
+        self._pair(rows, "Who asks", f"{who.who}, {who.where}" if who else "Choose...", self._choose_who, width, None, active=not who)
+        for label, key in (("Wants", "item"), ("Gives", "give")):
+            held = form.get(key)
+            self._pair(rows, label, studio.item_forms.name(held) if held else "Choose..." if key == "item" else "+ Item", partial(self._choose_thing, key),
+                       width, partial(self._fill_in, give=None) if held and key == "give" else None, active=key == "item" and not held)
+            box, words = ("count", "How many") if key == "item" else ("gold", "and gold")
+            line = gui.UIBoxLayout(vertical=False, space_between=4)
+            line.add(studio._label(words, color=C_MUTED, size=10, width=LABEL_W))
+            line.add(studio._field(str(form.get(box, "")), partial(self._typed_in, form, box), width=80, key=f"errand_{box}", number=True))
+            rows.add(line)
+        if form.get("why"):
+            rows.anchor("refused")
+            rows.add(studio._label(form["why"], color=C_ERROR, size=9, width=width))
+        row = gui.UIBoxLayout(vertical=False, space_between=6)
+        row.add(studio._button("Make it", self._make_errand, width=110, style=S_ACTIVE))
+        row.add(studio._button("Back", self.leave, width=80))
+        rows.add(row)
+
+    def _typed_in(self, form: Doc, box: str, text: str) -> None:
+        """A box of a form that is only made at "Make it": why it wasn't made goes as soon as something else is typed."""
+        said = form["why"]
+        form.update({box: text, "why": ""})
+        if said:
+            self.studio._rebuild()
+            self.studio._say("Changed. Click Make it when it is all there.")
+
+    def _fill_in(self, **chosen: Any) -> bool:
+        if self.errand is not None:
+            self.errand.update(chosen, why="")
+        self.studio._rebuild()
+        return True
+
+    def _choose_who(self) -> None:
+        self.open_list("Who asks for it?", lambda: [Option(f"{p.who}, {p.where}", partial(self._fill_in, who=p)) for p in self._people()],
+                        empty="Nobody is there yet: put a person in a room first (Objects, Person).")
+
+    def _choose_thing(self, key: str) -> None:
+        self.studio.item_forms.open_picker("What do they want?" if key == "item" else "What do they give for it?",
+                                           lambda item: self._fill_in(**{key: item}))
+
+    def _make_errand(self) -> None:
+        """The quest and the talk, one undo step; what can't work is said, and the form stays."""
+        studio, form = self.studio, self.errand
+        if form is None:
+            return
+        made: list[str] = []
+
+        def number(box: str, words: str) -> int:
+            try:
+                return int(form[box].strip() or 0)
+            except ValueError:
+                raise ops.OpError(f"{words} must be a whole number, like 5.") from None
+
+        def make() -> None:
+            who = form["who"]
+            if who is None:
+                raise ops.OpError("Choose who asks for it.")
+            if form["item"] is None:
+                raise ops.OpError("Choose what they want.")
+            made.append(studio.project.add_errand(who.entity_id, form["item"], number("count", "How many"), form["give"],
+                                                  gold=number("gold", "Gold"), room=who.room))
+
+        why = self._run(make)
+        if why:
+            form["why"], studio._scroll_to = why, "refused"
+            studio._rebuild()
+            studio._say(why, ok=False)
+            return
+        note = self.note
+        self.open_quest(made[0])
+        self.errand, self.note = None, note
+        said = studio.project.errand_of(made[0]).words(studio.project.data_document(ITEMS).get("items") or [])
+        studio._after_change(f"{said}. Go to this answer: there the words are yours to change.")
 
     # ---------------------------------------------------------------- edits
     def _run(self, change: Callable[[], object]) -> str:
@@ -665,19 +773,18 @@ class QuestForms(SearchList):
         if not answers:
             self._delete_now()
             return
-        many = len(answers) > 1
+        many, errand = len(answers) > 1, self.studio.project.errand_of(str(self.quest))
+        if errand is not None and errand.made:
+            lines = ", ".join(f"\"{_short(text, 40)}\"" for text in errand.made.values())
+            self._ask("delete", f"{errand.who} asks for it. The quest goes, and what {errand.who} says for it, with the words you gave it: {lines}.",
+                      "Delete it", self._delete_now)
+            return
         self._ask("delete", f"{' and '.join(answers)} {'are' if many else 'is'} linked to it. The quest goes, the answer{'s stay' if many else ' stays'}, "
                   "linked to nothing.", "Delete it", self._delete_now)
 
     def _delete_now(self) -> None:
         title, qid = self._title(str(self.quest)), str(self.quest)
-
-        def delete() -> None:
-            for step, starts, _cid in ops.linked_answers(self._entry() or {}):  # (they let go first: what else names it still keeps it)
-                self.studio.project.set_step_done(qid, "start" if starts else step)
-            self.studio.project.remove_quest(qid)
-
-        if self._change("delete", "", delete):
+        if self._change("delete", "", lambda: self.studio.project.remove_quest(qid, unlink=True)):
             self._list_again()
             self.studio._rebuild()  # (no box has the keyboard: Ctrl+Z brings it back)
             self.studio._say(f"Deleted {title}. Undo brings it back.")
@@ -762,7 +869,7 @@ class QuestForms(SearchList):
             answer.entity_id, answer.node_id, answer.index, None, room=answer.room))
 
     # ---------------------------------------------------------------- the flags there are, the quests' in words
-    def pick_flag(self, text: str, commit: Callable[[str], object], key: str | None) -> None:
+    def pick_flag(self, text: str, commit: Callable[[str], object], key: str) -> None:
         """"Pick" beside a box of flags (``key``, holding ``text``): one more of the flags the rooms use, or of those a quest sets."""
         studio, current = self.studio, [n.strip() for n in text.split(",") if n.strip()]
 
@@ -771,11 +878,19 @@ class QuestForms(SearchList):
             studio._rebuild()
 
         def options() -> list[Option]:
-            known = [*((name, name) for name in studio._flag_uses()), *self.flag_words()]
+            quests = self.flag_words()
+            known = [*((name, name) for name in studio._flag_uses() if name not in {flag for _words, flag in quests}), *quests]
             return [Option(words, partial(commit, ", ".join([*current, name])), also=name) for words, name in known if name not in current] + [
                 Option("New flag... (type it in the box)", type_it)]
 
-        self.open_list("Which flag?", options)
+        def new() -> None:
+            name = " ".join(self.query.split())
+            self._back()
+            type_it()
+            if name:
+                commit(", ".join([*current, name]))
+
+        self.open_list("Which flag?", options, new=("+ New flag", new))
 
     def flag_words(self) -> list[tuple[str, str]]:
         """``("Wolf Pelts is started", "wolf_pelts_started")`` and "is finished", for every flag a quest sets (the flag's name

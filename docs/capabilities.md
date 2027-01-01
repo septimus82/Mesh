@@ -595,7 +595,7 @@ without a line here.
   would drop, a negative or non-finite amount, a title with a line break and a flag name with a space are refused;
   `remove_quest` is refused, with the places, while an object names the quest (`QuestGiver`, `QuestHook`,
   `QuestProgressOnEvent`, a counter hook: `QUEST_SETTINGS`), an object's event filter or another quest's step does, or an
-  answer is linked to it (the old AI delete tool, with Studio closed, refuses the same).
+  answer is linked to it, unless `unlink` is true: then those answers are let go first (the old AI delete tool, with Studio closed, refuses the same).
   `set_quest` taking steps away says what happens to a player at them. Quests packs bring are listed (`pack`, `readonly`) and refused for
   any change. A quest step or an object's event filter that names an item (`item_id` in what the event carries, or the value of a
   `payload_field` of it) counts as a use of that item: it keeps `remove_item` from removing it and an item that isn't there
@@ -649,6 +649,17 @@ without a line here.
   one back (and while a room's file can't be read: "Village: can't be read"). A change of what it is for says first what the item would lose (its healing, where it is worn). **More** has the
   description, names what else the file holds for it (bonuses, layers, tags: kept, changed only in the file) and its id, which never
   changes. The same edits as `add_item`, `set_item` and `remove_item`; looking changes nothing.
+- **Bring me something** - Studio, **Quests...**, **Bring me something...**: who asks, what they want and how many, what they give (an item, gold, or only
+  thanks). Mesh makes the quest and the talk in one undo step: a line that asks ("I'll do it" starts the quest), one while the player is at it
+  ("Here you are" needs and takes the things, gives the pay and ends the quest) and one of thanks, all ordinary lines to rewrite. What the person
+  said before stays: "Not now" and "Not yet" lead to it, and after the quest it is what they say. An opening of theirs with an answer a quest waits for
+  comes before the errand; their other openings wait until it is done, and a second errand until the first is: both are said. "Only once" of the talk goes
+  off, and an old answer that gave something once becomes "Choice once": said. Deleting such a quest names the lines made for it and takes them along (one
+  given other answers stays); what waited for it goes on. For AIs and the CLI: `add_errand` (`entity_id, item, count, give, give_count, gold, title, room`),
+  which returns the quest's id, and `remove_quest` with `unlink` true. A proposal says "Al asks for 2 x Wolf Pelt and gives 5 gold". Refused: more than can
+  be carried, an item that isn't there, the player, words made in the file in a way Mesh can't change (`dialogue_text`, `lines`, settings beside the
+  behaviour), somebody whose opening a quest waits for always applies. Limit: an opening for a quest
+  that is started, without "and not set" for the finished one, goes on hiding the errand after that quest: said, with the way out.
 - **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;
   no id is typed: a conversation choice's Takes, Gives and Must have (how many of each) and Costs gold; `PickupCollectible`
   (with how many), `RewardChest` and `InventoryHolder` in the Behaviours tab; what a `Vendor` sells (item, price, how many are

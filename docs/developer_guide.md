@@ -466,6 +466,9 @@ help"), then **Quest** > **None** > **+ New quest**: a title, and what there is 
 next one, and what the player gets at the end. To have the person say something else once the quest runs: **+ Opening**,
 **Pick** > "Wolf Pelts is started". An item as pay goes on the answer that finishes the quest (its **Gives**).
 
+For "bring me five pelts for a sword" there is a shortcut: **Quests...**, **Bring me something...**: say who asks, for what, and what
+they give; then rewrite the lines it made (**Go to this answer**).
+
 By hand, edit `assets/data/quests.json` ([quests.md](quests.md)).
 
 ### Quests (runtime)
