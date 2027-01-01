@@ -214,3 +214,104 @@ def test_two_cutscenes_with_one_id_refuse_update_and_delete(tmp_path: Path) -> N
         assert result["ok"] is False and "2 cutscenes are called 'c'" in result["message"]
         assert _digest(root) == before
     assert tools.apply_ops([{"type": "delete_cutscene", "id": "d"}], root=str(root))["results"][0]["ok"] is True
+
+
+def test_a_title_is_never_an_id_and_a_blank_reference_names_nothing(tmp_path: Path) -> None:
+    held = {"quests": [{"id": "crab", "title": "wolf", "description": "THE PERSON'S WORDS", "stages": STEPS},
+                       {"id": "bare", "stages": STEPS}]}
+    root = _project(tmp_path, "title", held)
+    tools.apply_ops([{"type": "add_quest_definition", "quest_id": "wolf", "quest": {"title": "New", "stages": STEPS}}], root=str(root))
+    kept = {q["id"]: q for q in json.loads((root / QUESTS).read_text(encoding="utf-8"))["quests"]}
+    assert set(kept) == {"crab", "bare", "wolf"} and kept["crab"]["description"] == "THE PERSON'S WORDS"
+    for ref in ("", "   ", None, "New"):
+        for op in ({"type": "delete_quest_definition", "quest_id": ref}, {"type": "edit_quest", "quest_id": ref, "patch": {"description": "X"}}):
+            assert tools.apply_ops([op], root=str(root))["results"][0]["ok"] is False
+        if ref is not None:
+            assert tools.apply_ops([{"type": "add_quest_definition", "quest_id": ref, "quest": {"title": "Z"}}],
+                                   root=str(root))["results"][0]["ok"] is (ref == "New")
+        (root / QUESTS).write_bytes(json.dumps(held).encode("utf-8"))
+
+
+def test_a_game_without_a_world_file_deletes_what_nothing_gives_and_keeps_what_is_given(tmp_path: Path) -> None:
+    root = _project(tmp_path, "noworld", LISTED, giver="wolf")
+    config = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    del config["world_file"]
+    (root / "config.json").write_bytes(json.dumps(config).encode("utf-8"))
+    (root / "scenes").mkdir(exist_ok=True)
+    (root / "scenes/hub.json").write_bytes((root / ROOM).read_bytes())
+    before = _digest(root)
+    refused = _delete(root, "wolf")["results"][0]
+    assert refused["ok"] is False and "still used" in refused["message"] and _digest(root) == before
+    assert _delete(root, "o")["ok"] is True and _ids(root) == ["wolf"]
+
+
+@pytest.mark.parametrize("shape", ["world_list", "world_null", "no_path", "config_list", "world_file_5", "world_bytes"])
+def test_every_damaged_shape_is_a_refusal_naming_the_file(tmp_path: Path, shape: str) -> None:
+    root = _project(tmp_path, shape, LISTED)
+    world = json.loads((root / WORLD).read_text(encoding="utf-8"))
+    name = WORLD
+    if shape == "world_list":
+        (root / WORLD).write_bytes(b"[]")
+    elif shape == "world_null":
+        (root / WORLD).write_bytes(b"null")
+    elif shape == "no_path":
+        key = next(iter(world["scenes"]))
+        del world["scenes"][key]["path"]
+        (root / WORLD).write_bytes(json.dumps(world).encode("utf-8"))
+    elif shape == "world_bytes":
+        (root / WORLD).write_bytes(b"\xff\xfe\x00bad")
+    else:
+        name = "config.json"
+        (root / name).write_bytes(b"[]" if shape == "config_list" else json.dumps({"world_file": 5}).encode("utf-8"))
+    before = _digest(root)
+    for call in (lambda: tools.apply_changes([{"op": "remove_quest", "quest_id": "o"}], root=str(root), dry_run=False),
+                 lambda: tools.read_project(root=str(root))):
+        refused = call()
+        assert refused["ok"] is False and Path(name).name in _text(refused), refused
+    assert _delete(root, "wolf")["results"][0]["ok"] is False and _digest(root) == before
+
+
+def test_a_root_inside_the_project_is_the_project(tmp_path: Path) -> None:
+    root = _project(tmp_path, "inside", LISTED, giver="wolf")
+    before = _digest(root)
+    result = tools.apply_ops([{"type": "delete_quest_definition", "quest_id": "wolf", "quests_path": "data/quests.json"}],
+                             root=str(root / "assets"))
+    assert result["results"][0]["ok"] is False and _digest(root) == before
+
+
+def test_a_pack_quest_somebody_gives_is_kept(tmp_path: Path) -> None:
+    root = _project(tmp_path, "pack", LISTED, giver="bear")
+    pack = root / "packs/core_regions/assets/data/quests.json"
+    pack.parent.mkdir(parents=True, exist_ok=True)
+    pack.write_bytes(json.dumps({"quests": [{"id": "bear", "title": "Bear", "stages": STEPS}]}).encode("utf-8"))
+    before = _digest(root)
+    refused = _delete(root, "bear", quests_path="packs/core_regions/assets/data/quests.json")["results"][0]
+    assert refused["ok"] is False and "still used" in refused["message"] and _digest(root) == before
+    assert _validated(root) == []  # (a pack's quest is a quest the project has)
+
+
+def test_a_hard_link_to_the_projects_quests_file_is_the_same_file(tmp_path: Path) -> None:
+    root = _project(tmp_path, "hard", LISTED, giver="wolf")
+    link = root / "assets/data/linked.json"
+    try:
+        os.link(root / QUESTS, link)
+    except OSError:
+        return
+    assert _delete(root, "wolf", quests_path="assets/data/linked.json")["results"][0]["ok"] is False
+
+
+def test_a_quests_or_world_path_never_writes_a_file_of_another_kind(tmp_path: Path) -> None:
+    root = _project(tmp_path, "kinds", LISTED)
+    before = _digest(root)
+    for op in ({"type": "add_quest_definition", "quest_id": "x", "quest": {"title": "X"}, "quests_path": "config.json"},
+               {"type": "link_world_scenes", "from_key": "a", "to_key": "b", "world_path": "config.json"},
+               {"type": "add_world_scene", "scene_key": "a", "path": "p.json", "world_path": ROOM}):
+        assert tools.apply_ops([op], root=str(root))["results"][0]["ok"] is False
+    assert _digest(root) == before
+
+
+def test_a_path_that_climbs_out_is_refused_not_dropped(tmp_path: Path) -> None:
+    root = _project(tmp_path, "climb", LISTED)
+    before = _digest(root)
+    result = tools.apply_ops([{"type": "delete_entity", "scene_path": "../" + ROOM, "entity_id": "player"}], root=str(root))
+    assert result["ok"] is False and "outside the project" in _text(result) and _digest(root) == before

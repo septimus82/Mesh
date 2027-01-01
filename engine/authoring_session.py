@@ -44,6 +44,7 @@ from engine.mcp_server.live_session_client import (
     session_state,
     unknown_outcome,
 )
+from engine.project_ops_base import OpError
 from engine.project_save import SaveError
 from engine.studio_project import Project
 
@@ -65,17 +66,24 @@ def open_project(root: str | Path) -> Project:
     from engine.prefabs import reload_from_disk  # noqa: PLC0415
     from engine.schema_validation import SchemaValidationError  # noqa: PLC0415
 
-    with using_content_roots(project_content_roots(root)):
+    world_file = config.get("world_file") if isinstance(config, dict) else None
+    if not isinstance(config, dict) or not (world_file is None or isinstance(world_file, str)):
+        raise authoring.ChangeError(0, "open", "config.json can't be read (it isn't an object with a text world_file); repair or restore it.")
+    try:
+        content_roots = project_content_roots(root)
+    except (SchemaValidationError, ValueError, OSError, TypeError, AttributeError) as exc:
+        raise authoring.ChangeError(0, "open", f"config.json can't be read ({exc}); repair or restore it.") from exc
+    with using_content_roots(content_roots):
         try:
             reload_from_disk()  # (a long-running server: the prefab file as it is now, not as it was first read)
         except (SchemaValidationError, ValueError, OSError):
             pass  # (a damaged prefab file: said where a prefab object is changed; plain objects still work)
     try:  # (the one place a world or room file that can't be read becomes a refusal naming it: nothing was written)
-        project = Project.open(root, config.get("world_file"))
-    except json.JSONDecodeError as exc:
-        raise authoring.ChangeError(0, "open", f"{config.get('world_file')} can't be read ({exc}); repair or restore it.") from exc
-    except (OSError, ValueError) as exc:  # (OpError, a room that can't be read, is a ValueError and names its file)
+        project = Project.open(root, world_file)
+    except OpError as exc:  # (a room that can't be read: its message names the file)
         raise authoring.ChangeError(0, "open", str(exc)) from exc
+    except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:  # (also a damaged shape, bytes that aren't UTF-8)
+        raise authoring.ChangeError(0, "open", f"{world_file} can't be read ({exc!r}); repair or restore it.") from exc
     if project is None:
         raise authoring.ChangeError(0, "open", f"{root} has no world file, so it has no rooms to edit.")
     return project

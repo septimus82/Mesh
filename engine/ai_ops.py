@@ -191,6 +191,8 @@ class AIOps:
         payload = _load_json(path)
         if not isinstance(payload, dict):
             raise ValueError(f"World root must be an object: {path}")
+        if payload and "scenes" not in payload:
+            raise ValueError(f"{path} isn't a world file (it holds no 'scenes'); it was left as it is.")
         payload.setdefault("scenes", {})
         payload.setdefault("links", [])
         return path, payload
@@ -429,14 +431,14 @@ class AIOps:
             return AIOpsResult(False, "quests.json missing quests object")
         try:
             ops.find_quest(payload, quest_id, by_key=True)
-        except ops.OpError:
-            return AIOpsResult(False, f"Quest '{quest_id}' not found")
+        except ops.OpError as err:
+            return AIOpsResult(False, str(err) if not str(quest_id or "").strip() else f"Quest '{quest_id}' not found")
         return None
 
     @staticmethod
     def _quest_ref(payload: Any, quest_id: str) -> str:
-        """The id of the quest ``quest_id`` names, found as every other tool finds it (``ops.find_quest``: the id decides; a
-        title, or the name an object holding them by id gives it, only when no quest has that id), else ``quest_id``."""
+        """The id of the quest ``quest_id`` names, found by ``ops.find_quest`` (the id decides; the name an object holding
+        quests by id gives it only when no quest has that id; never a title), else ``quest_id``."""
         from . import project_ops as ops  # noqa: PLC0415
 
         try:
@@ -472,6 +474,10 @@ class AIOps:
         payload = _load_json(path) if os.path.lexists(path) else {"quests": []}
         if not isinstance(payload, dict):
             return AIOpsResult(False, "quests root must be an object")
+        if not str(quest_id or "").strip():
+            return AIOpsResult(False, "A quest is named by its id: none was given.")
+        if payload and "quests" not in payload:
+            return AIOpsResult(False, f"{quests_path} isn't a quests file (it holds no 'quests'); it was left as it is.")
         payload.setdefault("quests", {})
         quests = payload["quests"]
         if isinstance(quests, list):  # the runtime loads a list of {"id": ...} too: keep it a list
@@ -494,9 +500,15 @@ class AIOps:
     def _quest_uses(self, payload: Any, quests_path: str) -> list[dict[str, Any]]:
         """Where the project's rooms and templates name a quest (what ``Studio`` checks before it removes one); none for
         another quests file or a folder that isn't a project."""
-        given, own = self._scene_path(quests_path), self._scene_path("assets/data/quests.json")
-        if given != own and not (given.exists() and own.exists() and os.path.samefile(given, own)):
-            return []  # (another file: the resolved files are compared, not how the path was written)
+        root = (self.owner.root if self.owner is not None else self.base_dir).resolve()  # (a root inside a project: the project)
+        given, own = self._scene_path(quests_path), root / "assets" / "data" / "quests.json"
+        if given != own.resolve() and not (given.exists() and own.exists() and os.path.samefile(given, own)):
+            try:  # (a pack's own quests file is read by the game as the project's is: its quests are looked for too)
+                parts = given.relative_to(root).parts
+            except ValueError:
+                parts = ()
+            if not (len(parts) == 5 and parts[0] == "packs" and parts[2:] == ("assets", "data", "quests.json")):
+                return []  # (another file: the resolved files are compared, not how the path was written)
         return self.quest_uses_of(payload) if self.quest_uses_of is not None else []
 
     def delete_quest_definition(self, quest_id: str, quests_path: str = "assets/data/quests.json") -> AIOpsResult:

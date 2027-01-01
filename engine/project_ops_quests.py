@@ -61,12 +61,14 @@ def quests_of(doc: Doc) -> list[tuple[str, str | None, Doc]]:
 
 
 def find_quest(doc: Doc, ref: Any, packs: Mapping[str, str] | None = None, *, by_key: bool = False) -> tuple[str, str | None, Doc]:
-    """The project's quest ``ref`` names: its id, or its title when exactly one has it (``by_key``, the old AI tools: last,
-    the name an object holding quests by id gives it). One a pack brings is the pack's: refused, and said so."""
+    """The project's quest ``ref`` names: its id, or its title when exactly one has it (``by_key``, the old AI tools: the id,
+    then the name an object holding quests by id gives it, never a title). A blank ``ref`` is refused. One a pack brings is
+    the pack's: refused, and said so."""
     text = str(ref or "").strip()
+    if not text:
+        raise OpError("A quest is named by its id: none was given.")
     rows = quests_of(doc)
-    hit = ([r for r in rows if r[0] == text] or [r for r in rows if str(r[2].get("title") or "").strip() == text]
-           or [r for r in rows if by_key and r[1] == text])
+    hit = [r for r in rows if r[0] == text] or [r for r in rows if (r[1] == text if by_key else str(r[2].get("title") or "").strip() == text)]
     if len(hit) == 1:
         return hit[0]
     if len(hit) > 1:
