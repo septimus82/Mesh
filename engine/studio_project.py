@@ -40,6 +40,12 @@ UNDO_LIMIT = 100
 _LOG = get_logger(__name__)
 
 
+def _leads_to(door: Doc, key: str) -> bool:
+    """Whether ``door`` is one that takes the player to room ``key``."""
+    config = (door.get("behaviour_config") or {}).get("SceneTransition")
+    return isinstance(config, dict) and config.get("target_scene") == key
+
+
 def _ids(key: str, room: Doc) -> set[str]:
     """Its objects' ids, and its structures', rivers' and conversation lines' with what they are unique among (#462 R3:
     ``project_ops.scoped_ids``): every id a room's thing has had this session is kept, never given to another."""
@@ -198,6 +204,38 @@ class Project:
         before = self._snapshot()
         self._record(before)
         self.world, self.world_dirty = world, True
+
+    def rename_room(self, key: str, label: Any, doors: bool = True) -> None:
+        """Call room ``key`` ``label``: the world's name for it and the room's own ``name`` (unless that was set to
+        something else). Its key, file and saves don't change. ``doors``: the doors that lead to it and the arrival spots
+        named after it ("Door to <old>", "Arrival from <old>", in every room) are renamed as any object is (what uses the
+        old name keeps it, said). A room that can't be read is skipped, said. One undo step; an OpError changes nothing."""
+        world = ops.relabel_room(self.world, key, label)
+        new, old = str(label).strip(), self.label(key)
+        if new == old:
+            return
+        with self.transaction():
+            self.world, self.world_dirty = world, True
+            if self._room(key).get("name") == old:
+                self.edit_scene(lambda s: {**s, "name": new}, key)
+            for there in [k for k, _l, _p in self.rooms()] if doors else ():
+                try:
+                    here = self._room(there)
+                except ops.OpError:
+                    self.notices.append(f"The room {self.label(there)} can't be read: its doors to '{old}' were not renamed.")
+                    continue
+                found = [e["id"] for e in here.get("entities", []) if isinstance(e, dict) and (
+                    (e.get("name") == f"Door to {old}" and _leads_to(e, key)) or e.get("name") == f"Arrival from {old}")]
+                if found:
+                    self.edit_scene(functools.partial(self._rename_each, ids=found, old=old, new=new), there)
+
+    def _rename_each(self, scene: Doc, ids: list[str], old: str, new: str) -> Doc:
+        """``scene`` with each of ``ids`` (named after room ``old``) renamed for room ``new``, as any rename."""
+        for entity_id in ids:
+            was = str(ops.find_entity(scene, entity_id)["name"])
+            name = was.replace(old, new, 1)
+            scene = ops.rename_entity(scene, entity_id, name, self.rename_users(scene, entity_id, name))
+        return scene
 
     def scene(self, key: str | None = None) -> Doc:
         """A room as editors see it: the shared player filled in (don't change it in place)."""

@@ -257,6 +257,12 @@ without a line here.
   shown words (a speaker, a line, a title) and the objects' own names are not. A renamed one stays kept; its old name again drops
   it. A name another object is still found by is refused. Limit: a save from before ids, taken by name, of an object nothing uses, is
   not found after a rename.
+- **Renaming a room** - `rename_room` (`key`, `label`, `doors` on by default) changes the name Studio shows: the world's label and the room file's
+  `name` (unless that was set to something else). The room's key, its file and saves don't change. With `doors` on (the default)
+  the doors that lead to it and the arrival spots named after it ("Door to <old>", "Arrival from <old>", in every room) are
+  renamed as any object is (`rename_entity`: what uses the old name keeps it, said). Refused: an empty name, one with a line
+  break, over 80 letters, or one another room has (capitals don't tell apart), with nothing written. A room that can't be read is
+  skipped and said. One undo step.
 - **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
   light, sound and behaviours ([mesh_scene_spec.md](mesh_scene_spec.md), Entity Flag Gating). Studio shows such objects

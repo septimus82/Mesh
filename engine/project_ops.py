@@ -720,6 +720,23 @@ def set_start_room(world: Doc, key: Any) -> Doc:
     return out
 
 
+def relabel_room(world: Doc, key: Any, label: Any) -> Doc:
+    """The world with room ``key`` called ``label``: one line of at most ``NAME_LIMIT`` letters that no other room has
+    (capitals don't tell two apart). The key, the file and what points at either never change."""
+    listed = world.get("scenes")
+    if not isinstance(key, str) or not isinstance(listed, dict) or not isinstance(listed.get(key), dict):
+        raise OpError(f"There's no room {key!r} in this world (its rooms: {', '.join(k for k, _l, _p in world_rooms(world))}).")
+    text = str(label).strip()
+    if not text or "\n" in text or "\r" in text or len(text) > NAME_LIMIT:
+        raise OpError(f"A room's name is one line of 1 to {NAME_LIMIT} letters.")
+    same = next((lab for k, lab, _p in world_rooms(world) if k != key and lab.casefold() == text.casefold()), None)
+    if same is not None:
+        raise OpError(f"Another room is already called '{same}'. Choose another name.")
+    out = copy.deepcopy(world)
+    out["scenes"][key]["label"] = text
+    return out
+
+
 # --- a room's music (Milestone 23D; M21A's semantics: docs/audio.md) ------------------------------------------------
 
 MUSIC_MODES = ("continue", "silence", "track")
