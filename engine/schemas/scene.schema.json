@@ -445,7 +445,8 @@
     "sceneEntity": {
       "allOf": [
         {
-          "$ref": "entity.schema.json"
+          "$ref": "entity.schema.json",
+          "feetLines": true
         },
         {
           "required": [

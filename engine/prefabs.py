@@ -74,7 +74,11 @@ def _validate_variant_entry(entry: Any, *, source_path: Path, index: int) -> Dic
 
 
 def _load_prefab_entries(source_path: Path) -> list[Dict[str, Any]]:
-    data = json.loads(source_path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(source_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        vars(exc)["file_path"] = str(source_path)  # (a room is refused for it: the message names this file)
+        raise
     validate(data, "prefab.schema.json", source_path)
     return cast(list[Dict[str, Any]], data)
 
@@ -280,6 +284,12 @@ class PrefabManager:
         self._prefabs[str(entry["id"])] = entry
         self._resolved_cache.clear()
         self._resolved_variant_cache.clear()
+
+    def forget(self, prefab_id: str) -> None:
+        """Stop using the prefab ``prefab_id`` until the next load from disk (an editor's unsaved template that was undone)."""
+        if self._prefabs.pop(prefab_id, None) is not None:
+            self._resolved_cache.clear()
+            self._resolved_variant_cache.clear()
 
     def get_prefab(self, prefab_id: str) -> Optional[Dict[str, Any]]:
         """Get the resolved entity data for a prefab (including inheritance)."""

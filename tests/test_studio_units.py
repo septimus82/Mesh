@@ -58,8 +58,8 @@ UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
     }),
     "engine/studio_quests.py": ("QuestForms", ("engine/studio.py", "Studio"), {
         "studio": frozenset({"_after_change", "_button", "_entity", "_field", "_flag_field", "_flag_uses", "_focus_after_build", "_label",
-                             "_rebuild", "_say", "_scroll_to", "_toggle_expand", "dlg_choice", "dlg_line", "expanded",
-                             "panel", "panel_scroll", "project", "select", "switch_room", "tab", "why_refused"}),
+                             "_rebuild", "_say", "_scroll_to", "_toggle_expand", "dlg_choice", "dlg_line", "expanded", "item_forms",
+                             "panel", "panel_scroll", "project", "select", "selected", "switch_room", "tab", "why_refused"}),
     }),
     "engine/studio_lighting.py": ("LightingEditor", ("engine/studio.py", "Studio"), {
         "studio": frozenset({"_button", "_edit", "_field", "_flush_fields", "_label", "_labeled", "_rebuild", "_say",

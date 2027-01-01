@@ -72,6 +72,7 @@ def counters_missing(needed: Mapping[str, float], value: Callable[[str], float])
 
 
 WHEN_UNMET_VALUES = ("grey", "hide")  # a choice's ``when_unmet``: how it shows while its conditions aren't met
+CHOICE_EFFECTS = ("set_flags", "clear_flags", "inc_counters", "event", "give_item", "take_item")  # what an answer can change
 
 
 def choice_when_unmet_errors(dialogue: Any) -> list[str]:
@@ -337,6 +338,15 @@ class Dialogue(Behaviour):
         reader = cls.__new__(cls)
         reader.entity_name = name
         return reader._build_graph(settings)[0]
+
+    @classmethod
+    def heard(cls, settings: Dict[str, Any], name: str) -> tuple[bool, bool]:
+        """Whether the object called ``name`` says anything with these ``settings``, in any form the game reads, and whether
+        only once."""
+        reader = cls.__new__(cls)
+        reader.entity_name = name
+        reader.once, reader.auto_start, reader.start_event = bool(settings.get("once", settings.get("dialogue_once", True))), False, ""
+        return bool(reader._build_script(settings) or reader._build_graph(settings)[0]), reader.once
 
     def _build_graph(self, data: Dict[str, Any]) -> Tuple[dict[str, dict[str, Any]], str | None]:
         dialogue_root = data.get("dialogue")
@@ -824,8 +834,7 @@ class Dialogue(Behaviour):
         """Whether taking ``choice`` uses it up (``spent_choices``): "Choice once"; or, in an "Only once" conversation
         (spent only once it completes), any choice that changes something, so a save made after it paid but before
         the conversation completed can't pay it again."""
-        effects = ("set_flags", "clear_flags", "inc_counters", "event", "give_item", "take_item")
-        return bool(choice.get("once") or (self.once and any(choice.get(key) for key in effects)))
+        return bool(choice.get("once") or (self.once and any(choice.get(key) for key in CHOICE_EFFECTS)))
 
     def _advance_graph_dialogue(self) -> bool:
         if not self._graph_active or not self._current_node_id:
