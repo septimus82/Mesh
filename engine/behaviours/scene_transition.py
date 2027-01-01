@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from engine.behaviour_window import BehaviourWindow
 
 import engine.optional_arcade as optional_arcade
+from engine.entity_naming import shown_of
 from engine.hd2d.world import door_level, same_level
 
 from ..events import MeshEvent
@@ -230,7 +231,7 @@ class SceneTransition(Behaviour):
         return True
 
     def get_interact_label(self, _actor: Any | None = None) -> str | None:
-        return str(getattr(self.entity, "mesh_name", "") or "Door").strip() or "Door"
+        return shown_of(self.entity, "Door").strip() or "Door"
 
     def subscribed_event_types(self) -> frozenset[str] | None:
         return frozenset({self.event_type}) if self.event_type else frozenset()

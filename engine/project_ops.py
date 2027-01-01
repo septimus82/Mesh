@@ -20,6 +20,7 @@ from engine import project_context
 from engine.behaviours import load_builtin_behaviours
 from engine.behaviours.dialogue import Dialogue, parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
+from engine.entity_naming import game_name
 from engine.inventory import parse_item_specs
 from engine.json_io import copy_json
 from engine.log_utils import get_logger
@@ -445,19 +446,52 @@ def move_entity(scene: Doc, entity_id: str, x: float, y: float) -> Doc:
     return _checked(scene, out)
 
 
-def rename_entity(scene: Doc, entity_id: str, name: str) -> Doc:
-    """Rename an object; a speaker who used the old name follows."""
+NAME_LIMIT = 80
+
+
+def _with_template(entity: Doc) -> Doc:
+    from engine.prefabs import with_prefab  # noqa: PLC0415
+
+    found: Doc = with_prefab(entity)
+    return found
+
+
+def game_name_of(scene: Doc, entity_id: str) -> str:
+    """What the game finds the object by now (its template's values included)."""
+    return game_name(_with_template(find_entity(scene, entity_id)))
+
+
+def rename_entity(scene: Doc, entity_id: str, name: str, used_by: Collection[str] = ()) -> Doc:
+    """Rename an object: the name Studio and the game show. If anything uses the name the game finds it by (``used_by``: the
+    places that do, from ``Project.rename_users``; a quest, a settings, a file) the old name is kept as its ``mesh_name``, so
+    that goes on working; else both change, as they always did. One already kept stays kept, and is dropped when the
+    name is the same again. A speaker who used the old name follows. A name another object has (its id, its name, or the
+    name a renamed object is still found by) is refused: a quest for it would count both."""
     name = str(name).strip()
     if not name:
         raise OpError("A name can't be empty.")
+    if "\n" in name or "\r" in name:
+        raise OpError("A name is one line.")
+    if len(name) > NAME_LIMIT:
+        raise OpError(f"A name is at most {NAME_LIMIT} letters ({len(name)} given).")
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
     taken = next((e for e in entities(out) if e is not entity and e.get("id") == name), None)
     if taken is not None:  # (an id is always found first: a name that is another's id would point tools at it, not here)
         raise OpError(f"'{name}' is the id of another object (called '{taken.get('name')}'): a tool that is given "
                       f"'{name}' would reach that object, not this one. Choose another name.")
+    for other in entities(out):  # (one with this name as its game's name, kept by an earlier rename: the game would count both)
+        if other is not entity and _with_template(other).get("mesh_name") == name:
+            raise OpError(f"'{name}' is still what the game calls '{other.get('name')}' (its id is '{other.get('id')}', renamed "
+                          f"before): a quest for '{name}' would count both. Choose another name.")
     old = entity.get("name")
+    was = game_name(_with_template(entity))  # (what the game finds it by now)
     entity["name"] = name
+    if entity.get("mesh_name"):
+        if entity["mesh_name"] == name:
+            del entity["mesh_name"]
+    elif used_by and was != name:
+        entity["mesh_name"] = was
     # A person called "Elder" should introduce themselves as Elder, unless the
     # speaker was deliberately set to something else.
     dialogue = _dialogue_doc(entity)
@@ -1396,7 +1430,7 @@ DIRECTIONS = ("down", "left", "right", "up")
 
 
 def _unique_name(scene: Doc, base: str) -> str:
-    names, n, name = {e.get("name") for e in entities(scene)}, 2, base
+    names, n, name = {e.get(key) for e in entities(scene) for key in ("name", "mesh_name")}, 2, base
     while name in names:
         name, n = f"{base} {n}", n + 1
     return name

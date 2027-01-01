@@ -26,7 +26,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
-from engine import project_data
+from engine import project_data, project_name_uses
 from engine import project_ops as ops
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
@@ -438,6 +438,40 @@ class Project:
                         and entry.get("id") == ops.PLAYER_PREFAB):  # (the shared player is held as ``self.player``)
                     found.append((str(entry.get("display_name") or entry.get("id") or "a template"), entry["entity"]))
         return found
+
+    def rename_users(self, scene: Doc, entity_id: str, new: str) -> list[str]:
+        """Where the name the game finds ``entity_id`` by is used, to give ``ops.rename_entity`` as ``used_by`` (rooms, data,
+        files, ``main.py``: ``engine.project_name_uses``; a room or file that can't be read counts as a use). Said in
+        ``notices`` when the old name is kept. Nothing to find for an object that keeps a name already."""
+        name = ops.game_name_of(scene, entity_id)
+        if not name or name == str(new).strip() or ops.find_entity(scene, entity_id).get("mesh_name"):
+            return []
+        docs: list[tuple[str, Any]] = [("the world file", self.world)]
+        unread, skip = [], {self.world_file}
+        for key, label, path in self.rooms():
+            skip.add(path)
+            try:
+                docs.append((f"the room {label}", self._room(key)))
+            except ops.OpError:
+                unread.append(f"the room {label}")
+        for rel in project_data.DATA_FILES:
+            skip.add(rel)
+            try:
+                doc = self.data_document(rel)
+            except ops.OpError:
+                unread.append(rel)
+                continue
+            quests = doc.get("quests") if rel == project_data.QUESTS and isinstance(doc, dict) else None
+            if isinstance(quests, list):
+                docs += [(f"quest '{q.get('title') or q.get('id')}'", q) for q in quests if isinstance(q, dict)]
+            else:
+                docs.append((rel, doc))
+        used = [label for label, doc in docs if project_name_uses.in_doc(doc, name)]
+        files, files_unread = project_name_uses.in_files(self.root, name, skip)
+        used, unread = used + files, unread + files_unread
+        if used or unread:
+            self.notices.append(project_name_uses.said(name, str(new).strip(), used, unread))
+        return used + unread
 
     def unreadable_rooms(self) -> list[str]:
         """The rooms (their keys) whose file can't be read: what goes through every room says so of these and goes on."""

@@ -1,0 +1,173 @@
+"""Renaming an object: the name shown changes; the name the game finds it by stays when anything uses it (9a), through the
+authoring entry every tool, the CLI and Studio's name box share."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from engine import authoring_session, project_name_uses
+from engine.entity_naming import game_name, shown_name, shown_of
+from engine.project_scaffold import create_project
+
+pytestmark = pytest.mark.integration
+ROOM = "packs/core_regions/scenes/start.json"
+PLACE = [{"op": "place_prefab", "prefab": "person", "x": 320, "y": 224}]
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    path = tmp_path / "game"
+    create_project(path, "Game", template_id="blank")
+    return path
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file() and ".mesh" not in p.parts}
+
+
+def _placed(root: Path) -> tuple[str, str]:
+    """A person placed and saved; its id and its name."""
+    known = {e["id"] for e in json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"]}
+    done = authoring_session.apply(root, PLACE)
+    assert done["ok"], done
+    entity = next(e for e in json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"] if e["id"] not in known)
+    return str(entity["id"]), str(entity["name"])
+
+
+def _entity(root: Path, entity_id: str) -> dict[str, Any]:
+    return next(e for e in json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"] if e["id"] == entity_id)
+
+
+def _rename(root: Path, entity_id: str, name: str, **kw: Any) -> dict[str, Any]:
+    return authoring_session.apply(root, [{"op": "rename_entity", "entity_id": entity_id, "name": name}], **kw)
+
+
+def test_nobody_uses_the_name_so_both_change_as_before(root: Path) -> None:
+    pid, _ = _placed(root)
+    done = _rename(root, pid, "Mira")
+    assert done["ok"] and not done.get("warnings"), done
+    assert "mesh_name" not in _entity(root, pid) and _entity(root, pid)["name"] == "Mira"
+
+
+def test_a_quest_that_names_it_keeps_it_found_and_it_is_said(root: Path) -> None:
+    pid, old = _placed(root)
+    made = authoring_session.apply(root, [
+        {"op": "add_quest", "title": "Wolf Hunt", "steps": ["Hunt"], "start": "game"},
+        {"op": "set_step_done", "quest": "wolf_hunt", "step": "Hunt", "defeated": old}])
+    assert made["ok"], made
+    done = _rename(root, pid, "Mira")
+    assert done["ok"], done
+    assert (_entity(root, pid)["name"], _entity(root, pid)["mesh_name"]) == ("Mira", old)
+    said = " ".join(done["warnings"])
+    assert "Now called 'Mira'" in said and "Wolf Hunt" in said and f"still call it '{old}'" in said, said
+
+
+def test_a_python_file_that_names_it_counts_but_a_word_in_a_comment_does_not(root: Path) -> None:
+    pid, old = _placed(root)
+    (root / "main.py").write_text(f"# {old} is somebody\nx = 1\n", encoding="utf-8")
+    assert "mesh_name" not in _entity(root, pid) and _rename(root, pid, "Mira")["ok"] and "mesh_name" not in _entity(root, pid)
+    pid2, _ = _placed(root)
+    (root / "main.py").write_text(f"window.find({json.dumps(_entity(root, pid2)['name'])})\n", encoding="utf-8")
+    done = _rename(root, pid2, "Vera")
+    assert "main.py" in " ".join(done["warnings"]) and "mesh_name" in _entity(root, pid2)
+
+
+def test_a_file_that_cannot_be_read_pins_on_the_safe_side_and_says_why(root: Path) -> None:
+    pid, old = _placed(root)
+    (root / "packs" / "extra.json").write_text("{not json " + old, encoding="utf-8")
+    done = _rename(root, pid, "Mira")
+    assert _entity(root, pid)["mesh_name"] == old and "extra.json could not be read" in " ".join(done["warnings"]), done
+
+
+def test_shown_words_and_the_objects_own_names_are_not_uses() -> None:
+    assert not project_name_uses.in_doc({"entities": [{"name": "Wolf", "mesh_name": "Wolf", "behaviour_config": {"Dialogue": {"dialogue": {"speaker": "Wolf"}}}}]}, "Wolf")
+    assert not project_name_uses.in_doc({"quests": {"q": {"title": "Wolf", "text": "Wolf"}}}, "Wolf")
+    assert project_name_uses.in_doc({"quests": {"q": {"steps": [{"done": {"payload": {"name": "Wolf"}}}]}}}, "Wolf")
+    assert project_name_uses.in_doc({"entities": [{"name": "Bear", "behaviour_config": {"Follow": {"follow_target": "Wolf"}}}]}, "Wolf")
+
+
+def test_renaming_again_keeps_it_pinned_and_the_old_name_again_drops_it(root: Path) -> None:
+    pid, old = _placed(root)
+    (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
+    assert _rename(root, pid, "Mira")["ok"]
+    assert _rename(root, pid, "Lena")["ok"] and _entity(root, pid)["mesh_name"] == old
+    assert _rename(root, pid, old)["ok"] and "mesh_name" not in _entity(root, pid)
+
+
+def test_a_name_another_object_is_still_found_by_is_refused_and_nothing_is_written(root: Path) -> None:
+    pid, old = _placed(root)
+    (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
+    assert _rename(root, pid, "Mira")["ok"]
+    second, _ = _placed(root)
+    before = _files(root)
+    refused = _rename(root, second, old)
+    assert not refused["ok"] and f"'{old}' is still what the game calls 'Mira'" in refused["message"], refused
+    assert _files(root) == before  # (byte for byte)
+
+
+def test_a_new_object_placed_by_a_pinned_name_gets_a_suffix(root: Path) -> None:
+    pid, old = _placed(root)
+    (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
+    _rename(root, pid, "Mira")
+    second, name = _placed(root)
+    assert name != old and name.startswith(old)
+
+
+def test_the_scan_is_one_pass_over_the_files(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pid, _ = _placed(root)
+    seen: list[str] = []
+    real = project_name_uses.in_files
+    monkeypatch.setattr(project_name_uses, "in_files", lambda *a, **k: (seen.append("pass"), real(*a, **k))[1])
+    assert _rename(root, pid, "Mira", dry_run=True)["ok"]
+    assert seen == ["pass"]  # (a dry run is one pass; writing it does one more on the real project, Studio's box one)
+
+
+def test_the_shown_name_is_the_name_unless_a_pin_says_otherwise() -> None:
+    assert (game_name({"mesh_name": "Wolf", "name": "Bear"}), shown_name({"mesh_name": "Wolf", "name": "Bear"})) == ("Wolf", "Bear")
+    assert game_name({"name": "Bear"}) == shown_name({"name": "Bear"}) == "Bear"
+    assert game_name({"prefab_id": "bear"}) == shown_name({"prefab_id": "bear"}) == "bear"
+    sprite = SimpleNamespace(mesh_name="Wolf", mesh_shown_name="Bear")
+    assert shown_of(sprite) == "Bear" and shown_of(SimpleNamespace(mesh_name="Wolf")) == "Wolf" and shown_of(object(), "Door") == "Door"
+
+
+def test_every_sample_object_without_a_pin_shows_what_it_is_found_by() -> None:
+    """Over every room of the repo and its packs: the same name both ways, but for the objects that carry two different
+    ones (their shown name is the readable one)."""
+    repo = Path(__file__).resolve().parents[1]
+    two = 0
+    for path in sorted([*repo.glob("packs/*/scenes/*.json"), *repo.glob("scenes/*.json")]):
+        try:
+            room = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        for entity in room.get("entities", []) if isinstance(room, dict) else ():
+            if not isinstance(entity, dict):
+                continue
+            if entity.get("mesh_name") and entity.get("name") and entity["mesh_name"] != entity["name"]:
+                two += 1
+                assert shown_name(entity) == entity["name"] and game_name(entity) == entity["mesh_name"]
+            else:
+                assert shown_name(entity) == game_name(entity), (path.name, entity.get("id"))
+    assert two > 0
+
+
+def test_studios_name_box_asks_the_same_question(root: Path) -> None:
+    """Studio's box gives ``ops.rename_entity`` what ``Project.rename_users`` finds, and says it (``notices``)."""
+    from engine import project_ops as ops
+    from engine.studio_project import Project
+
+    pid, old = _placed(root)
+    project = Project.open(root, json.loads((root / "config.json").read_text(encoding="utf-8")).get("world_file"))
+    assert project is not None
+    room = project.scenes[project.current] if project.current in project.scenes else project._room(project.start_key())
+    assert project.rename_users(room, pid, "Mira") == [] and not project.take_notices()
+    (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
+    used = project.rename_users(room, pid, "Mira")
+    assert used == ["main.py"] and "main.py still call it" in " ".join(project.take_notices())
+    assert ops.find_entity(ops.rename_entity(room, pid, "Mira", used), pid)["mesh_name"] == old
+    assert "mesh_name" not in ops.find_entity(ops.rename_entity(room, pid, "Mira", []), pid)

@@ -65,7 +65,7 @@ _PROJECT = {
                      "room_tilesets", "sounds", "music_files", "model_assets", "plan_reimport", "images",
                      "hd2d_kit_gaps", "data_document", "item_uses", "item_warnings", "unreadable_rooms", "pack_quests",
                      "quest_warnings", "quest_uses", "listened_answers", "conversation_answers", "can_be_defeated", "errand_of",
-                     "answers_sharing", "take_notices", "pack_template_entries", "pack_templates", "template_plan", "template_uses"], READS),
+                     "answers_sharing", "take_notices", "pack_template_entries", "pack_templates", "template_plan", "template_uses", "rename_users"], READS),
 }
 _AIOPS = {
     **dict.fromkeys(["create_scene", "add_entity_from_prefab", "delete_entity", "set_behaviour_params", "edit_dialogue",

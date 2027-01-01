@@ -249,6 +249,14 @@ without a line here.
   floor's height, as a click does (`paste_entity` takes an `elevation`, `link_rooms` an `elevation_a`). In Studio a door on a floor
   brings whoever comes back onto that floor. Right-click opens the menu of what a left click picks, and also reaches an object without a picture (a trigger
   zone, an arrival spot, a light) at the floor point under the mouse, even on a path, a terrace or a deck.
+- **Renaming an object** - `rename_entity` changes the name shown (Studio's lists, a conversation's speaker, a door's or switch's
+  label). What the game finds the object by (its `mesh_name`: quests, conversations, saves, arrival spots, `main.py`) changes
+  with it **unless something uses the old name**: then the old name is kept as `mesh_name` (said: "Now called 'Mira'. Quest 'Wolf
+  Hunt' and main.py still call it 'Person'; that goes on working. New quests name it 'Person'."). A room or file that can't be read
+  counts as a use. Used = a whole string of a JSON file or a quoted string of a `.py` file in the project (saves are never read);
+  shown words (a speaker, a line, a title) and the objects' own names are not. A renamed one stays kept; its old name again drops
+  it. A name another object is still found by is refused. Limit: a save from before ids, taken by name, of an object nothing uses, is
+  not found after a rename.
 - **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
   light, sound and behaviours ([mesh_scene_spec.md](mesh_scene_spec.md), Entity Flag Gating). Studio shows such objects
