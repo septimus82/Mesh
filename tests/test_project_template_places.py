@@ -122,7 +122,7 @@ TRAVELS: dict[str, str] = {
 # ``ROOM_FIELDS`` (what belongs to its place).
 OWN_TRAVELS = (
     "alpha animation_blend animation_frame_rate animation_root_motion animation_state animations "
-    "cast_shadow collision_poly components depth_z dialogue dialogue_lines door_style encounter_cost feet "
+    "cast_shadow collision_poly components depth_z dialogue dialogue_lines door_style encounter_cost feet feet_up "
     "flip_x follow_speed occluder_poly on_trigger picture_hidden render_layer respawn rotation scale "
     "shadow_enabled solid sprite sprite_sheet tag tags tint trigger_radius type"
 )
