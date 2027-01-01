@@ -210,6 +210,11 @@
     "patrol_speed": {
       "type": "number"
     },
+    "placed_from": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The template this object was placed from: a note for Mesh Studio (\"use for all\"), no link; the game ignores it."
+    },
     "prefab_id": {
       "type": "string",
       "minLength": 1

@@ -923,7 +923,9 @@ SETUP: dict[str, list[dict[str, Any]]] = {
     "link_answer": [{"op": "add_choice", "node_id": "root", "text": "Ask"}, {"op": "add_quest", "title": "Q", "steps": ["a"]}],
 }
 DATA_OPS = ("add_quest",)  # (operations of the project's data files: they name no object)
-EXEMPT = {"remove_entity": "deletes the object itself"}
+EXEMPT = {"remove_entity": "deletes the object itself",
+          "make_template": "only notes where the object came from (placed_from); its behaviours are untouched",
+          "update_template": "changes the template and its copies, never the object it reads (tests/test_project_data_templates.py)"}
 
 
 def _catalogue_ops_taking_an_object() -> set[str]:

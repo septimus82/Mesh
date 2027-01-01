@@ -285,6 +285,12 @@ class PrefabManager:
         self._resolved_cache.clear()
         self._resolved_variant_cache.clear()
 
+    def forget(self, prefab_id: str) -> None:
+        """Stop using the prefab ``prefab_id`` until the next load from disk (an editor's unsaved template that was undone)."""
+        if self._prefabs.pop(prefab_id, None) is not None:
+            self._resolved_cache.clear()
+            self._resolved_variant_cache.clear()
+
     def get_prefab(self, prefab_id: str) -> Optional[Dict[str, Any]]:
         """Get the resolved entity data for a prefab (including inheritance)."""
         if not self._loaded:

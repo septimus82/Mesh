@@ -11,8 +11,9 @@ found by this scan.
 
 Owner D4 added three operations only (``add_hd2d_room``, ``share_player``, ``set_start_room``). The owner's approval of
 the Studio forms (2026-12-28) adds the items file's: ``add_item``, ``set_item``, ``remove_item``, and the quests
-file's: ``add_quest``, ``set_quest``, ``remove_quest``, ``link_answer`` (the forms' further operations follow in their
-own pull requests, each with its row here).
+file's: ``add_quest``, ``set_quest``, ``remove_quest``, ``link_answer``, and the templates': ``make_template``,
+``update_template``, ``rename_template``, ``remove_template`` (the forms' further operations follow in their own pull
+requests, each with its row here).
 Studio keeps ``Project.edit_scene`` (owner Q2, T3d); tests/test_studio_edits_contract.py checks that every op
 it runs is an authoring op."""
 
@@ -51,7 +52,8 @@ REPORT = "legacy: report/artifact/doc/export output, writes no project document"
 # Public ``Project`` methods (engine/studio_project.py).
 _PROJECT = {
     **dict.fromkeys(["add_room", "add_map", "link_rooms", "set_start_room", "share_player", "add_hd2d_room", "add_item",
-                     "set_item", "remove_item", "add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done"], APPLY),
+                     "set_item", "remove_item", "add_quest", "set_quest", "remove_quest", "link_answer", "set_step_done",
+                     "make_template", "update_template", "rename_template", "remove_template"], APPLY),
     "edit_scene": STUDIO,
     **dict.fromkeys(["import_tileset", "import_sprite", "import_sound", "import_model", "reimport_model",
                      "set_model_properties", "ensure_hd2d_kit"], IMPORT),
@@ -62,7 +64,8 @@ _PROJECT = {
                      "own_players", "player_differences", "all_documents", "clone", "map_path", "project_tilesets",
                      "room_tilesets", "sounds", "music_files", "model_assets", "plan_reimport", "images",
                      "hd2d_kit_gaps", "data_document", "item_uses", "item_warnings", "unreadable_rooms", "pack_quests",
-                     "quest_warnings", "quest_uses", "listened_answers", "conversation_answers", "can_be_defeated", "answers_sharing", "take_notices"], READS),
+                     "quest_warnings", "quest_uses", "listened_answers", "conversation_answers", "can_be_defeated", "answers_sharing", "take_notices",
+                     "pack_template_entries", "pack_templates", "template_plan", "template_uses"], READS),
 }
 _AIOPS = {
     **dict.fromkeys(["create_scene", "add_entity_from_prefab", "delete_entity", "set_behaviour_params", "edit_dialogue",
