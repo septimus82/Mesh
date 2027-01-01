@@ -349,7 +349,7 @@ def settings_of(entity: Doc, *, room_bound: bool = False, names: Collection[str]
     """The settings of an object as ``{label: value}``: ``scale``; ``Health.max_hp``; ``+Loot`` (the behaviour itself, as the
     list has it). ``room_bound``: the ones that belong to the room (``follow_target``, ``Hurts.target_name``, a flag it
     shows when) instead of the ones that travel. ``names``: what the objects made from its template are called
-    (``names_of``): one of them as the speaker of its talk is no setting, it is somebody's own name."""
+    (``_names_of``): one of them as the speaker of its talk is no setting, it is somebody's own name."""
     out: dict[str, Any] = {}
     for key, value in entity.items():
         if key in NEVER or key in ("behaviours", "behaviour_config"):
@@ -373,7 +373,7 @@ def settings_of(entity: Doc, *, room_bound: bool = False, names: Collection[str]
     return out
 
 
-def names_of(tid: str, entry: Doc, rooms: Iterable[Doc]) -> frozenset[str]:
+def _names_of(tid: str, entry: Doc, rooms: Iterable[Doc]) -> frozenset[str]:
     """What the template's object and every object made from it are called."""
     held = entry.get("entity")
     every = [held if isinstance(held, dict) else {}, *(e for room in rooms for e in entities(room) if tid in (e.get("prefab_id"), e.get("placed_from")))]
@@ -495,7 +495,7 @@ class Plan:
     variants: list[tuple[str, str, str]] = field(default_factory=list)  # (room, object, variant) tied or copied, with a variant
     unlinked: int = 0  # answers a quest listens to, left out of the conversation the template takes
     inheritors: list[tuple[str, int]] = field(default_factory=list)  # (template that builds on this one, objects that follow it)
-    names: frozenset[str] = frozenset()  # what the template's object and everything made from it are called (``names_of``)
+    names: frozenset[str] = frozenset()  # what the template's object and everything made from it are called (``_names_of``)
 
     def notices(self) -> list[str]:
         """What is said besides the changes, in plain words (the same for a preview and for the change itself)."""
@@ -558,7 +558,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
     no_params(seen)
     held_links = copy.deepcopy(seen)
     seen, _dropped = without_links(seen, heard)
-    names = names_of(tid, entry, rooms.values())
+    names = _names_of(tid, entry, rooms.values())
     found = differences(old, seen, names)
     asked = list(chosen) if chosen is not None else None
     if asked is not None:
@@ -710,7 +710,7 @@ def template_summary(before: Doc, after: Doc, rooms_before: Mapping[str, Doc], r
     for tid, entry in new.items():
         if tid not in old or not isinstance(entry.get("entity"), dict) or not isinstance(old[tid].get("entity"), dict):
             continue
-        names = names_of(tid, old[tid], [*rooms_before.values(), *rooms_after.values()])
+        names = _names_of(tid, old[tid], [*rooms_before.values(), *rooms_after.values()])
         settings = differences(old[tid]["entity"], entry["entity"], names)
         if not settings:
             continue
