@@ -60,8 +60,6 @@ from .registry import register_behaviour
 from .utils import play_blocked
 from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, plan, poll
 
-LOST_SIGHT_S = 2.0  # after it lets a target go for want of sight, it walks home this long before it notices one again (a hit ends it)
-
 if TYPE_CHECKING:
     from arcade import Sprite
 
@@ -139,7 +137,6 @@ class PatternAttacker(Behaviour):
         self._after_clip = False  # (a travel clip after the blow was really asked for: the recovery's waits for it)
         self._lunge: _Lunge | None = None  # (a pattern with ``travel``: from its commit to its impact)
         self.provoked = False
-        self._blind = 0  # (ticks left in which it notices no one: it just lost sight of its target; a hit ends it)
         self._side: tuple[Any, int] = (None, 1)  # (_apart: its target, and which way round it the body steps)
         self._stepping = False
         self._scanned = -1
@@ -307,7 +304,6 @@ class PatternAttacker(Behaviour):
         hp = self._health_hp()
         if hp is not None and self._hp is not None and hp < self._hp:
             self.provoked = True
-            self._blind = 0  # (hit on its way home: it turns at once)
             self._emit("enemy_hurt", amount=self._hp - hp)
             if self.run is None:
                 self._play(self.hurt_clip, ticks(0.25))
@@ -318,7 +314,6 @@ class PatternAttacker(Behaviour):
             if hitter is not None and self.target is None:  # (engaged already: its pack was alerted then)
                 if not dead:  # hurt itself: provoked; a packmate's death provokes it only if it joins
                     self.provoked = True
-                self._blind = 0
                 self.join(hitter)
                 self._alert_pack(hitter, settles=dead)
         self._acc = min(self._acc + max(0.0, dt), MAX_TICKS_PER_FRAME / TICK_HZ)
@@ -515,12 +510,9 @@ class PatternAttacker(Behaviour):
             return
         if self.target is not None and not (self._valid(self.target) and self._within_leash(centre_m(self.target))):
             self._emit("enemy_disengaged")
-            if alive(self.target) and self._within_leash(centre_m(self.target)):  # (sight lost: not its leash, not a death)
-                self._blind = ticks(LOST_SIGHT_S)
             self.target = None
-        self._blind = max(0, self._blind - 1)
         if self.target is None:
-            self.target = None if self._blind else self._find_target()
+            self.target = self._find_target()
             if self.target is not None:
                 self._emit("enemy_engaged")
                 self._alert_pack(self.target)
