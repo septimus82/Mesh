@@ -65,9 +65,11 @@ def read(controller: Any, scene_path: str, *, strict: bool = True,
     except SceneValidationFailed as err:
         reason, detail, errors = "scene_invalid", f"{name} isn't a valid scene: {err.errors[0]}", err.errors
     except SchemaValidationError as err:
+        name = PurePath(err.file_path).name  # (the room's file, or a prefabs file it needs)
         reason, detail = "schema_invalid", f"{name} doesn't match the scene format at '{err.json_pointer or '/'}': {err.message}"
         errors = [f"{err.json_pointer or '/'}: {err.message}"]
     except json.JSONDecodeError as err:
+        name = PurePath(getattr(err, "file_path", name)).name
         reason, detail = "invalid_json", f"{name} isn't valid JSON (line {err.lineno}, column {err.colno}: {err.msg})"
     except UnicodeDecodeError as err:
         reason, detail = "scene_unreadable", f"{name} isn't UTF-8 text ({err.reason})"

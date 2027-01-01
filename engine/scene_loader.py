@@ -26,7 +26,7 @@ from .persistence_io import without_broken_numbers
 from .player_identity import primary_player_payload
 from .prefabs import get_prefab_manager
 from .scene_entity_gating import gate_flags, is_player_entity_payload
-from .schema_validation import not_in_the_format, validate
+from .schema_validation import check_feet_lines, not_in_the_format, validate
 
 DEFAULT_LAYERS = [
     {"name": "background"},
@@ -95,6 +95,7 @@ KNOWN_EXTRA_FIELDS = {
     "elevation",  # HD-2D scenes only: height above the ground (engine.hd2d); 2D ignores it
     "respawn",  # back each time its room is entered: never remembered as removed (engine.scene_runtime.room_memory)
     "feet",  # where the picture stands: "pixels" or "frame" (physics_model.feet_y)
+    "feet_up",  # how many of its picture's rows lie below its feet (physics_model.feet_line)
 }
 KNOWN_ENTITY_FIELDS: Set[str] = set(DEFAULT_ENTITY.keys()) | KNOWN_EXTRA_FIELDS
 
@@ -262,6 +263,11 @@ class SceneLoader:
         self.last_saved_from = saved_from if isinstance(saved_from, str) and saved_from.strip() else None
         migrated_scene = migrate_payload("scene", raw_scene)
         validate(migrated_scene, "scene.schema.json", full_path)
+        with get_prefab_manager().roots_checked():
+            for index, entity in enumerate(migrated_scene.get("entities") or []):
+                whole = get_prefab_manager().resolve(entity)
+                if whole is not entity:  # (a prefab's object)
+                    check_feet_lines(whole, f"/entities/{index}", full_path)
         scene = self._apply_scene_defaults(migrated_scene, migrated=True)
 
         scene_report = self.validate_scene(scene, validate_entities=False)

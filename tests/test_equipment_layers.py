@@ -115,6 +115,29 @@ def _px(texture: Texture, xy: tuple[int, int]) -> tuple[int, ...]:
     return tuple(texture.image.convert("RGBA").getpixel(xy))
 
 
+def test_a_clip_of_another_frame_size_keeps_its_feet_line_with_layers_on(world: _World) -> None:
+    """``feet_up`` (engine.physics_model.feet_line): the line is the clip's, worn sword or not."""
+    from engine.physics_model import feet_line
+
+    clips = world.clips()
+    clips = {"attack": {**clips.pop("attack"), "feet_up": 6}, **clips}  # (the blow first: it rests in its idle clip all the same)
+    world.sprite.mesh_entity_data = {"feet_up": 0}  # type: ignore[attr-defined]
+    world.sprite.center_y = 100.0
+    world.anim = A.SpriteAnimatorBehaviour(world.sprite, world.window, animations=clips, animation_state="attack",
+                                           idle_clip="walk_right")
+    assert feet_line(world.sprite).rest == (8.0, 8.0)  # type: ignore[union-attr]
+    lines = []
+    for item in (None, "sword"):
+        if item:
+            assert world.gs.equip_item(item)["ok"]
+        for clip in ("walk_right", "attack"):
+            world.anim.play(clip, force=True)
+            texture, line = world.shown(), feet_line(world.sprite)
+            assert line is not None and (texture is world.body_frame(clip)) is (item is None)
+            lines.append((line.stands, line.below, texture.height))
+    assert lines == [(96.0, 0.0, 8), (96.0, 6.0, 16)] * 2
+
+
 def test_equipping_shows_the_layer_at_once_and_unequipping_gives_the_body_frame_back(world: _World) -> None:
     assert world.shown() is world.body_frame()  # nothing equipped: the body Texture itself
     assert world.gs.equip_item("sword")["ok"]

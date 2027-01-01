@@ -66,6 +66,13 @@ def _along(bench, lamp: tuple[float, float], distance: float) -> tuple[float, fl
     return fx + dx / d * distance, fy + dy / d * distance
 
 
+def test_a_shadow_starts_at_the_feet_line_not_at_what_is_drawn_below_it(bench) -> None:
+    """``feet_up``: a club that reaches below the feet stands on no ground."""
+    _shot(bench, lights=[_lamp(*LAMP)], characters=[(*HERO, 0, {"feet_up": 10})])
+    (_x, y), = bench.manager._last_lighting_stats["character_feet"]
+    assert y == pytest.approx(HERO[1] - 24 + 10, abs=0.6)
+
+
 def test_a_character_casts_a_shadow_away_from_the_lamp(bench) -> None:
     with_hero = _shot(bench, lights=[_lamp(*LAMP)], characters=[(*HERO, 0, {})])
     behind = _along(bench, LAMP, 30)

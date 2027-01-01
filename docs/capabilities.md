@@ -155,6 +155,16 @@ without a line here.
   floor. Not shown in Studio's editing view. [design/hd2d-particles.md](design/hd2d-particles.md)
 - **Billboard feet** - an HD-2D picture (and its water wading and particle anchors) stands on its lowest non-transparent pixel; an object with `"feet": "frame"`
   (`set_entity_fields`) stands on its whole frame's bottom edge instead (embers, hovering effects, frames that differ).
+- **Art below the feet** - a club or sword swung down in front of a character reaches below its feet. `"feet_up": 24` on the
+  object or its prefab (`set_entity_fields`) says that 24 rows of its picture (before `scale`) lie below its feet; `0`: none.
+  An Animator clip drawn differently has its own `feet_up` beside its `sheet` (the object must have one too). The feet stay on
+  one spot whichever clip plays, whatever its frame size: the one of the resting picture (the `idle_clip`, else the first clip),
+  which the automatic footprint is made for too, so a drawn club never changes what the character bumps into or how far its
+  blows reach. A mere touch (`DamageOnTouch`, projectiles, coins, doors) goes by the picture drawn, as for every object. In HD-2D
+  the rows below lie over the floor in front, up to the first wall, crate or other block straight ahead of the feet (a club as
+  wide as the picture may show beside a doorway or a wall's end), and cast no shadow; people and things nearer hide them.
+  A 2D room sorts and shades the character by the line; its picture stays centred on the object there, so clips of different
+  height still hop. Refused with a reason: less than 0, more than the frame's rows, text.
 
 ## Water
 
