@@ -90,7 +90,7 @@ def test_a_name_reaches_the_quest_when_no_quest_has_that_id(tmp_path: Path) -> N
     assert _ids(root) == []
 
 
-@pytest.mark.parametrize("spelled", [None, "./" + QUESTS, QUESTS.replace("/", "\\"), "ABS"])
+@pytest.mark.parametrize("spelled", [None, "./" + QUESTS, QUESTS.replace("/", os.sep), "ABS"])
 def test_a_quest_an_object_gives_is_kept_however_the_path_is_written(tmp_path: Path, spelled: str | None) -> None:
     root = _project(tmp_path, "used", LISTED, giver="wolf")
     extra = {} if spelled is None else {"quests_path": str(root / QUESTS) if spelled == "ABS" else spelled}
