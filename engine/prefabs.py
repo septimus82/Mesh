@@ -74,7 +74,11 @@ def _validate_variant_entry(entry: Any, *, source_path: Path, index: int) -> Dic
 
 
 def _load_prefab_entries(source_path: Path) -> list[Dict[str, Any]]:
-    data = json.loads(source_path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(source_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        vars(exc)["file_path"] = str(source_path)  # (a room is refused for it: the message names this file)
+        raise
     validate(data, "prefab.schema.json", source_path)
     return cast(list[Dict[str, Any]], data)
 

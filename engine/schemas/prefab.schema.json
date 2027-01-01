@@ -20,7 +20,8 @@
           "minLength": 1
         },
         "entity": {
-          "$ref": "entity.schema.json"
+          "$ref": "entity.schema.json",
+          "feetLines": true
         },
         "forbid_flags": {
           "$ref": "entity.schema.json#/$defs/nonEmptyStringArray"

@@ -14,7 +14,7 @@ from typing import Any, Iterable
 from engine.hd2d.glb import Model
 from engine.hd2d.placement import PIXELS_PER_METRE, elevation_px, structure_placement
 from engine.hd2d.settings import Structure
-from engine.physics_model import feet_y
+from engine.physics_model import feet_line, feet_y
 
 Vec = tuple[float, float, float]
 
@@ -150,6 +150,8 @@ def _billboard_hit(o: Vec, d: Vec, sprite: Any, right: Vec, stretch: float) -> f
     x, y = sprite.center_x / PIXELS_PER_METRE, feet_y(sprite) / PIXELS_PER_METRE
     z = elevation_px(sprite) / PIXELS_PER_METRE  # (the renderer's rule: a bool or a string is ground level, F3)
     half, height = abs(sprite.width) / PIXELS_PER_METRE / 2, abs(sprite.height) / PIXELS_PER_METRE * stretch
+    line = feet_line(sprite)
+    below = line.below / PIXELS_PER_METRE * stretch if line is not None else 0.0
     n = (right[1], -right[0], 0.0)  # the quad's normal: horizontal, square to its right vector
     denom = d[0] * n[0] + d[1] * n[1]
     if abs(denom) < 1e-9:
@@ -159,4 +161,6 @@ def _billboard_hit(o: Vec, d: Vec, sprite: Any, right: Vec, stretch: float) -> f
         return None
     px, py, pz = o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t
     across = (px - x) * right[0] + (py - y) * right[1]
-    return t if abs(across) <= half and z <= pz <= z + height else None
+    if abs(across) > half or not z - below <= pz <= z + height - below:
+        return None
+    return t if pz >= z else (z - o[2]) / d[2]  # (below the feet: laid on the floor in front, below_feet)
