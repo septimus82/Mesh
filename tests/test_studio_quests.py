@@ -479,3 +479,19 @@ def test_a_packs_quests_are_shown_and_not_changed(game: Path, panel: rows.Panel)
         (folder / "quests.json").unlink()
         for empty in (folder, folder.parent, folder.parent.parent):
             empty.rmdir()
+
+
+@pytest.mark.fast
+@needs_gui
+def test_things_of_one_long_name_and_flags_a_quest_sets_are_told_apart(panel: rows.Panel) -> None:
+    from engine.project_data import ITEMS
+
+    project, studio = panel.project, panel.studio
+    name = "A very long name of a sword that nobody can read"
+    project.data[ITEMS] = {"items": [{"id": "first", "name": name}, {"id": "second", "name": name}]}
+    studio.item_forms.open_items()
+    assert [t[-9:] for t, _a in panel.buttons][-2:] == ["\u2026 (first)", " (second)"] and all(len(t) <= 40 for t in panel.words)
+    project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
+    project.edit_scene(lambda s: ops.set_show_when(s, "smith", ["wolf_started", "night"], []))
+    studio.quest_forms.pick_flag("", lambda text: None, "box")
+    assert [t for t, _a in panel.buttons][-4:] == ["night", "Wolf Pelts is started", "Wolf Pelts is finished", "New flag... (type it in the box)"]

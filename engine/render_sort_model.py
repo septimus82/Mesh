@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from typing import Any, Tuple, Union
 
+from engine.physics_model import feet_line
+
 # Type alias for the sort key tuple
 # y_sort: (render_layer, depth, entity_id)
 # explicit_z: (render_layer, depth_z, depth, entity_id)
@@ -161,7 +163,10 @@ def _get_entity_id(data: dict[str, Any]) -> str:
 
 
 def sprite_feet_y(sprite: Any, entity_data: dict[str, Any]) -> float:
-    """The y where a sprite stands: its bottom edge, else its centre, else its entity's y."""
+    """The y where a sprite stands: its feet line, if it has one, else its bottom edge, its centre, its entity's y."""
+    line = feet_line(sprite)
+    if line is not None:
+        return line.stands
     for attribute in ("bottom", "center_y"):
         value = getattr(sprite, attribute, None)
         if value is not None:

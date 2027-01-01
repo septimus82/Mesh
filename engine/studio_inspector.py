@@ -238,11 +238,11 @@ class InspectorMixin:
         row = gui.UIBoxLayout(vertical=False, space_between=4)
         row.add(self._label(label, color=C_MUTED, size=10, width=118))
         row.add(field)
-        row.add(self._button("Pick", partial(self._pick_flag, field, commit), width=52))
+        row.add(self._button("Pick", partial(self._pick_flag, field, commit, key), width=52))
         rows.add(row)
 
-    def _pick_flag(self, field: Any, commit: Callable[[str], object]) -> None:
-        self.quest_forms.pick_flag(field.text, commit, next((key for key, widget in self._focusable.items() if widget is field), None))
+    def _pick_flag(self, field: Any, commit: Callable[[str], object], key: str) -> None:
+        self.quest_forms.pick_flag(field.text, commit, key)
 
     def _flag_uses(self) -> dict[str, list[str]]:
         unread = self.project.unreadable_rooms()

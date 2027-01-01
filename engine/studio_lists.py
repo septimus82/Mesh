@@ -31,6 +31,7 @@ class Option:
     note: str = ""
     picture: str | None = None  # a project picture beside it ("": the room for one, empty)
     also: str = ""  # what else finds it
+    tail: str = ""  # what stands after the text however long that is (the id, where two have one name)
 
 
 class SearchList:
@@ -138,7 +139,8 @@ class SearchList:
 
     def _line(self, option: Option, width: int) -> Any:
         studio, side = self.studio, 38 if option.picture is not None else 0
-        button = studio._button(_short(option.text, 38 if side else 44), partial(self._take, option), width=width - side, disabled=option.act is None)
+        words = _short(option.text, (38 if side else 44) - len(option.tail)) + option.tail
+        button = studio._button(words, partial(self._take, option), width=width - side, disabled=option.act is None)
         if side:
             row = gui.UIBoxLayout(vertical=False, space_between=6)
             space = gui.UISpace(width=32, height=32)

@@ -245,6 +245,35 @@ from engine.project_ops_quests import start_of as start_of
 from engine.project_ops_quests import steps_gone as steps_gone
 from engine.project_ops_quests import trigger_of as trigger_of
 from engine.project_ops_quests import unlink_in as unlink_in
+from engine.project_ops_templates import MISSING as MISSING
+from engine.project_ops_templates import PLACE_KEYS as PLACE_KEYS
+from engine.project_ops_templates import PLACE_WHOLE as PLACE_WHOLE
+from engine.project_ops_templates import Plan as Plan
+from engine.project_ops_templates import Setting as Setting
+from engine.project_ops_templates import Spot as Spot
+from engine.project_ops_templates import _apply_to_scene as _apply_to_scene
+from engine.project_ops_templates import add_template_to as add_template_to
+from engine.project_ops_templates import apply_settings as apply_settings
+from engine.project_ops_templates import changed_rows as changed_rows
+from engine.project_ops_templates import check_entry as check_entry
+from engine.project_ops_templates import differences as differences
+from engine.project_ops_templates import find_template as find_template
+from engine.project_ops_templates import no_params as no_params
+from engine.project_ops_templates import no_twins as no_twins
+from engine.project_ops_templates import owns as owns
+from engine.project_ops_templates import place_words as place_words
+from engine.project_ops_templates import plan_update as plan_update
+from engine.project_ops_templates import remove_from as remove_from
+from engine.project_ops_templates import rename_in as rename_in
+from engine.project_ops_templates import replace_entry as replace_entry
+from engine.project_ops_templates import resolved as resolved
+from engine.project_ops_templates import settings_of as settings_of
+from engine.project_ops_templates import template_entity_after as template_entity_after
+from engine.project_ops_templates import template_summary as template_summary
+from engine.project_ops_templates import template_uses as template_uses
+from engine.project_ops_templates import template_view as template_view
+from engine.project_ops_templates import templates_of as templates_of
+from engine.project_ops_templates import without_links as without_links
 from engine.tilemap_edit import TilemapDims, ensure_tiles_array, get_layer_by_id, set_tile
 from engine.tilemap_flood_fill import flood_fill_indices
 
@@ -328,6 +357,8 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
     out = copy.deepcopy(scene)
     entity_id = unique_entity_id(out, make_entity_id(scene_key, prefab_id, x, y))
     entity = build_prefab_entity_definition(prefab, prefab_id, x, y, out, entity_id=entity_id)
+    if prefab.get("id") and prefab_id != PLAYER_PREFAB:
+        entity["placed_from"] = prefab_id  # (a note of where it came from, no live link: ``engine.project_ops_templates``)
     if elevation:
         height = _number(elevation, "The height (elevation)", *ELEVATION_LIMITS)
         if height:
@@ -628,7 +659,7 @@ def set_dialogue_text(scene: Doc, entity_id: str, text: str) -> Doc:
     if dialogue is None:
         dialogue = config["dialogue"] = {"speaker": entity.get("name") or "", "start": "root", "nodes": {}}
     start = str(dialogue.setdefault("start", "root"))
-    nodes = dialogue.setdefault("nodes", {})
+    nodes = dialogue["nodes"] = dialogue.get("nodes") or {}  # (an empty list is no lines; anything else was refused above)
     if start not in nodes and start in _lines_had(str(entity_id)):  # (#462 R3: a line made, not one back)
         start = dialogue["start"] = _new_line_id(nodes, str(entity_id))
     if start in nodes:
@@ -1577,7 +1608,9 @@ def collider_of(entity: Doc, size: tuple[float, float] | None = None) -> Doc:
     if not isinstance(raw, dict) or raw.get("kind") not in ("box", "circle"):
         return {"kind": "picture"}
     if raw.get("kind") == "box" and raw.get("auto"):
-        return {"kind": "box", "auto": True, **footprint(*(size or (32.0, 32.0)))}
+        box = footprint(*(size or (32.0, 32.0)))  # (on its feet line, if it has one: physics_model.feet_line)
+        box["offset_y"] += float(entity.get("feet_up") or 0.0) * float(entity.get("scale") or 1.0)
+        return {"kind": "box", "auto": True, **box}
     out: Doc = {"kind": raw["kind"], "offset_x": float(raw.get("offset_x", raw.get("ox", 0)) or 0),
                 "offset_y": float(raw.get("offset_y", raw.get("oy", 0)) or 0)}
     if raw["kind"] == "box":
@@ -2129,6 +2162,7 @@ def set_conversation(scene: Doc, entity_id: str, *, speaker: Any = _UNSET, start
         graph["start"] = target
     if once is not _UNSET:
         config["once"] = bool(once)
+        graph.pop("once", None)  # (the game would read that one first)
     if auto_start is not _UNSET:
         config["auto_start"] = bool(auto_start)
     for key, value in (("require_flags", require_flags), ("forbid_flags", forbid_flags)):

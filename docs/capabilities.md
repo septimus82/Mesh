@@ -155,6 +155,16 @@ without a line here.
   floor. Not shown in Studio's editing view. [design/hd2d-particles.md](design/hd2d-particles.md)
 - **Billboard feet** - an HD-2D picture (and its water wading and particle anchors) stands on its lowest non-transparent pixel; an object with `"feet": "frame"`
   (`set_entity_fields`) stands on its whole frame's bottom edge instead (embers, hovering effects, frames that differ).
+- **Art below the feet** - a club or sword swung down in front of a character reaches below its feet. `"feet_up": 24` on the
+  object or its prefab (`set_entity_fields`) says that 24 rows of its picture (before `scale`) lie below its feet; `0`: none.
+  An Animator clip drawn differently has its own `feet_up` beside its `sheet` (the object must have one too). The feet stay on
+  one spot whichever clip plays, whatever its frame size: the one of the resting picture (the `idle_clip`, else the first clip),
+  which the automatic footprint is made for too, so a drawn club never changes what the character bumps into or how far its
+  blows reach. A mere touch (`DamageOnTouch`, projectiles, coins, doors) goes by the picture drawn, as for every object. In HD-2D
+  the rows below lie over the floor in front, up to the first wall, crate or other block straight ahead of the feet (a club as
+  wide as the picture may show beside a doorway or a wall's end), and cast no shadow; people and things nearer hide them.
+  A 2D room sorts and shades the character by the line; its picture stays centred on the object there, so clips of different
+  height still hop. Refused with a reason: less than 0, more than the frame's rows, text.
 
 ## Water
 
@@ -596,7 +606,7 @@ without a line here.
   would drop, a negative or non-finite amount, a title with a line break and a flag name with a space are refused;
   `remove_quest` is refused, with the places, while an object names the quest (`QuestGiver`, `QuestHook`,
   `QuestProgressOnEvent`, a counter hook: `QUEST_SETTINGS`), an object's event filter or another quest's step does, or an
-  answer is linked to it (the old AI delete tool, with Studio closed, refuses the same).
+  answer is linked to it, unless `unlink` is true: then those answers are let go first (the old AI delete tool, with Studio closed, refuses the same).
   `set_quest` taking steps away says what happens to a player at them. Quests packs bring are listed (`pack`, `readonly`) and refused for
   any change. A quest step or an object's event filter that names an item (`item_id` in what the event carries, or the value of a
   `payload_field` of it) counts as a use of that item: it keeps `remove_item` from removing it and an item that isn't there
@@ -617,6 +627,32 @@ without a line here.
   starts or finishes a step in a way no form has is named "made in the file" and kept; quests packs bring are shown, not changed. The same
   edits as `add_quest`, `set_quest`, `remove_quest`, `link_answer` and `set_step_done`; looking changes nothing. Limits: one thing finishes a
   step; renaming somebody who has to be defeated doesn't rename them in the quest (it says that nobody is called that); requirements before a quest and toasts are made in the file.
+- **Templates: change one, use for all** - project edits `make_template`, `update_template`, `rename_template` and
+  `remove_template` change `assets/prefabs.json` (the templates an object is placed from) through `authoring.apply`: validated,
+  one transaction over the template and every room it touches, one undo step, saved with the rooms (all or none). Placing a
+  template (`place_prefab`) notes it on the object (`placed_from`, a note the game ignores; a room file from an older Mesh that
+  has it is refused: the entity schema is strict); nothing already placed is rewritten to add it. `make_template(entity_id,
+  name)` makes a template from an object (its id from the name, never changed) and notes the object. `update_template(template,
+  entity_id, settings)` makes one object's settings the template's and brings **copies** along **where they still equal the
+  template's old value**: a copy with its own value keeps it and the summary says so. Objects that **follow** the template (they
+  have a `prefab_id`, like many in older rooms) change by themselves in every room, also ones nobody opened, except where they
+  have their own value: no room is written for them. Place, name, height, walking route, `layer`, the link to the template, and
+  what belongs to the room (the flags it shows when, whom it follows or hurts, where a door leads) are never copied
+  (`not copied` is said). A setting is one field (`scale`), one setting of one behaviour (`Health.max_hp`) or a behaviour being
+  there (`+Loot`); lists and conversations are compared whole. The summary starts with the totals and every object that keeps its
+  own value, then the template's changes, then every object that changes (all of them, whole values); `template_plan` is the same
+  computation without doing it. Refused while a room can't be read, for a template a pack brings or one that builds on another
+  (`base`), and `remove_template` while an object follows it. `rename_template` changes the shown name only. The shared player
+  is an entry of the same file and is saved with the same rule as any template: only changed entries are written, onto the file as
+  it is at that moment, with the order, spacing and unknown fields of the rest kept (the player entry no longer moves to the front
+  and nothing is re-sorted). `read_project` lists `templates` (with how many objects are made from each and follow it).
+  What stays with each object is one table by behaviour (`PLACE_KEYS`, `PLACE_WHOLE`: routes, whoever of the room is named,
+  doors whole, lights, unlock events, a daily schedule, "Show when"), named once in plain words ("Stays with each Wolf: walking
+  route, whom it follows"); answers a quest listens to stay with the original; the template is checked as the game loads it
+  before it is written; two objects with one id in a room, and two templates with one id, refuse the change; `remove_template`
+  also refuses while an encounter set or a pack's variant names it. `template_plan` gives the same plan and `notices()`.
+  Limits: no form yet; objects placed before this have no note and stay unconnected; a variant (`variant_id`) may set some of
+  the settings on top (said); `mesh validate` doesn't read templates.
 - **Items panel** - Studio, Objects tools, **Items...**: the project's items with their pictures and a search; **+ New item**; a
   click opens an item's form: name, picture, what it is for, how much it heals / its attack / its defence, where it is worn
   (the game's `equipment_slots`), how many can be carried, and where it is used. **Put one in this room**: a click on the map
@@ -624,6 +660,17 @@ without a line here.
   one back (and while a room's file can't be read: "Village: can't be read"). A change of what it is for says first what the item would lose (its healing, where it is worn). **More** has the
   description, names what else the file holds for it (bonuses, layers, tags: kept, changed only in the file) and its id, which never
   changes. The same edits as `add_item`, `set_item` and `remove_item`; looking changes nothing.
+- **Bring me something** - Studio, **Quests...**, **Bring me something...**: who asks, what they want and how many, what they give (an item, gold, or only
+  thanks). Mesh makes the quest and the talk in one undo step: a line that asks ("I'll do it" starts the quest), one while the player is at it
+  ("Here you are" needs and takes the things, gives the pay and ends the quest) and one of thanks, all ordinary lines to rewrite. What the person
+  said before stays: "Not now" and "Not yet" lead to it, and after the quest it is what they say. An opening of theirs with an answer a quest waits for
+  comes before the errand; their other openings wait until it is done, and a second errand until the first is: both are said. "Only once" of the talk goes
+  off, and an old answer that gave something once becomes "Choice once": said. Deleting such a quest names the lines made for it and takes them along (one
+  given other answers stays); what waited for it goes on. For AIs and the CLI: `add_errand` (`entity_id, item, count, give, give_count, gold, title, room`),
+  which returns the quest's id, and `remove_quest` with `unlink` true. A proposal says "Al asks for 2 x Wolf Pelt and gives 5 gold". Refused: more than can
+  be carried, an item that isn't there, the player, words made in the file in a way Mesh can't change (`dialogue_text`, `lines`, settings beside the
+  behaviour), somebody whose opening a quest waits for always applies. Limit: an opening for a quest
+  that is started, without "and not set" for the finished one, goes on hiding the errand after that quest: said, with the way out.
 - **Items picked in Studio** - wherever Studio shows a setting that names an item, a button picks it by name and picture;
   no id is typed: a conversation choice's Takes, Gives and Must have (how many of each) and Costs gold; `PickupCollectible`
   (with how many), `RewardChest` and `InventoryHolder` in the Behaviours tab; what a `Vendor` sells (item, price, how many are

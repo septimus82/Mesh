@@ -29,6 +29,11 @@ def _directional_kind(clip: str) -> str | None:
     return None
 
 
+def resting_clip(clips: dict[str, Any], idle: str = "idle") -> str:
+    """The clip an object with a feet line (``feet_up``) rests in: its idle clip, whichever way it faces, else its first."""
+    return idle if idle in clips else next((c for c in clips if _directional_kind(c) == idle), next(iter(clips)))
+
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import arcade
 
@@ -268,6 +273,7 @@ class SpriteAnimatorBehaviour(Behaviour):
         self._equipment_seen: Any = None  # the equipment the layers below were found for
         self._item_layers: list[dict[str, str]] = []  # the equipped items' layer mappings, lowest first
         self._layer_frames: dict[tuple[str, str], list[Any]] = {}  # (clip, layer sheet) -> its frames
+        self._rest: Any = self.animations[resting_clip(self.animations, self._idle_clip)][0]  # its resting picture (feet_up)
 
         self._apply_frame()
 
@@ -508,6 +514,12 @@ class SpriteAnimatorBehaviour(Behaviour):
 
         idx = max(0, min(self.frame_index, len(textures) - 1))
         texture = textures[idx]
+        sprite: Any = self.entity
+        data = getattr(sprite, "mesh_entity_data", None)
+        if isinstance(data, dict) and data.get("feet_up") is not None:  # (engine.physics_model.feet_line)
+            clip = self._clip_defs.get(self.current_state)
+            sprite.mesh_clip_feet = (float(self._rest.width), float(self._rest.height),
+                                     clip.get("feet_up") if isinstance(clip, dict) else None)
         # (every frame, every animated sprite: with no layered item worn, nothing more is asked and nothing allocated;
         # only then, whether this sprite is the player: the finder's per-tick memo)
         if self._worn_layers() and is_player(self.entity, getattr(self.window, "scene_controller", None)):

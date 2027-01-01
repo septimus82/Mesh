@@ -210,6 +210,11 @@
     "patrol_speed": {
       "type": "number"
     },
+    "placed_from": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The template this object was placed from: a note for Mesh Studio (\"use for all\"), no link; the game ignores it."
+    },
     "prefab_id": {
       "type": "string",
       "minLength": 1
@@ -297,6 +302,11 @@
       "enum": ["pixels", "frame"],
       "description": "Where the picture stands (HD-2D drawing; also its water wading and effect-particle anchors, which a 2D room follows too). pixels (default): on its lowest non-transparent pixel. frame: on its whole frame's bottom edge, for a frame with empty rows under the feet (rising embers, a hovering effect) or a sheet whose frames differ."
     },
+    "feet_up": {
+      "type": "number",
+      "minimum": 0,
+      "description": "How many rows of its picture (before its scale) lie below its feet: art that reaches down in front of it. It stands on that line, whichever clip plays; an HD-2D room draws the rows below it over the floor in front. An Animator clip whose line differs has its own feet_up. Absent: as feet says."
+    },
     "facing": {
       "type": "string",
       "enum": ["up", "down", "left", "right", "up_right", "up_left", "down_left", "down_right"],
@@ -329,6 +339,7 @@
       "type": "number"
     }
   },
+  "feetLines": true,
   "additionalProperties": false,
   "$defs": {
     "animation": {
