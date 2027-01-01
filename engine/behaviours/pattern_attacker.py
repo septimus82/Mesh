@@ -61,6 +61,7 @@ from .utils import play_blocked
 from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, plan, poll
 
 LOST_SIGHT_S = 2.0  # after it lets a target go for want of sight, it walks home this long before it notices one again (a hit ends it)
+LOST_SIGHT_NEAR_M = 3.0  # ... but someone this close (and in sight) is noticed at once
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -200,7 +201,8 @@ class PatternAttacker(Behaviour):
                 continue
             c = centre_m(s)
             d = math.hypot(c[0] - me[0], c[1] - me[1])
-            if d <= self.aggro_range and self._within_leash(c) and self._valid(s) and (best is None or d < best[0]):
+            if d <= self.aggro_range and (not self._blind or d <= LOST_SIGHT_NEAR_M) and self._within_leash(c) and self._valid(s) \
+                    and (best is None or d < best[0]):
                 best = (d, s)
         return best[1] if best else None
 
@@ -520,7 +522,7 @@ class PatternAttacker(Behaviour):
             self.target = None
         self._blind = max(0, self._blind - 1)
         if self.target is None:
-            self.target = None if self._blind else self._find_target()
+            self.target = self._find_target()
             if self.target is not None:
                 self._emit("enemy_engaged")
                 self._alert_pack(self.target)
