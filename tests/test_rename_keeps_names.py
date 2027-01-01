@@ -171,3 +171,19 @@ def test_studios_name_box_asks_the_same_question(root: Path) -> None:
     assert used == ["main.py"] and "main.py still call it" in " ".join(project.take_notices())
     assert ops.find_entity(ops.rename_entity(room, pid, "Mira", used), pid)["mesh_name"] == old
     assert "mesh_name" not in ops.find_entity(ops.rename_entity(room, pid, "Mira", []), pid)
+
+
+def test_an_object_tied_to_a_template_without_a_name_of_its_own_is_found_by_the_templates_name(root: Path) -> None:
+    """Its game's name comes through the template; a quest that names it keeps it found after a rename."""
+    prefabs = root / "assets" / "prefabs.json"
+    entries = json.loads(prefabs.read_text(encoding="utf-8"))
+    entries.append({"id": "wolf", "display_name": "Wolf", "tags": [], "entity": {"name": "Wolf", "sprite": "assets/placeholder.png"}})
+    prefabs.write_text(json.dumps(entries), encoding="utf-8")
+    room = json.loads((root / ROOM).read_text(encoding="utf-8"))
+    room["entities"].append({"id": "w1", "prefab_id": "wolf", "x": 200.0, "y": 200.0})
+    (root / ROOM).write_text(json.dumps(room), encoding="utf-8")
+    (root / "main.py").write_text("find('Wolf')\n", encoding="utf-8")
+    done = _rename(root, "w1", "Grey Wolf")
+    assert done["ok"], done
+    assert (_entity(root, "w1")["name"], _entity(root, "w1")["mesh_name"]) == ("Grey Wolf", "Wolf")
+    assert "main.py still call it 'Wolf'" in " ".join(done["warnings"])
