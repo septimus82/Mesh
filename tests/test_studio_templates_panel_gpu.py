@@ -86,6 +86,10 @@ def test_a_villager_made_into_a_wolf_is_a_template_and_one_changed_changes_them_
             game.step(10)
             assert (game.named(name) is not None) is left, name
     assert s.save()
+    d.button("Made from Wolf", prefix=True)
+    while s.project.can_undo():  # (the room it was opened from goes too, the page open)
+        d.key(k.Z, k.MOD_CTRL)
+    assert s.project.label(s.project.current) != "Forest" and "This template isn't there (it was undone, or deleted)." in panel(d)
 
 
 def test_what_is_placed_follows_the_templates_made_and_undone_a_moment_ago(opened: Any) -> None:
@@ -129,7 +133,7 @@ def test_twenty_templates_and_the_smallest_window(opened: Any) -> None:
     assert "There is a template called 'Kind 3' already: give this one another name." in panel(d) or not s.message_ok
     d.key(k.ESCAPE)
     d.type_into("template_name", "Baker")
-    assert s.message == "Renamed. Those that are placed already keep the names they have."
+    assert s.message == "Renamed. What is placed from it is still called Person: its name there is each one's own."
     d.button("Put one in this room")
     left, right, bottom, top = s._map_rect()
     d.click((left + right) / 2, (bottom + top) / 2)

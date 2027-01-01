@@ -110,13 +110,63 @@ def test_a_name_said_as_the_speaker_is_not_a_difference_and_stays_with_each(pane
     with pytest.raises(ops.NothingToTake):
         project.template_plan("wolf", "two")
     kept = copy.deepcopy(WOLF["entity"]["behaviour_config"])
-    _change(panel, "three", behaviour_config=kept)  # (called Old, and still speaking as Wolf: as the second one placed does)
+    _change(panel, "three", behaviour_config=kept)  # (called Old, and speaking as Wolf: as the second one placed does, or on purpose)
     project.edit_scene(lambda s: ops.set_dialogue_text(s, "one", "Woof."))
     plan = project.template_plan("wolf", "one")
     assert [s.label for s in plan.settings] == ["Dialogue.dialogue"] and {s.entity_id for s in plan.changes} == {"two", "three"}
     project.update_template("wolf", "one")
     assert ops.conversation(_entity(panel, "two"))["speaker"] == "Grey" and ops.dialogue_text(_entity(panel, "two")) == "Woof."
-    assert ops.conversation(_entity(panel, "three"))["speaker"] == "Old"
+    assert ops.conversation(_entity(panel, "three"))["speaker"] == "Wolf", "nobody's speaker is changed"
+
+
+@pytest.mark.fast
+def test_a_pasted_ones_old_speaker_never_reaches_the_others(panel: rows.Panel) -> None:
+    project = panel.project
+    _change(panel, "three", name="Pup", behaviour_config=_entity(panel, "two")["behaviour_config"])  # (pasted from Grey, before paste renamed it)
+    assert ops.conversation(_entity(panel, "three"))["speaker"] == "Grey"
+    with pytest.raises(ops.NothingToTake):
+        project.template_plan("wolf", "three")
+    project.edit_scene(lambda s: ops.set_dialogue_text(s, "three", "Yip."))
+    project.update_template("wolf", "three")
+    said = [(ops.dialogue_text(_entity(panel, i)), ops.conversation(_entity(panel, i))["speaker"]) for i in ("one", "two")]
+    assert said == [("Yip.", "Wolf"), ("Yip.", "Grey")]
+    talk = next(e for i, e in ops.templates_of(project.data_document(PREFABS)) if i == "wolf")["entity"]["behaviour_config"]["Dialogue"]["dialogue"]
+    assert talk["speaker"] == "Wolf"
+    project.edit_scene(lambda s: ops.set_conversation(s, "three", speaker="A voice"))
+    project.update_template("wolf", "three")
+    assert ops.conversation(_entity(panel, "one"))["speaker"] == "A voice", "somebody else's voice is a setting"
+
+
+LOOT: dict[str, Any] = {"item_id": "old_key", "chance": 1.0}
+
+
+@pytest.mark.fast
+def test_a_behaviour_taken_away_or_given_leaves_those_who_have_their_own(panel: rows.Panel) -> None:
+    from engine import authoring
+
+    project = panel.project
+    _change(panel, "two", behaviours=["Dialogue"], behaviour_config={"Dialogue": WOLF["entity"]["behaviour_config"]["Dialogue"]})
+    before = copy.deepcopy(project.all_documents())
+    project.update_template("wolf", "two")
+    old, one = _entity(panel, "three"), _entity(panel, "one")
+    assert "Health" in ops.entity_behaviours(old) and old["behaviour_config"]["Health"] == {"max_hp": 14}, "Old can still be defeated"
+    assert "Health" not in ops.entity_behaviours(one) and "Health" not in one["behaviour_config"]
+    said = authoring.summarize(before, project.all_documents())
+    assert any("'Old' keeps its own the Health behaviour" in line for line in said), said
+    project.undo()
+
+    for eid, text in (("three", "My own words."), ("one", "Grr.")):
+        project.edit_scene(lambda s, eid=eid, text=text: ops.set_dialogue_text(s, eid, text))
+    _change(panel, "two", behaviours=["Health"], behaviour_config={"Health": {"max_hp": 10}})
+    project.update_template("wolf", "two")
+    assert "Dialogue" in ops.entity_behaviours(_entity(panel, "three")) and "Dialogue" not in ops.entity_behaviours(_entity(panel, "one"))
+
+    config = {"Health": {"max_hp": 10}, "DropTable": {"drops": [LOOT]}}
+    _change(panel, "three", behaviours=["Health", "DropTable"], behaviour_config=copy.deepcopy(config))
+    config["DropTable"] = {"drops": [LOOT], "gold": 5}
+    _change(panel, "two", behaviours=["Health", "DropTable"], behaviour_config=config)
+    project.update_template("wolf", "two")
+    assert _entity(panel, "three")["behaviour_config"]["DropTable"] == {"drops": [LOOT]} and _entity(panel, "one")["behaviour_config"]["DropTable"]["gold"] == 5
 
 
 # --- the page ---------------------------------------------------------------------------------------------------------------------
@@ -228,6 +278,158 @@ def test_the_table_says_who_changes_and_who_keeps_their_own_and_does_just_that(p
     assert (old["scale"], old["behaviour_config"]["Health"]["max_hp"]) == (2, 14) and "follow_target" not in grey and len(project._undo) == steps + 1
     project.undo()
     assert project.all_documents() == before
+
+
+@pytest.mark.fast
+@needs_gui
+def test_what_it_drops_is_said_in_the_words_of_its_rows(panel: rows.Panel) -> None:
+    from engine.project_data import ITEMS
+
+    panel.project.data[ITEMS] = {"items": [{"id": "wolf_pelt", "name": "Wolf Pelt"}, {"id": "bone", "name": "Bone"}]}
+
+    def said(old: Any, new: Any) -> str:
+        return panel.studio.template_forms._rows_of(old, new)
+
+    pelt, gold = {"item_id": "wolf_pelt", "chance": 1.0}, {"gold": 5, "chance": 1.0}
+    assert said([pelt, gold], [{**pelt, "min_quantity": 3, "max_quantity": 3}, {**gold, "gold": 50}]) == "Wolf Pelt x3 (was x1), 50 gold (was 5)"
+    assert said([pelt], [{**pelt, "min_quantity": 1, "max_quantity": 3, "chance": 0.5}, {"item_id": "bone"}]) == (
+        "Wolf Pelt x1 to 3, 50% of the time (was x1), + Bone x1")
+    assert said([pelt, gold], [pelt]) == "- 5 gold" and said([gold, gold], [gold]) == "- 5 gold"
+    assert said(None, [pelt, gold]) == "Wolf Pelt x1, 5 gold"
+    shop = {"item_id": "bone", "price": 10}
+    assert said([shop], [{**shop, "price": 12, "quantity": 3}]) == "Bone for 12 gold, 3 left (was for 10 gold)"
+    assert said([{"id": "bone", "amount": 2}], [{"id": "bone", "amount": 4}]) == "Bone x4 (was x2)" and said(["a"], ["a", "b"]) == "+ b"
+    assert said([{"x": 1}], [{"x": 2}]) == "" == said([pelt], [5])
+
+    config = copy.deepcopy(WOLF["entity"]["behaviour_config"])
+    _change(panel, "one", behaviours=["Health", "Dialogue", "DropTable"], behaviour_config={**config, "DropTable": {"drops": [pelt, gold]}},
+            components={"collider": {"kind": "box"}})
+    _page(panel, "one")
+    _click(panel, "Use this one's settings for every Wolf...")
+    assert "The template doesn't have it yet: Wolf Pelt x1, 5 gold (2 change)" in panel.words
+    assert panel.words[panel.words.index("[x] What it blocks") + 1] == "Changed (2 change)"
+    panel.studio.template_forms.out = set()
+    _click(panel, "Change them")
+    _change(panel, "one", behaviour_config={**config, "DropTable": {"drops": [{**pelt, "max_quantity": 2}, {**gold, "gold": 50}]}})
+    _page(panel, "one")
+    _click(panel, "Use this one's settings for every Wolf...")
+    assert "Wolf Pelt x1 to 2 (was x1), 50 gold (was 5) (2 change)" in panel.words
+    assert not any("{" in t or "_" in t for t in panel.words if "Drops" in t or "gold" in t)
+
+
+@pytest.mark.fast
+@needs_gui
+def test_a_tick_taken_away_stays_away_and_odd_numbers_are_said_rightly(panel: rows.Panel) -> None:
+    config = {**copy.deepcopy(WOLF["entity"]["behaviour_config"]), "Wander": {"speed": 3}}
+    _change(panel, "one", behaviour_config=config, scale=2)
+    _change(panel, "two", scale=1.0)
+    _page(panel, "one")
+    _click(panel, "Use this one's settings for every Wolf...")
+    _click(panel, "[x] Speed")
+    _change(panel, "one", behaviour_config={**config, "ChaseTarget": {"speed": 1234567.0}})  # (an AI's edit: "Speed" says which now)
+    panel.build()
+    assert {"[  ] Wander around: Speed", "[x] Chase a target: Speed", "nothing -> 1234567 (2 change)", "Start: Grey, Size: 1"} <= set(panel.words)
+
+
+@pytest.mark.fast
+@needs_gui
+def test_the_numbers_follow_every_edit_and_old_notices_are_not_passed_on(panel: rows.Panel) -> None:
+    panel.select("one", "look")
+    assert "Made from Wolf (4 in 1 room)" in panel.words
+    panel.project.edit_scene(lambda s: ops.remove_entity(s, "two"))
+    panel.build()
+    assert "Made from Wolf (3 in 1 room)" in panel.words
+    _change(panel, "one", hp=20, follow_target="Al")
+    _page(panel, "one")
+    _click(panel, "Use this one's settings for every Wolf...")
+    _click(panel, "Change them")
+    assert panel.project.take_notices() == [], "they were said in the table"
+    panel.studio.template_forms._open_all()
+    panel.project.edit_scene(lambda s: ops.remove_entity(s, "one"))
+    panel.build()
+    assert "The one you came from isn't there any more." in panel.words
+
+
+@pytest.mark.fast
+@needs_gui
+def test_a_change_of_many_rooms_is_announced_on_the_screen_first(panel: rows.Panel) -> None:
+    project, seen = panel.project, []
+    for n in range(10):
+        key = project.add_room(f"Room {n}")
+        project.edit_scene(lambda s, n=n: {**s, "entities": [*s["entities"], _wolf(f"far_{n}")]}, key)
+    _change(panel, "one", hp=20)
+    panel.studio.window.dispatch_event = lambda name: seen.append((name, panel.studio.message, len(project._undo)))
+    panel.studio.window.flip = lambda: seen.append("flip")
+    _page(panel, "one")
+    _click(panel, "Use this one's settings for every Wolf...")
+    steps = len(project._undo)
+    _click(panel, "Change them")
+    assert seen == [("on_draw", "One moment...", steps), "flip"] and panel.studio.message.startswith("Wolf: Health. 11 changed in 11 rooms")
+
+
+@pytest.mark.fast
+@needs_gui
+def test_undoing_everything_with_any_page_open_ends_nothing(panel: rows.Panel) -> None:
+    """Every page that remembers a room, an object, an item or a quest, drawn again after each undo, until the room itself is gone."""
+    project, studio = panel.project, panel.studio
+    forms, quests, items = studio.template_forms, studio.quest_forms, studio.item_forms
+
+    def made() -> str:
+        key = project.add_room("Forest")
+        project.add_item("Claw")
+        project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _hp(_wolf("far"), 12)]}, key)
+        quest = project.add_quest("Hunt", steps=["Go"])
+        project.edit_scene(lambda s: ops.add_choice(s, "far", "root", "Yes"), key)
+        project.link_answer("far", "root", 0, quest, "start", key)
+        return key
+
+    def templates(key: str) -> None:
+        forms.open_template("wolf", (key, "far"))
+
+    def table(key: str) -> None:
+        templates(key)
+        forms._open_all()
+
+    def own(key: str) -> None:
+        templates(key)
+        forms._open_making((key, "far"))
+
+    def pick(key: str) -> None:
+        panel.select("far", "dialogue")
+        items.open_picker("Which item?", lambda item: bool(project.link_answer("far", "root", 0, None, room=key)))
+
+    def role(key: str) -> None:
+        panel.select("far", "dialogue")
+        studio.dlg_line, studio.dlg_choice = "root", 0
+        panel.build()
+        _click(panel, "Starts Hunt")
+
+    def errand(key: str) -> None:
+        panel.select("far", "dialogue")
+        quests.open_quests()
+        quests._open_errand()
+        quests.errand["item"] = "claw"  # type: ignore[index]
+
+    pages = {"page": templates, "table": table, "a new one": own, "item": lambda _key: items.open_item("claw"), "items": lambda _key: items.open_items(),
+             "picker": pick, "quest": lambda _key: quests.open_quest("hunt"), "quests": lambda _key: quests.open_quests(), "role": role, "errand": errand,
+             "dialogue": lambda _key: panel.select("far", "dialogue")}
+    steps = len(project._undo)
+    for name, open_page in pages.items():
+        studio.panel = "inspect"
+        key = made()
+        project.current = key
+        try:
+            open_page(key)
+            while len(project._undo) > steps:
+                project.undo()
+                studio._after_change()
+            assert key not in {k for k, _label, _path in project.rooms()} and panel.words, name
+            for text, act in list(panel.buttons):
+                if text in ("Make it", "Change them", "Delete", "Delete it", "+ Step", "As the game starts"):
+                    act()
+        except Exception as err:  # noqa: BLE001  (named with the page that was open)
+            raise AssertionError(f"{name}: {type(err).__name__}: {err}") from err
+        project._redo.clear()
 
 
 @pytest.mark.fast

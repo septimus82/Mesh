@@ -26,6 +26,7 @@ from engine import project_ops as ops
 from engine.player_identity import is_player_payload
 from engine.project_data import PREFABS
 from engine.studio_inspector import LazyRow, _short
+from engine.studio_items import CHEST, _read, drop_of, stock_of
 from engine.studio_lists import Option, SearchList
 from engine.studio_ui import C_ERROR, C_MUTED, C_WARN, S_ACTIVE, S_BUTTON, S_DANGER, gui
 
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 
 Doc = dict[str, Any]
 LABEL_W = 84
+MANY = 10  # rooms one change touches, from which it takes long enough to be told (40 ms each)
 EMPTY = ("No templates yet. A template is something you place again and again: select somebody or something in a room, then click "
          "\"Make a template from this...\".")
 SAME = "This one is just like the template."
@@ -60,7 +62,7 @@ class TemplateForms(SearchList):
         self.pack: str | None = None
         self.source: tuple[str, str] | None = None  # the object it was opened from: its room, its id
         self.making: Doc | None = None  # the template being made of it: {"name", "why"}
-        self.out: set[str] = set()  # the names of the things not ticked in the table
+        self.out: set[str] = set()  # what isn't ticked in the table: the settings (``_key``), so that a thing named anew stays as it was
         self.where = False  # whether the page says where they are
         self.asking = False  # whether "Delete" was clicked, and asks
         self.refused = ""  # why something wasn't done
@@ -334,7 +336,8 @@ class TemplateForms(SearchList):
         if why:
             self.studio._say(why, ok=False)
         else:
-            self.studio._after_change("Renamed. Those that are placed already keep the names they have.")
+            called = (self._entries()[str(self.template)][0].get("entity") or {}).get("name")
+            self.studio._after_change(f"Renamed. What is placed from it is still called {called}: its name there is each one's own.")
 
     def _ask_delete(self) -> None:
         self.asking, self.refused, self.studio._scroll_to = True, "", "refused"
@@ -425,7 +428,10 @@ class TemplateForms(SearchList):
 
     def _ticked(self, plan: ops.Plan) -> set[str]:
         """The settings that are ticked."""
-        return {label for thing in _things(plan) if thing.name not in self.out for label in _labels(thing)}
+        return {label for thing in _things(plan) if self._on(thing) for label in _labels(thing)}
+
+    def _on(self, thing: Thing) -> bool:
+        return not {_key(label) for label in _labels(thing)} & self.out
 
     def table(self, rows: Rows, width: int) -> None:
         studio, title = self.studio, self._title(str(self.template))
@@ -455,8 +461,8 @@ class TemplateForms(SearchList):
 
     def _thing_rows(self, rows: Rows, plan: ops.Plan, thing: Thing, width: int) -> None:
         """One thing: its tick, what it was and is, how many change and how many keep their own."""
-        studio, on = self.studio, thing.name not in self.out
-        rows.add(studio._button(f"[{'x' if on else '  '}] {_short(thing.name, 36)}", partial(self._tick, thing.name), width=width,
+        studio, on = self.studio, self._on(thing)
+        rows.add(studio._button(f"[{'x' if on else '  '}] {_short(thing.name, 36)}", partial(self._tick, thing), width=width,
                                 style=S_ACTIVE if on else S_BUTTON))
         if thing.name == FIELDS["sprite"]:
             row = gui.UIBoxLayout(vertical=False, space_between=6)
@@ -469,9 +475,72 @@ class TemplateForms(SearchList):
                     row.add(studio._label("->", color=C_MUTED))
             rows.add(row)
         change, keep = _objects(plan.changes, _labels(thing)), _objects(plan.keeps, _labels(thing))
-        words = _was_is(thing)
+        counts = _counts(change, keep) if change or keep or plan.follows else "only the template, and those placed later"
+        words = self._was_is(thing)
         # (the count in brackets: "1.5 -> 2. 3 change" reads as 2.3)
-        rows.add(studio._label(f"{words} ({_counts(change, keep)})" if words else _counts(change, keep), color=C_MUTED, size=9, width=width))
+        rows.add(studio._label(f"{words} ({counts})" if words else counts, color=C_MUTED, size=9, width=width))
+
+    def _was_is(self, thing: Thing) -> str:
+        """"10 -> 20", "Wolf Pelt x3 (was x1)", "3 lines -> 5 lines"; "" where the pictures say it."""
+        if thing.name == TALK:
+            talk = next((s for s in thing.settings if s.label == "Dialogue.dialogue"), None)
+            was, now = ((s.get("nodes") if isinstance(s, dict) else None) for s in ((talk.old, talk.new) if talk is not None else (None, None)))
+            lines = _lines(was), _lines(now)
+            return "Other settings of the talk" if was == now else "Other words" if lines[0] == lines[1] else f"{lines[0]} -> {lines[1]}"
+        came = next((s for s in thing.settings if s.label.startswith("+")), None)
+        if came is not None and came.new is ops.MISSING:
+            return "This one hasn't it any more"
+        if came is not None:
+            told = ", ".join(words for words in (self._told(s) for s in thing.settings if "." in s.label) if words)
+            return ("The template doesn't have it yet" if came.old is ops.MISSING else "Changed") + (f": {_short(told, 120)}" if told else "")
+        first = thing.settings[0]
+        if first.label == "sprite":
+            return ""
+        was, now = _shown(first.old, first.label), _shown(first.new, first.label)
+        if len(thing.settings) > 1 or was is None or now is None:
+            return _short(self._rows_of(first.old, first.new), 160) or "Changed"
+        return f"{_short(was, 40)} -> {_short(now, 40)}"
+
+    def _told(self, setting: ops.Setting) -> str:
+        """A setting that is new, in words: "Wolf Pelt x3", "Health 10"; "" where there are none."""
+        shown = _shown(setting.new)
+        return self._rows_of(None, setting.new) or (f"{behaviour_guide.setting_label(*setting.label.split('.', 1))} {shown}" if shown else "")
+
+    def _rows_of(self, old: Any, new: Any) -> str:
+        """What changed in a list of items, gold or words, as the tabs show its rows: "Wolf Pelt x3 (was x1), 50 gold (was 5)"; "" where there are
+        no words for a row."""
+        if not isinstance(new, list) or not isinstance(old if isinstance(old, list) else [], list):
+            return ""
+        was, now = ([self._row_of(entry) for entry in rows] for rows in (old if isinstance(old, list) else [], new))
+        if None in was or None in now:
+            return ""
+        before = {(name, n): held for n, (name, held) in _numbered([row for row in was if row])}
+        out = []
+        for n, (name, held) in _numbered([row for row in now if row]):
+            had = before.pop((name, n), None)
+            if had is None:
+                out.append(_row_words(name, held) if old is None else f"+ {_row_words(name, held)}")
+            elif had != held:
+                out.append(f"{_row_words(name, held)} (was {had})")
+        return ", ".join([*out, *(f"- {_row_words(name, held)}" for (name, _n), held in before.items())])
+
+    def _row_of(self, entry: Any) -> tuple[str, str] | None:
+        """One row of such a list: what it is ("": gold), and how much of it; None where there are no words for it."""
+        name = self.studio.item_forms.name
+        if isinstance(entry, str):
+            return name(entry), ""
+        stock = stock_of(entry) if isinstance(entry, dict) and "price" in entry else None
+        if stock is not None:
+            return name(stock[0]), f"for {stock[1]} gold" + (f", {stock[2]} left" if stock[2] is not None else "")
+        held = _read(entry, CHEST) if isinstance(entry, dict) and not {"item_id", "gold", "chance"} & set(entry) else None
+        if held is not None:
+            return name(held[0]), f"x{held[1]}"
+        drop = drop_of(entry)
+        if drop is None:
+            return None
+        what, chance, low, high = drop
+        often = f", {chance:g}% of the time" if chance != 100 else ""
+        return ("", f"{what}{often}") if isinstance(what, int) else (name(what), f"x{low}{f' to {high}' if high != low else ''}{often}")
 
     def _keep_rows(self, rows: Rows, plan: ops.Plan, things: list[Thing], ticked: set[str]) -> None:
         """Everybody who keeps something of their own, by name."""
@@ -480,15 +549,17 @@ class TemplateForms(SearchList):
         for thing in things:
             for spot in plan.keeps:
                 if spot.setting in _labels(thing) & ticked:
-                    own = f": {_short(_shown(spot.own), 24)}" if len(thing.settings) == 1 and thing.name != TALK else ""
+                    shown = _shown(spot.own, spot.setting) if len(thing.settings) == 1 and thing.name != TALK else None
+                    own = f": {_short(shown, 24)}" if shown is not None else ""
                     kept[(spot.room, spot.entity_id, thing.name)] = f"{rooms.get(spot.room, spot.room)}: {spot.name}, {thing.name}{own}"
         if kept:
             rows.add(studio._label("Keep their own", bold=True, size=11))
         for text in kept.values():
             rows.add(LazyRow(16, partial(studio._label, _short(text, 60), size=9)))
 
-    def _tick(self, name: str) -> None:
-        self.out ^= {name}
+    def _tick(self, thing: Thing) -> None:
+        keys = {_key(label) for label in _labels(thing)}
+        self.out = self.out | keys if self._on(thing) else self.out - keys
         self.refused = ""
         self.studio._rebuild()
 
@@ -501,11 +572,15 @@ class TemplateForms(SearchList):
         if not ticked:
             self._refuse("Tick what they should all have.")
             return
+        if len(plan.rooms()) >= MANY:  # (seconds: said before, on the screen)
+            self.studio._say("One moment...")
+            self.studio.window.dispatch_event("on_draw")
+            self.studio.window.flip()
         why = self._run(lambda: self.studio.project.update_template(self.template, entity_id, room, ticked))
         if why:
             self._refuse(why)
             return
-        names = ", ".join(thing.name for thing in _things(plan) if thing.name not in self.out)
+        names = ", ".join(thing.name for thing in _things(plan) if self._on(thing))
         change, keep = _objects(plan.changes, set(ticked)), _objects(plan.keeps, set(ticked))
         rooms = len({s.room for s in plan.changes if s.setting in ticked})
         self.studio.panel, self.studio.panel_scroll = "template", 0
@@ -577,40 +652,35 @@ def _things(plan: ops.Plan) -> list[Thing]:
     return list(found.values())
 
 
-def _was_is(thing: Thing) -> str:
-    """"10 -> 20", "+ Wolf Pelt", "3 lines -> 5 lines"; "" where the picture says it."""
-    first = thing.settings[0]
-    if thing.name == TALK:
-        talk = next((s for s in thing.settings if s.label == "Dialogue.dialogue"), None)
-        lines = (_lines(talk.old), _lines(talk.new)) if talk is not None else ("", "")
-        return "Other words" if lines[0] == lines[1] else f"{lines[0]} -> {lines[1]}"
-    came = next((s for s in thing.settings if s.label.startswith("+")), None)
-    if came is not None:
-        return "The template doesn't have it yet" if came.old is ops.MISSING else "This one hasn't it any more" if came.new is ops.MISSING else "Changed"
-    if len(thing.settings) > 1:
-        return "Changed"
-    if first.label == "sprite":
-        return ""
-    if first.rows:
-        return _short(", ".join(first.rows), 120)
-    was, now = (_shown(UNSAID.get(first.label) if value is ops.MISSING else value) for value in (first.old, first.new))
-    return f"{_short(was, 40)} -> {_short(now, 40)}"
+def _numbered(rows: list[tuple[str, str]]) -> list[tuple[int, tuple[str, str]]]:
+    """Each row with its number among those of its name (two lots of gold are two rows)."""
+    return [(sum(1 for other, _held in rows[:n] if other == row[0]), row) for n, row in enumerate(rows)]
 
 
-def _lines(value: Any) -> str:
-    nodes = value.get("nodes") if isinstance(value, dict) else None
+def _row_words(name: str, held: str) -> str:
+    """"Wolf Pelt x3", "50 gold"."""
+    amount, comma, rest = held.partition(",")
+    return f"{name} {held}".strip() if name else f"{amount} gold{comma}{rest}"
+
+
+def _lines(nodes: Any) -> str:
     n = len(nodes) if isinstance(nodes, (dict, list)) else 0
     return f"{n} line{'' if n == 1 else 's'}"
 
 
-def _shown(value: Any) -> str:
-    """A setting's value in words."""
-    if value is ops.MISSING or value is None or value == "":
+def _key(label: str) -> str:
+    """What a tick is remembered by: the talk and the animation as one, else the setting."""
+    return TOGETHER.get(label.lstrip("+").partition(".")[0], label)
+
+
+def _shown(value: Any, label: str = "") -> str | None:
+    """A setting's value in words; None: there are none for it (a list, an object)."""
+    if value is ops.MISSING:
+        value = UNSAID.get(label)
+    if value is None or value == "":
         return "nothing"
     if isinstance(value, bool):
         return "on" if value else "off"
     if isinstance(value, float):
-        return f"{value:g}"
-    if isinstance(value, (list, dict)):
-        return f"{len(value)} thing{'' if len(value) == 1 else 's'}"
-    return str(value)
+        return f"{value:.10g}"
+    return str(value) if isinstance(value, (str, int)) else None

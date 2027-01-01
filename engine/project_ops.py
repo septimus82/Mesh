@@ -384,6 +384,9 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     while name in names:
         name, n = f"{base} {n}", n + 1
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
+    talk = _dialogue_doc(pasted)
+    if talk is not None and talk.get("speaker") == entity.get("name"):  # (who spoke for themselves does so under the new name, as after a rename)
+        talk["speaker"] = name
     heard = set(listened)
     for answer in answers_of(pasted):  # (the copy doesn't take an id a quest listens to: that quest stays with the original)
         if answer.get("id") in heard:
