@@ -85,7 +85,9 @@ def test_a_file_that_cannot_be_read_pins_on_the_safe_side_and_says_why(root: Pat
 
 
 def test_shown_words_and_the_objects_own_names_are_not_uses() -> None:
-    assert not project_name_uses.in_doc({"entities": [{"name": "Wolf", "mesh_name": "Wolf", "behaviour_config": {"Dialogue": {"dialogue": {"speaker": "Wolf"}}}}]}, "Wolf")
+    own = {"entities": [{"name": "Wolf", "mesh_name": "Wolf",
+                         "behaviour_config": {"Dialogue": {"dialogue": {"speaker": "Wolf"}}}}]}
+    assert not project_name_uses.in_doc(own, "Wolf")
     assert not project_name_uses.in_doc({"quests": {"q": {"title": "Wolf", "text": "Wolf"}}}, "Wolf")
     assert project_name_uses.in_doc({"quests": {"q": {"steps": [{"done": {"payload": {"name": "Wolf"}}}]}}}, "Wolf")
     assert project_name_uses.in_doc({"entities": [{"name": "Bear", "behaviour_config": {"Follow": {"follow_target": "Wolf"}}}]}, "Wolf")
