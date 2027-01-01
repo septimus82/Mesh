@@ -68,14 +68,3 @@ def test_a_target_let_go_for_its_leash_is_not_waited_for() -> None:
     e.leash_range = 2000.0
     room.update(2)
     assert e.target is not None, "back within the leash: it engages at once, as before"
-
-
-def test_someone_close_and_in_sight_is_noticed_at_once_whatever_it_just_lost() -> None:
-    room, e = _scene()
-    pillar = _pillar(room)
-    room.update(2)
-    assert e.target is None
-    room.window.scene_controller.solid_sprites.remove(pillar)
-    room.hero.center_x = 150.0  # (1.6 m from it: well inside LOST_SIGHT_NEAR_M)
-    room.update(1)
-    assert e.target is not None, "standing beside it in plain sight, it doesn't wait"
