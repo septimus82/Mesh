@@ -40,10 +40,14 @@ class HealthHudState:
     last_damage_time: float | None
     last_damage_amount: float | None
 
-    def shown(self) -> str:
-        """"hp / max" as the bar and the character panel print it, in whole numbers: whoever is alive shows at least 1 (0.4
-        health left is 1, not 0), so what is shown is rounded up; the maximum is cut as it always was. The one place."""
-        return f"{math.ceil(self.hp) if self.hp > 0 else 0} / {int(self.max_hp)}"
+
+def health_line(state: Any) -> str:
+    """"hp / max" as the bar and the character panel print it, in whole numbers (``state``: anything with ``hp`` and
+    ``max_hp``): whoever is alive shows at least 1 (0.4 health left is 1, not 0), so what is shown is rounded up, but never
+    above the maximum shown (30.5 of 30.5 reads 30 / 30); the maximum is cut as it always was. The one place."""
+    top = int(state.max_hp)
+    shown = min(math.ceil(state.hp), top) if state.hp > 0 else 0
+    return f"{max(shown, 1) if state.hp > 0 else 0} / {top}"
 
 
 @dataclass(frozen=True, slots=True)
