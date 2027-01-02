@@ -1,6 +1,6 @@
 # Runtime debugger (D1): an AI looks at a running play-test
 
-When Mesh Studio play-tests a game, the real game runs in Studio's window. With three MCP tools, an AI connected to
+When Mesh Studio play-tests a game, the real game runs in Studio's window. With these MCP tools, an AI connected to
 the project can see what that game is doing. It can tell which room is running, where the player is, which flags,
 counters and quests are set, which events just happened, and which errors the engine caught. It can also start and
 stop a play-test, but only after the person allows it.
@@ -11,6 +11,7 @@ person is writing in Studio is reported separately and is never mixed with what 
 | Tool | What it does |
 | --- | --- |
 | `debug_runtime_snapshot(events=20, root=".")` | Reads the running game. `status` is `"playing"` or `"not_playing"`. Needs no permission and changes nothing. |
+| `debug_look(width=960, box=None, picture=True, root=".")` | A picture of the running game with the objects on it, in words too: [mcp_server.md](mcp_server.md). Needs no permission and changes nothing. |
 | `debug_start_playtest(root=".")` | Starts a play-test, as Studio's **Play (F4)** does. Needs the person's permission. |
 | `debug_stop_playtest(root=".")` | Stops it, as **Stop** does, and returns to editing. Needs the same permission. |
 

@@ -1482,8 +1482,9 @@ class InspectorMixin:
         rows.add(self._button("Let an AI start and stop play-tests: " + ("On" if allowed else "Off"),
                               self.toggle_ai_playtest_control, width=width, style=S_ACTIVE if allowed else S_BUTTON))
         rows.add(self._label("Off until you turn it on, and only until Mesh Studio closes. It can look at a running "
-                             "play-test either way; it never saves or changes your project.", color=C_MUTED, size=9,
-                             width=width))
+                             "play-test either way; it never saves or changes your project."
+                             + (f" Pictures of your running game it has looked at: {self.ai.looks}." if self.ai.looks else ""),
+                             color=C_MUTED, size=9, width=width))
         playing = self.ai.gameplay_control
         rows.add(self._button("Let an AI play: " + ("On" if playing else "Off"), self.toggle_ai_gameplay_control,
                               width=width, style=S_ACTIVE if playing else S_BUTTON))

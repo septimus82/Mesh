@@ -2383,6 +2383,10 @@ class Studio(InspectorMixin, SoundMixin):
             type(self.window).on_draw(self.window)
             self.window.camera_controller.use_gui_camera()
             self.play_ui.draw()
+            if self.ai.look_shown > 0:
+                self.ai.look_shown -= 1
+                optional_arcade.arcade.Text("An AI looked at the game", self.window.width // 2, self.window.height - 54, C_TEXT, 10,
+                                            font_name=FONT, anchor_x="center").draw()
             self._dump_layout()
             return True
         w = self.window
