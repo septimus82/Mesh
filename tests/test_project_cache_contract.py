@@ -125,6 +125,7 @@ PROJECT_SAFE: dict[str, str] = {
     "engine/ui_overlays/hud.py::_toast_cache": "keyed by the theme style object, which follows the config object (game_theme._current)",
     "engine/ui_overlays/providers.py::_OVERLAY_PERF": "overlay timing statistics",
     "engine/water.py::_harmonics": _PURE,
+    "engine/water.py::_turn": _PURE,
     "mesh_cli/legacy/registry.py::_TOOLING_BINDINGS": "engine functions bound for the CLI",
     "mesh_net/scene_room.py::behaviour_metadata": "the engine's behaviour list (mesh_net/behaviours.json)",
 }
