@@ -26,7 +26,7 @@ TRAVELS: dict[str, str] = {
     "CameraFollow": (
         "lerp_factor follow_strength deadzone_px deadzone_w deadzone_h max_speed padding offset_x offset_y "
         "zoom zoom_speed min_zoom max_zoom"),
-    "Campfire": "enabled size flame smoke light light_radius logs",
+    "Campfire": "enabled size flame smoke smoke_amount sparks light light_radius logs offset_x offset_y offset_up",
     "ChaseTarget": (
         "target_tag acquire_radius_tiles leash_radius_tiles stop_range_tiles speed give_up_ticks "
         "cooldown_ticks los_required repath_min_ticks no_path_repath_ticks emit_chase_step enabled"),
@@ -122,7 +122,7 @@ TRAVELS: dict[str, str] = {
 # ``ROOM_FIELDS`` (what belongs to its place).
 OWN_TRAVELS = (
     "alpha animation_blend animation_frame_rate animation_root_motion animation_state animations "
-    "cast_shadow collision_poly components depth_z dialogue dialogue_lines door_style encounter_cost feet "
+    "cast_shadow collision_poly components depth_z dialogue dialogue_lines door_style encounter_cost feet feet_up "
     "flip_x follow_speed occluder_poly on_trigger picture_hidden render_layer respawn rotation scale "
     "shadow_enabled solid sprite sprite_sheet tag tags tint trigger_radius type"
 )
