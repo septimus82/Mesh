@@ -127,7 +127,9 @@ def test_its_flag_taken_back_in_mid_chase_it_says_it_has_not_let_go() -> None:
 
 
 @pytest.mark.parametrize(("why", "words"), [
-    ("rest", r"rests [0-9.]+ s"), ("cooldown", r"in reach of Hero: the next blow begins in [0-9.]+ s")])
+    ("rest", r"rests [0-9.]+ s"), ("cooldown", r"in reach of Hero: the next blow begins in [0-9.]+ s"),
+    ("held", r"was held up on its way to Hero: stands, and doesn't go round"),
+    ("no way", r"was held up on its way to Hero: stands, no way round found; tries again soon")])
 def test_one_that_steps_aside_for_a_mate_says_so_while_it_does(why: str, words: str) -> None:
     blocked = why in ("held", "no way")
     x = 45.0 if blocked else 36.0  # (45: in reach of a blow, and further than it stops)
@@ -145,6 +147,8 @@ def test_one_that_steps_aside_for_a_mate_says_so_while_it_does(why: str, words: 
     heard: set[bool] = set()
     for _ in range(60):
         moved = _go(room, wolf, 1 / 60)[0] > 1e-4
+        if _says(wolf).startswith("walks to Hero"):
+            continue  # (after its step aside the way is another: it goes on, until it is held again)
         aside = _says(wolf).endswith("steps round Hero, out of a mate's way")
         assert aside is moved and (aside or re.fullmatch(words, _says(wolf))), (moved, _says(wolf))
         heard.add(aside)
@@ -393,11 +397,11 @@ def _hold(foe: PatternAttacker, begun: bool, moved: float, last: dict[str, Simpl
         bad("a blow began earlier than said", p.said)
     same = p is not None and p.kind == kind
     still = p.still + dt if p is not None and same and moved < 1e-3 else 0.0
-    went = p.went + moved if p is not None and same else 0.0
     for_s = p.for_s + dt if p is not None and same else 0.0
     if still > 0.6 and (kind.startswith("walks") or kind.endswith(("on its way home", ": goes round"))):
         bad("says it walks, and stands", said)
-    if went > 16.0 and re.search(r"stands|^rests|can not walk|^does nothing|; rests", kind):
+    # (over 0.3 of a walking step: held at a bank it may slide along it by a hair)
+    if same and moved > 0.3 * 96.0 * dt and re.search(r"stands|^rests|can not walk|^does nothing|; rests", kind) and "steps round" not in kind:
         bad("says it stands, and moves", said)
     if for_s > 0.15 and "is about to engage" in kind:
         bad("is about to engage, and doesn't", said)
@@ -405,5 +409,5 @@ def _hold(foe: PatternAttacker, begun: bool, moved: float, last: dict[str, Simpl
     ready = (p.ready + dt if p is not None else 0.0) if begins and float(begins[1]) < 0.06 else 0.0
     if ready > 0.15:
         bad("its next blow begins now, and none comes", said)
-    last[name] = SimpleNamespace(said=said, kind=kind, still=still, went=went, for_s=for_s, ready=ready,
+    last[name] = SimpleNamespace(said=said, kind=kind, still=still, for_s=for_s, ready=ready,
                                  due=now + float(begins[1]) if begins else None)

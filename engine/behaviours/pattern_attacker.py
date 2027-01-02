@@ -340,7 +340,7 @@ class PatternAttacker(Behaviour):
             return f"stands outside its own leash: it doesn't walk to {who} from there"
         if way.search is not None or way.standing is not None or way.route or way.held >= BLOCKED_S:
             return f"was held up on its way to {who}: " + (
-                "goes round" if way.route else aside or "stands while a way round is looked for" if way.search is not None else
+                "goes round" if way.route else aside if aside else "stands while a way round is looked for" if way.search is not None else
                 "stands, no way round found; tries again soon" if way.standing is not None else "stands, and doesn't go round")
         return (f"{'can not walk (speed 0)' if self.speed <= 0 else 'walks'} to {who}: "
                 + (f"from here the next blow begins in {min(near):g} s" + (", nearer maybe sooner" if len(near) < len(self.patterns) else "")
