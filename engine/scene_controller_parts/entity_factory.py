@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from typing import Any, cast
 
 import engine.optional_arcade as optional_arcade
+from engine.entity_naming import shown_name
 from engine.player_identity import REMOTE_AVATAR, sprites_changed
 from engine.scene_runtime import room_memory
 from engine.swallowed_exceptions import _log_swallow
@@ -186,6 +187,7 @@ def create_sprite(self, entity: dict[str, Any]) -> Any | None:
             or entity_data.get("name")
             or entity_data.get("prefab_id")
         )
+        sprite_any.mesh_shown_name = shown_name(entity_data)  # (what is shown; ``mesh_name`` is what the game finds it by)
         sprite_any.mesh_entity_data = entity_data
         sprite_any.mesh_behaviours = [
             cfg.get("type") for cfg in clean_behaviour_configs

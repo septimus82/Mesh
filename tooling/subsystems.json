@@ -16,7 +16,7 @@
    "engine.project_ownership", "engine.editor.project_ownership", "mesh_cli.write_guard"]},
   {"name": "authoring", "title": "Authoring operations", "modules": [
    "engine.authoring", "engine.authoring_session", "engine.project_ops", "engine.project_ops_*", "engine.ai_ops",
-   "engine.studio_project", "engine.project_save", "engine.project_data", "engine.project_errands", "engine.ai_history", "engine.ai_audit", "engine.ai_bundle",
+   "engine.studio_project", "engine.project_name_uses", "engine.project_save", "engine.project_data", "engine.project_errands", "engine.ai_history", "engine.ai_audit", "engine.ai_bundle",
    "engine.provenance", "engine.tooling.plan_*", "engine.scene_runtime.authoring", "engine.scene_runtime.authoring.*"]},
   {"name": "studio", "title": "Mesh Studio", "modules": [
    "engine.studio*"], "except": [
@@ -51,7 +51,7 @@
    "engine.rng_service", "engine.save_runtime", "engine.save_runtime.*", "engine.state_runtime",
    "engine.state_runtime.*"]},
   {"name": "entities", "title": "Player identity & entities", "modules": [
-   "engine.player_identity", "engine.scene_entity_gating", "engine.scene_entity_store_controller",
+   "engine.player_identity", "engine.entity_naming", "engine.scene_entity_gating", "engine.scene_entity_store_controller",
    "engine.scene_entity_ops_model", "engine.animation", "engine.animation_state", "engine.prefabs",
    "engine.prefab_overrides", "engine.sprite_sheet_math", "engine.physics_model", "engine.physics_runtime",
    "engine.physics_broadphase_key_model", "engine.spatial_hash_model", "engine.interaction", "engine.sensors_model",

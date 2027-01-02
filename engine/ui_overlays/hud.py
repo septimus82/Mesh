@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, overload
 import engine.optional_arcade as optional_arcade
 
 from ..action_runtime.registry import maybe_auto_open_quest_log as maybe_auto_open_quest_log
+from ..entity_naming import shown_of
 from ..hud_model import HudViewModel, build_hud_view_model, find_player, health_line, merge_event_histories
 from ..input_hints import is_key_of, key_text
 from ..quest_ui import DEMO_INTERIOR_HINT_SECONDS as DEMO_INTERIOR_HINT_SECONDS
@@ -1349,7 +1350,7 @@ def maybe_enqueue_boss_spawn_toast(
         return False
     store.add(key)
 
-    name = str(payload.get("name") or getattr(entity_dict_or_resolved, "mesh_name", "") or "Boss").strip() or "Boss"
+    name = str(payload.get("name") or shown_of(entity_dict_or_resolved, "Boss")).strip() or "Boss"
     enqueue(f"BOSS: {name}", seconds=float(seconds))
     return True
 
@@ -1386,7 +1387,7 @@ def maybe_enqueue_boss_defeat_toast(
         return False
     store.add(key)
 
-    name = str(payload.get("name") or getattr(entity_name_or_resolved, "mesh_name", "") or "Boss").strip() or "Boss"
+    name = str(payload.get("name") or shown_of(entity_name_or_resolved, "Boss")).strip() or "Boss"
     enqueue("Boss defeated!", seconds=float(seconds))
     return True
 
@@ -1425,7 +1426,7 @@ def maybe_enqueue_miniboss_spawn_toast(
         return False
     store.add(key)
 
-    name = str(payload.get("name") or getattr(entity_dict_or_resolved, "mesh_name", "") or "Mini-boss").strip() or "Mini-boss"
+    name = str(payload.get("name") or shown_of(entity_dict_or_resolved, "Mini-boss")).strip() or "Mini-boss"
     enqueue(f"MINI-BOSS: {name}", seconds=float(seconds))
     return True
 

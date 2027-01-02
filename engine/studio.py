@@ -2198,7 +2198,7 @@ class Studio(InspectorMixin, SoundMixin):
                                  width=width - 128, style=S_ACTIVE if value else S_BUTTON))
         elif kind in ("int", "float", "string"):
             text = "" if value is None else str(value)
-            row.add(self._field(text, lambda v: self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, v)),
+            row.add(self._field(text, lambda v: self._set_typed(target, behaviour, name, v),
                                 width=width - 128, key=f"param_{behaviour}_{name}", number=kind != "string"))
         elif kind == "array" and listed and all(isinstance(item, (str, int, float)) for item in value or []):
             # A list of names (flags, tags...) edits as comma-separated text.

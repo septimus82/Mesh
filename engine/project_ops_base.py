@@ -224,7 +224,8 @@ def build_prefab_entity_definition(
         entity_def["name"] = str(name)
     if "name" not in entity_def or not entity_def.get("name"):
         entity_def["name"] = f"{prefab_name}_{len(scene.get('entities', [])) + 1}"
-    existing_names = {e.get("name") for e in scene.get("entities", []) if isinstance(e, dict)}
+    # (a renamed one keeps its old name as ``mesh_name``: the game counts by it)
+    existing_names = {e.get(key) for e in scene.get("entities", []) if isinstance(e, dict) for key in ("name", "mesh_name")}
     base_name = str(entity_def["name"])
     counter = 1
     while entity_def["name"] in existing_names:

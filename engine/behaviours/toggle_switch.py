@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Dict
 
+from engine.entity_naming import shown_of
+
 if TYPE_CHECKING:
     from arcade import Sprite
 
@@ -62,7 +64,7 @@ class ToggleSwitch(Behaviour):
 
         raw_tag = self.config.get("allowed_tag", "player")
         self.allowed_tag = str(raw_tag).strip() if raw_tag not in (None, "") else None
-        label_source = self.config.get("label") or getattr(entity, "mesh_name", "Switch")
+        label_source = self.config.get("label") or shown_of(entity, "Switch")
         self.label = str(label_source)
         self.state = bool(self.config.get("initial_state", False))
 

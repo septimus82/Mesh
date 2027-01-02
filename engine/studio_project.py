@@ -26,10 +26,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
-from engine import project_data
+from engine import project_data, project_name_uses
 from engine import project_ops as ops
+from engine.entity_naming import game_name, shown_name
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
+from engine.paths import project_content_roots
 from engine.player_identity import is_player_payload, primary_player_payload
 from engine.prefabs import with_prefab
 from engine.project_save import SaveError, refused, save_documents
@@ -439,6 +441,62 @@ class Project:
                     found.append((str(entry.get("display_name") or entry.get("id") or "a template"), entry["entity"]))
         return found
 
+    def rename_users(self, scene: Doc, entity_id: str, new: str) -> list[str]:
+        """Where the name the game finds ``entity_id`` by is used: the answer to give ``ops.rename_entity`` as ``used_by`` (it
+        keeps the old name then; said in ``notices``). Rooms, data, files, ``main.py``: ``engine.project_name_uses``; a room
+        or file that can't be read counts. Where the NEW name is named already, that counts this object too: said only (it
+        is as before). Nothing to find for an object that keeps a name already, or when only the capitals change."""
+        name, new = ops.game_name_of(scene, entity_id), str(new).strip()
+        if not name or name == new or project_name_uses.norm(name) == project_name_uses.norm(new) or ops.find_entity(scene, entity_id).get("mesh_name"):
+            return []
+        old, fresh = project_name_uses.norm(name), project_name_uses.norm(new)
+        docs: list[tuple[str, Any]] = [("world file", self.world)]
+        unread, skip = [], {self.world_file}
+        mesh_keys = frozenset(b["name"] for b in ops.behaviour_catalog()) | frozenset(k for k, _l, _p in self.rooms())
+        for key, label, path in self.rooms():
+            skip.add(path)
+            try:
+                docs.append((f"room {label}", self._room(key)))
+            except ops.OpError:
+                unread.append(f"room {label}")
+        for rel in project_data.DATA_FILES:
+            skip.add(rel)
+            try:
+                doc = self.data_document(rel)
+            except ops.OpError:
+                unread.append(rel)
+                continue
+            quests = doc.get("quests") if rel == project_data.QUESTS and isinstance(doc, dict) else None
+            if isinstance(quests, list):
+                docs += [(f"quest '{q.get('title') or q.get('id')}'", q) for q in quests if isinstance(q, dict)]
+            else:
+                docs.append((rel, doc))
+        hits = [(label, project_name_uses.found_in(doc, frozenset({old}), mesh_keys=mesh_keys)) for label, doc in docs]
+        files, files_unread = project_name_uses.in_files(self.root, frozenset({old}), skip, mesh_keys)
+        here = self.root.resolve()
+        try:
+            shared = [r for r in project_content_roots(self.root) if r.resolve() != here and here not in r.resolve().parents]
+        except (OSError, ValueError):
+            shared = []
+        for other in shared:  # (content folders outside the project, shared with others: a use there counts if it can be read)
+            more, bad = project_name_uses.in_files(other, frozenset({old}), set(), mesh_keys)
+            for key, found in more.items():
+                files.setdefault(key, []).extend(f"{other.name}/{rel}" for rel in found)
+            files_unread += [f"{other.name}/{rel}" for rel in bad]
+        used = [label for label, found in hits if old in found] + files.get(old, [])
+        unread += files_unread
+        if used or unread:
+            self.notices.append(project_name_uses.said(new, name, used, unread))
+        named = [label for label, doc in docs if project_name_uses.names_target(doc, fresh)]
+        if named:
+            self.notices.append(project_name_uses.counts(named))
+        return used + unread
+
+    def game_names(self) -> set[str]:
+        """The name the game finds every object of the rooms that can be read by."""
+        broken = self.unreadable_rooms()
+        return {game_name(with_prefab(e)) for key, _l, _p in self.rooms() if key not in broken for e in ops.entities(self.scene(key))}
+
     def unreadable_rooms(self) -> list[str]:
         """The rooms (their keys) whose file can't be read: what goes through every room says so of these and goes on."""
         found = []
@@ -605,20 +663,50 @@ class Project:
         What did until now goes; a step made in the file in another way (a zone, a counter, an answer of one person) is
         refused, never replaced."""
         packs = self._pack_quest_ids()
+        defeated = self._found_by(defeated)
         self._edit_data(project_data.QUESTS, lambda doc: (ops.set_step_done_in(doc, quest, step, defeated, flags, packs), None))
         if defeated and str(defeated).strip() not in self.can_be_defeated():
             self.notices.append(f"Nobody called '{defeated}' can be defeated in any room{' that can be read' if self.unreadable_rooms() else ''} "
                                 "yet: somebody of that name needs Health.")
 
     def can_be_defeated(self) -> dict[str, list[str]]:
-        """Who can be defeated (has health, isn't the player), by name: the names of their rooms, one for each of them."""
+        """Who can be defeated (has health, isn't the player), by the name the game finds them by (what a quest has to
+        name; ``shown_as`` gives the name people see): the names of their rooms, one for each of them."""
         broken, found = self.unreadable_rooms(), dict[str, list[str]]()
         for key, label, _path in self.rooms():
             for entity in ops.entities(self.scene(key)) if key not in broken else ():
                 view = with_prefab(entity)
-                if "Health" in ops.entity_behaviours(view) and not is_player_payload(view) and str(view.get("name") or "").strip():
-                    found.setdefault(str(view["name"]), []).append(label)
+                if "Health" in ops.entity_behaviours(view) and not is_player_payload(view) and game_name(view).strip():
+                    found.setdefault(game_name(view), []).append(label)
         return dict(sorted(found.items(), key=lambda pair: pair[0].casefold()))
+
+    def shown_as(self) -> dict[str, str]:
+        """``{game's name: the name people see}`` of every object where they differ (a renamed one that is kept)."""
+        broken, shown = self.unreadable_rooms(), dict[str, str]()
+        for key, _label, _path in self.rooms():
+            for entity in ops.entities(self.scene(key)) if key not in broken else ():
+                view = with_prefab(entity)
+                if game_name(view) and shown_name(view) and game_name(view) != shown_name(view):
+                    shown.setdefault(game_name(view), shown_name(view))
+        return shown
+
+    def _found_by(self, name: Any) -> Any:
+        """``name`` as a quest or a setting has to write it: what a person typed or an AI read as an object's name is turned
+        into the game's name when it is the shown name of exactly one object that is found by another (said)."""
+        text = str(name or "").strip()
+        if not text or text in self.game_names():
+            return name
+        same = {g for g, s in self.shown_as().items() if s == text}
+        if len(same) == 1:
+            found = same.pop()
+            self.notices.append(f"Written as '{found}': that is the name the game finds '{text}' by.")
+            return found
+        return name
+
+    def found_by(self, param: str, value: Any) -> Any:
+        """``value`` for the setting ``param`` (``project_name_uses.NAME_SETTINGS``: follow, target, zone...) as the game needs
+        it: see ``_found_by``."""
+        return self._found_by(value) if param in project_name_uses.NAME_SETTINGS and isinstance(value, str) else value
 
     def add_errand(self, entity_id: str, item: str, count: Any = 1, give: Any = None, give_count: Any = 1, gold: Any = 0,
                    title: Any = None, room: str | None = None) -> str:

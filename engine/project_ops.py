@@ -20,6 +20,7 @@ from engine import project_context
 from engine.behaviours import load_builtin_behaviours
 from engine.behaviours.dialogue import Dialogue, parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
+from engine.entity_naming import game_name
 from engine.inventory import parse_item_specs
 from engine.json_io import copy_json
 from engine.log_utils import get_logger
@@ -372,7 +373,9 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
                  elevation: float | None = None, listened: Iterable[str] = ()) -> tuple[Doc, str]:
     """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name. ``elevation`` (px; an
     HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own.
-    ``listened``: answer ids a quest listens to (given by the project); the copy's answers don't take those."""
+    ``listened``: answer ids a quest listens to (given by the project); the copy's answers don't take those. A renamed
+    original's kept name goes to the copy only if nobody in this room has it (a cut and paste moves somebody; a copy is found
+    by its own name)."""
     if is_player_payload(entity):
         raise OpError("A room has one player; the player can't be copied.")
     if entity.get("spawn_id") or entity.get("tag") == "spawn_point":
@@ -380,9 +383,11 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     out = copy.deepcopy(scene)
     pasted = copy.deepcopy(entity)
     base = str(entity.get("name") or "Object")
-    names, n, name = {e.get("name") for e in entities(out)}, 2, base
+    names, n, name = {e.get(key) for e in entities(out) for key in ("name", "mesh_name")}, 2, base
     while name in names:
         name, n = f"{base} {n}", n + 1
+    if pasted.get("mesh_name") in {game_name(_with_template(e)) for e in entities(out)}:
+        pasted.pop("mesh_name", None)  # (a copy is found by its own name, not by the one the original was renamed from)
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
     heard = set(listened)
     for answer in answers_of(pasted):  # (the copy doesn't take an id a quest listens to: that quest stays with the original)
@@ -446,11 +451,33 @@ def move_entity(scene: Doc, entity_id: str, x: float, y: float) -> Doc:
     return _checked(scene, out)
 
 
-def rename_entity(scene: Doc, entity_id: str, name: str) -> Doc:
-    """Rename an object; a speaker who used the old name follows."""
+NAME_LIMIT = 80
+
+
+def _with_template(entity: Doc) -> Doc:
+    from engine.prefabs import with_prefab  # noqa: PLC0415
+
+    found: Doc = with_prefab(entity)
+    return found
+
+
+def game_name_of(scene: Doc, entity_id: str) -> str:
+    """What the game finds the object by now (its template's values included)."""
+    return game_name(_with_template(find_entity(scene, entity_id)))
+
+
+def rename_entity(scene: Doc, entity_id: str, name: str, used_by: Collection[str] = ()) -> Doc:
+    """Rename an object: the name Studio and the game show. If anything uses the name the game finds it by, or the new name
+    already means something else (``used_by``: the places, from ``Project.rename_users``) the old name is kept as its
+    ``mesh_name``, so that goes on working; else both change, as they always did. One already kept stays kept, and is
+    dropped when the name is its own again. A speaker who used the old name follows."""
     name = str(name).strip()
     if not name:
         raise OpError("A name can't be empty.")
+    if "\n" in name or "\r" in name:
+        raise OpError("A name is one line.")
+    if len(name) > NAME_LIMIT:
+        raise OpError(f"A name is at most {NAME_LIMIT} letters ({len(name)} given).")
     out = copy.deepcopy(scene)
     entity = find_entity(out, entity_id)
     taken = next((e for e in entities(out) if e is not entity and e.get("id") == name), None)
@@ -458,7 +485,13 @@ def rename_entity(scene: Doc, entity_id: str, name: str) -> Doc:
         raise OpError(f"'{name}' is the id of another object (called '{taken.get('name')}'): a tool that is given "
                       f"'{name}' would reach that object, not this one. Choose another name.")
     old = entity.get("name")
+    was = game_name(_with_template(entity))  # (what the game finds it by now)
     entity["name"] = name
+    if entity.get("mesh_name"):
+        if entity["mesh_name"] == name:
+            del entity["mesh_name"]
+    elif used_by and was != name:
+        entity["mesh_name"] = was
     # A person called "Elder" should introduce themselves as Elder, unless the
     # speaker was deliberately set to something else.
     dialogue = _dialogue_doc(entity)
@@ -1397,7 +1430,7 @@ DIRECTIONS = ("down", "left", "right", "up")
 
 
 def _unique_name(scene: Doc, base: str) -> str:
-    names, n, name = {e.get("name") for e in entities(scene)}, 2, base
+    names, n, name = {e.get(key) for e in entities(scene) for key in ("name", "mesh_name")}, 2, base
     while name in names:
         name, n = f"{base} {n}", n + 1
     return name

@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
     from engine.behaviour_window import BehaviourWindow
 
+from ..entity_naming import shown_of
 from ..events import MeshEvent
 from ..i18n import tr
 from ..inventory import Inventory, get_or_create_inventory, load_item_database, parse_item_specs
@@ -218,6 +219,7 @@ class Dialogue(Behaviour):
         merged = merge_entity_data(entity, config)
         super().__init__(entity, window, **merged)
         self.entity_name = getattr(entity, "mesh_name", "<unnamed>")
+        self.shown_name = shown_of(entity, "<unnamed>")  # (what the box and the label show; ``entity_name`` is what events name)
         self.start_event = str(merged.get("start_event", "")).strip()
         self.event_field = str(merged.get("event_field", "")).strip()
         raw_value = merged.get("event_value")
@@ -290,7 +292,7 @@ class Dialogue(Behaviour):
 
     def _build_script(self, data: Dict[str, Any]) -> List[dict[str, str]]:
         entries: List[dict[str, str]] = []
-        default_speaker = str(data.get("dialogue_speaker") or self.entity_name)
+        default_speaker = str(data.get("dialogue_speaker") or self.shown_name)
         dialogue_root = data.get("dialogue")
         if isinstance(dialogue_root, dict):
             default_speaker = str(dialogue_root.get("speaker") or default_speaker)
@@ -336,7 +338,7 @@ class Dialogue(Behaviour):
         """The conversation ``settings`` make for the object called ``name``, as the game reads it: line id -> line, with its
         choices (and the flags each sets and clears). Nothing is built or shown."""
         reader = cls.__new__(cls)
-        reader.entity_name = name
+        reader.entity_name = reader.shown_name = name
         return reader._build_graph(settings)[0]
 
     @classmethod
@@ -344,7 +346,7 @@ class Dialogue(Behaviour):
         """Whether the object called ``name`` says anything with these ``settings``, in any form the game reads, and whether
         only once."""
         reader = cls.__new__(cls)
-        reader.entity_name = name
+        reader.entity_name = reader.shown_name = name
         reader.once, reader.auto_start, reader.start_event = bool(settings.get("once", settings.get("dialogue_once", True))), False, ""
         return bool(reader._build_script(settings) or reader._build_graph(settings)[0]), reader.once
 
@@ -352,7 +354,7 @@ class Dialogue(Behaviour):
         dialogue_root = data.get("dialogue")
         nodes_root = None
         start_node: str | None = None
-        default_speaker = str(data.get("dialogue_speaker") or self.entity_name)
+        default_speaker = str(data.get("dialogue_speaker") or self.shown_name)
         if isinstance(dialogue_root, dict):
             nodes_root = dialogue_root.get("nodes")
             start_node = str(dialogue_root.get("start", "")).strip() or None
@@ -652,7 +654,7 @@ class Dialogue(Behaviour):
         role = str(self.config.get("role") or "").strip()
         if role:
             return role
-        return self.entity_name
+        return self.shown_name
 
     def subscribed_event_types(self) -> frozenset[str] | None:
         return frozenset({self.start_event}) if self.start_event else frozenset()
@@ -777,7 +779,7 @@ class Dialogue(Behaviour):
 
     def _build_entry_for_node(self, node: dict[str, Any]) -> dict[str, Any]:
         entry: dict[str, Any] = {
-            "speaker": node.get("speaker", self.entity_name),
+            "speaker": node.get("speaker", self.shown_name),
             "text": node.get("text", ""),
         }
         rendered_choices: list[dict[str, Any]] = []

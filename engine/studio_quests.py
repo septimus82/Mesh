@@ -701,7 +701,9 @@ class QuestForms(SearchList):
             self._change("done", f"The step is done when {name} is defeated.",
                          lambda: self._finish(defeated=name))
 
-        return [Option(name, partial(finish, name), f"In {', '.join(dict.fromkeys(rooms))}") for name, rooms in self.studio.project.can_be_defeated().items()]
+        shown = self.studio.project.shown_as()  # (the list shows what people see, and writes what the game finds them by)
+        return [Option(f"{shown[name]} (the game calls it {name})" if name in shown else name, partial(finish, name),
+                       f"In {', '.join(dict.fromkeys(rooms))}") for name, rooms in self.studio.project.can_be_defeated().items()]
 
     def _choose_flag(self) -> None:
         self.flag_step, self.studio._scroll_to, self.studio._focus_after_build = True, "quest_done", "quest_done_flags"

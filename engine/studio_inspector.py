@@ -253,11 +253,33 @@ class InspectorMixin:
         image = self._image(str(self.project.root / rel)) if rel else None
         return image.size if image is not None else None
 
+    def _rename(self, target: str, name: str) -> None:
+        """The name box: what uses the old name keeps it (``Project.rename_users``), and it says so."""
+        self.project.take_notices()
+        try:
+            used = self.project.rename_users(self.project.scene(), target, name)  # (worked out before the edit: it is handed in)
+        except ops.OpError as err:
+            self._say(str(err), ok=False)
+            return
+        if self._edit(lambda s: ops.rename_entity(s, target, name, used), "Renamed."):
+            said = " ".join(dict.fromkeys(self.project.take_notices()))
+            if said:
+                self._say(f"Renamed. {said}")
+
+    def _set_typed(self, target: str, behaviour: str, name: str, value: Any) -> None:
+        """A setting typed into its box; one that names somebody (follow, target, zone...) is written as the game finds them."""
+        self.project.take_notices()
+        value = self.project.found_by(name, value)
+        if self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, value)):
+            said = " ".join(dict.fromkeys(self.project.take_notices()))
+            if said:
+                self._say(said)
+
     # ---------------------------------------------------------------- the inspector
     def _inspector(self, rows: Rows, entity: dict[str, Any], width: int) -> None:
         target = entity["id"]
         rows.add(self._label("Name", color=C_MUTED))
-        rows.add(self._field(str(entity.get("name") or ""), lambda v: self._edit(lambda s: ops.rename_entity(s, target, v), "Renamed."),
+        rows.add(self._field(str(entity.get("name") or ""), lambda v: self._rename(target, v),
                              width=width, key="name"))
         rows.add(self._label(f"Position  {entity.get('x', 0):.0f}, {entity.get('y', 0):.0f}", color=C_MUTED, size=10))
         if self.project.is_shared_player(target):

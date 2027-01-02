@@ -507,6 +507,8 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
   (T2a).
 - **Known split ownership:** entity-id builders x5, `_try_rumble` x3, target lookup x3 (B-09, TD4).
 - **Do not:** test `tag == "player"`; ask `engine.player_identity`.
+- **Two names:** `engine.entity_naming`: `game_name` is what the game finds an object by (`mesh_name`: quests, saves, markers, event
+  payloads), `shown_name` what a player or creator reads (`name` first; a sprite's `mesh_shown_name`). Text a player reads uses `shown_of`.
 
 ## Behaviours & events (`behaviours_events`)
 

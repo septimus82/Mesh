@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
+from engine.entity_naming import shown_of
 from engine.inventory import get_or_create_inventory
 from engine.log_utils import get_logger
 from engine.paths import resolve_path
@@ -148,7 +149,7 @@ class SwitchInteract(Behaviour):
         return bool(self.event_id)
 
     def get_interact_label(self, _actor: Sprite | None = None) -> str | None:
-        return str(getattr(self.entity, "mesh_name", "") or "Switch").strip() or "Switch"
+        return shown_of(self.entity, "Switch").strip() or "Switch"
 
 
 @register_behaviour(
@@ -349,4 +350,4 @@ class RewardChest(Behaviour):
         return bool(self.enabled and not self.looted)
 
     def get_interact_label(self, _actor: Sprite | None = None) -> str | None:
-        return str(getattr(self.entity, "mesh_name", "") or "Chest").strip() or "Chest"
+        return shown_of(self.entity, "Chest").strip() or "Chest"

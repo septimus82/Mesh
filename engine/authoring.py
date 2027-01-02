@@ -78,7 +78,7 @@ QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer", "set_step_
 # project operations that also edit one room (``room``) and its object (``entity_id``)
 ROOM_DATA_OPS = ("link_answer", "add_errand", "make_template", "update_template")
 # Settings the API fills in itself, never the caller.
-_IMPLICIT = {"scene", "scene_key", "self", "listened"}
+_IMPLICIT = {"scene", "scene_key", "self", "listened", "used_by"}
 # The room edits: the ONLY ``project_ops`` functions an authoring change can name (A-03). Each is
 # ``(scene, ...) -> scene`` (or ``(scene, ...) -> (scene, id)``) and changes the scene. A new project_ops function is
 # never an edit until it is added here on purpose; tests/test_authoring_read_only_ops.py fails if one is in neither set.
@@ -330,8 +330,14 @@ def _bind(func: Callable[..., Any], args: Doc, scene: Doc, room: str, project: P
             if not isinstance(extra, dict) or set(extra) & set(bound):
                 raise ChangeError(index, name, f"'{p.name}' must be an object of settings, e.g. {{\"scale\": 1.2}}.")
             bound.update(extra)
+    if name == "rename_entity" and "used_by" in params:  # (what uses the old name keeps it: ``Project.rename_users``)
+        bound["used_by"] = project.rename_users(scene, bound["entity_id"], bound.get("name", "")) if "entity_id" in bound else ()
     if name == "paste_entity" and "listened" in params:
         bound["listened"] = project.listened_answers()
+    if name == "set_behaviour_param" and isinstance(bound.get("value"), str):  # (a name somebody is found by: the game's)
+        bound["value"] = project.found_by(str(bound.get("param")), bound["value"])
+    if name == "set_behaviour_params" and isinstance(bound.get("params"), dict):
+        bound["params"] = {k: project.found_by(str(k), v) for k, v in bound["params"].items()}
     missing = [p.name for p in params.values() if p.kind is not inspect.Parameter.VAR_KEYWORD
                and p.default is inspect.Parameter.empty and p.name not in bound and p.name not in _IMPLICIT]
     if missing:
@@ -1188,7 +1194,8 @@ def _friendly(path: tuple[Any, ...]) -> str:
                 return _BEHAVIOUR_WORDS[key]
         return f"{behaviour} setting {'/'.join(rest)}".strip()
     words = {("behaviours",): "behaviours", ("sprite",): "picture", ("components", "collider"): "collider",
-             ("solid",): "blocks movement", ("scale",): "size", ("x",): "x", ("y",): "y", ("name",): "name"}
+             ("solid",): "blocks movement", ("scale",): "size", ("x",): "x", ("y",): "y", ("name",): "name",
+             ("mesh_name",): "the name the game finds it by"}
     return words.get(tuple(path[:2]) if path[:1] == ("components",) else tuple(path[:1]), _path_text(path))
 
 
