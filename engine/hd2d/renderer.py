@@ -1711,7 +1711,7 @@ class Hd2dRenderer:
     def _bind_cutaway(self, program: Any, game_camera: Camera | None) -> None:
         """The cutaway's line of sight: the game's camera to its followed character (none in Mesh Studio, or when no
         structure is marked cutaway), if that is drawn: a camera_target nobody sees (a story scene's mark) opens nothing."""
-        sprite = self.followed() if game_camera is not None and (self._cutaway or self._live_cutaway) else None
+        sprite = self.followed() if game_camera is not None and self._cutaway else None
         if sprite is None or game_camera is None or not _is_drawn(sprite):
             program["u_cut_at"] = (0.0, 0.0, 0.0, 0.0)
             return

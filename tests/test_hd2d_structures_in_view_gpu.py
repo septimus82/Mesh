@@ -389,6 +389,16 @@ def test_a_house_opens_while_it_is_drawn_on_its_own(village: Village) -> None:
     assert hd.draw(read_final=True) == opened
 
 
+def test_a_house_that_never_opens_stays_shut_while_it_is_drawn_on_its_own(village: Village) -> None:
+    """The player right behind it, in a room where another house does open."""
+    hd = village.load(_structure("shut", "cottage", 20.0, 30.0), _structure("opens", "cottage", 32.0, 30.0, cutaway=True), empty=True)
+    village.stand(20.0, 34.0)
+    shut = hd.draw(read_final=True)
+    with _nothing_baked():
+        hd.set_live_ids(["shut"])
+        assert hd.live and hd.draw(read_final=True) == shut
+
+
 @pytest.fixture
 def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     from hd2d_studio_demo import StudioDriver
