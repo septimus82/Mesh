@@ -339,6 +339,45 @@ def test_what_starts_to_move_is_drawn_as_if_the_room_were_baked_without_it(villa
     _as_baked(hd, lambda: hd.draw(read_final=True))
 
 
+def test_one_is_taken_out_while_the_batches_are_made_anew(village: Village) -> None:
+    """At the same moment, before and after it, and one that is hidden and shown again while it is live."""
+    hd = village.load()
+    village.stand(20.0, 30.0)
+    a, b, c = (st.id for st in hd.settings.structures[:3])
+    def draw() -> Any:
+        return hd.draw(read_final=True)
+
+    for live, hidden in (({a}, {b}), ({a, c}, {b}), ({a, c}, {a}), ({c}, {a, b}), ({c}, {c}), ({a, b, c}, set()), ({b}, {a}), (set(), set())):
+        hd.set_live_ids(live)
+        hd.set_hidden_ids(frozenset(hidden))
+        _as_baked(hd, draw)
+        assert set(hd._left_out) == live - hidden
+
+
+def test_a_room_left_while_something_was_away_is_whole_when_it_is_visited_again(village: Village) -> None:
+    from engine.hd2d import renderer
+
+    gate = _structure("gate", "cottage", 20.0, 36.0, move={"to": {"up": 3.0}, "seconds": 0.1, "when": {"require_flags": ["up"]}})
+    crate = _structure("crate", "crate", 22.0, 30.0)
+    hd = village.load(gate, crate, empty=True)
+    village.stand(20.0, 30.0)
+    shut = hd.draw(read_final=True)
+    kept = {key: (room[1].batches, room[1].standing) for key, room in renderer._baked_rooms.items()}
+    village.window.set_flag("up", True)
+    village.game.step(20)
+    assert hd._left_out.keys() == {"gate"} and hd.draw(read_final=True) != shut
+    with _nothing_baked():
+        again = village.load(gate, crate, empty=True)  # (left with the gate up, and entered with it up)
+        assert again is not hd and "gate" in again.live
+    _as_baked(again, lambda: again.draw(read_final=True))
+    village.window.set_flag("up", False)
+    with _nothing_baked():
+        hd = village.load(gate, crate, empty=True)
+    village.stand(20.0, 30.0)
+    assert not hd.live and hd.draw(read_final=True) == shut, "in the batches again, whole"
+    assert all((renderer._baked_rooms[key][1].batches, renderer._baked_rooms[key][1].standing) == was for key, was in kept.items())
+
+
 def test_a_house_opens_while_it_is_drawn_on_its_own(village: Village) -> None:
     hd = village.load()
     village.stand(10.0, 15.0)  # (behind the template's cottage)

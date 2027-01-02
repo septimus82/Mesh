@@ -257,7 +257,9 @@ def test_the_live_ones_are_left_out_of_the_batches_and_come_back_with_nothing_ba
     RENDERER._build_batches(stub, None)
     made, rng, ids = _count(monkeypatch), random.Random(seed), [st.id for st in settings.structures]
     whole = [_drawn(draw[0], 8) for draw in stub.static], bytes(stub.standing[0].index_buffer.data)
-    for live in (*(rng.sample(ids, rng.randrange(1, len(ids))) for _ in range(5)), ids, []):
+    a, b = rng.sample(ids, 2)
+    for live in (*(rng.sample(ids, rng.randrange(1, len(ids))) for _ in range(5)), ids, [],
+                 [a], [a, b], [b], [], [b], [a, b], [b], [b, a], [a], []):  # (out and back in any order)
         stub.live = dict.fromkeys(live)
         RENDERER._leave_out_live(stub)
         want = before(settings, models, set(live))
