@@ -30,6 +30,7 @@ Health (engine.combat_model.resolve_attack). Events (for a game's effects and te
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -165,7 +166,7 @@ def why_not(window: BehaviourWindow, me: Any, target: Any, within: float | None 
 
 def away_m(a: Any, b: Any) -> float:
     (ax, ay), (bx, by) = centre_m(a), centre_m(b)
-    return round(((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5, 2)
+    return round(math.hypot(ax - bx, ay - by), 2)
 
 
 def nearest_tagged(window: BehaviourWindow, me: Any, tag: str) -> Any | None:
