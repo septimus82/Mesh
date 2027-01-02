@@ -634,12 +634,10 @@ class Hd2dRenderer:
     movers: frozenset[str] = frozenset()  # (engine.hd2d.movers: the structures that are away from their place or going)
 
     def __init__(self, window: Any, settings: Hd2dSettings, resolve: Callable[[str], Path], *, batched: bool = True,
-                 models: dict[str, Model] | None = None, live: Iterable[str] = (), ponds: tuple[Any, ...] = ()) -> None:
+                 models: dict[str, Model] | None = None, ponds: tuple[Any, ...] = ()) -> None:
         """``models``: already-read models to reuse (engine.hd2d.world.build_world's), kept as the same dict: what is
-        read later (scatter models) is added to it, so the collision world reading it sees them too. ``live``: structure ids
-        kept out of the static batches and drawn with a transform that can change every frame (the one being
-        edited; ``set_live``). ``ponds``: the room's ponds (engine.hd2d.river.ponds_of): the sculpted ground's skirt
-        stops at their surface, and its rivers' (E14a)."""
+        read later (scatter models) is added to it, so the collision world reading it sees them too. ``ponds``: the
+        room's ponds (engine.hd2d.river.ponds_of): the sculpted ground's skirt stops at their surface, and its rivers' (E14a)."""
         self._ponds = ponds
         import engine.optional_arcade as optional_arcade  # noqa: PLC0415  # the engine's one arcade import route
 
@@ -652,7 +650,7 @@ class Hd2dRenderer:
         self.arcade = optional_arcade.arcade
         self.ctx = window.ctx
         try:
-            self._build(settings, resolve, live)
+            self._build(settings, resolve)
         except BaseException:  # (a texture missing, the driver refusing a buffer: free what was made, then fail)
             self._release_partial()
             raise
@@ -676,7 +674,7 @@ class Hd2dRenderer:
             if part is not None:
                 part.release()
 
-    def _build(self, settings: Hd2dSettings, resolve: Callable[[str], Path], live: Iterable[str]) -> None:
+    def _build(self, settings: Hd2dSettings, resolve: Callable[[str], Path]) -> None:
         """Every GPU object of the room (``__init__``'s second half: on failure, ``_release_partial``)."""
         ctx = self.ctx
         self.mesh_prog = ctx.program(vertex_shader=MESH_VS, fragment_shader=MESH_FS)
@@ -725,7 +723,9 @@ class Hd2dRenderer:
         self._heads: dict[tuple[str, int], tuple[float, float, float]] | None = None  # (_lamp_heads)
         self._glow: dict[int, tuple[float, float, float]] = {}  # id(static draw) -> its lamp-driven glow (lamp heads)
         self.live: dict[str, tuple[str, tuple[float, ...]]] = {}  # id -> (model, matrix)
+        self._left_out: dict[str, list[tuple[Any, int, bytes]]] = {}  # a live one's (index buffer, offset, indices) in the batches
         self._live_glow: dict[int, tuple[float, float, float]] = {}  # (live_draws) id(a live draw) -> its lamp head's glow
+        self._live_cutaway: set[int] = set()  # (live_draws) ids of the live draws drawn with the cutaway
         self._authored_boxes: dict[str, Box] | None = None  # (_structure_boxes)
         self.particles: Any = None  # the room's environmental particles (engine.scene_particles), if it has any
         self.fire_sprites: Any = None  # its campfires' logs and flames (engine.fire: a scatter layer, always moving)
@@ -782,18 +782,13 @@ class Hd2dRenderer:
         self.preview: tuple[str, tuple[float, ...]] | None = None  # a model about to be placed (Mesh Studio)
         # (engine.hd2d.movers: a structure that is away from its place is live, for as long as it is: a matrix a frame)
         self.movers = frozenset()
-        live_ids = set(live)
         # the flags any structure's show_when reads (none: the room pays nothing per frame), and the values last read
         self.gate_flags: tuple[str, ...] = tuple(sorted({n for st in settings.structures for part in st.show_when
                                                          for n in part}))
         self.gate_seen: tuple[bool, ...] | None = None
         self.hidden: frozenset[str] = self.hidden_now()  # structures whose show_when the flags don't meet: not built
-        for st in settings.structures:
-            if st.id in live_ids:
-                self.live[st.id] = (st.model, _column_major(_placement(st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE,
-                                                                       st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
         self._static_buffers: list[Any] = []
-        self._build_structures(skip=live_ids | self.hidden)
+        self._build_structures(skip=self.hidden)
         self.terrain: Any = None  # the ground's sculpted heights (engine.hd2d.terrain, Milestone 20A), if it has any
         self.terrain_version = 0  # edits since loading (update_terrain): what the water's copy of the heights follows
         self._terrain_draws: dict[tuple[int, int], list[tuple[Any, Any, tuple[float, ...]]]] = {}  # chunk -> draws
@@ -899,12 +894,33 @@ class Hd2dRenderer:
         self._textures.append(texture)
         return mat.emissive, texture, 1 if mat.emissive_nearest else 2
 
-    def _build_structures(self, skip: set[str] | None = None) -> None:
+    def _build_structures(self, skip: Iterable[str] = ()) -> None:
         first = len(self._buffers)
         try:
-            self._build_batches(skip)
-        finally:  # the buffers made here are the static batch's (set_live_ids frees and remakes them; batched only)
+            self._build_batches(set(skip))
+        finally:  # the buffers made here are the static batch's (_rebuild_static frees and remakes them; batched only)
             self._static_buffers = self._buffers[first:] if self.batched else []
+        self._left_out = {}
+        self._leave_out_live()
+
+    def _leave_out_live(self) -> None:
+        """The live structures' triangles out of the batches (every index 0: nothing is drawn), and those of the ones that are
+        live no more back in. Baking the room again without them stopped the picture (0.28 s with 117 structures)."""
+        for sid in self._left_out.keys() - self.live.keys():
+            for buffer, at, indices in self._left_out.pop(sid):
+                buffer.write(indices, at)
+        gone, standing = self.live.keys() - self._left_out.keys(), self.standing
+        if not gone or standing is None:
+            return
+        base = 0  # (where this batch's indices start in ``standing``: every batch one after the other)
+        for draw in self.static:
+            spans = self.static_spans[id(draw)]
+            for sid, first, count in spans:
+                if sid in gone:
+                    for buffer, at in ((draw[0].index_buffer, 4 * first), (standing[0].index_buffer, 4 * (base + first))):
+                        self._left_out.setdefault(sid, []).append((buffer, at, buffer.read(4 * count, at)))
+                        buffer.write(bytes(4 * count), at)
+            base += sum(count for _sid, _first, count in spans)
 
     def _lamp_heads(self) -> dict[tuple[str, int], tuple[float, float, float]]:
         """(structure id, part index) -> the lamp-driven glow (linear RGB) of each lamp's own lamp head
@@ -951,8 +967,7 @@ class Hd2dRenderer:
                         self._cutaway.add(id(self.static[-1]))
                     self.triangles += len(part.indices) // 3
             return
-        # (with structures live, the editor is dragging them: made for the moment, never kept; hidden ones are a key)
-        baked = (_bake if self.live else _baked_batches)(tuple(structures), self.models, heads)
+        baked = _baked_batches(tuple(structures), self.models, heads)  # (the live ones too: _leave_out_live)
         for model, number in baked.materials:
             self._material_texture(model, self.models[model].parts[number], textures)
         for batch in baked.batches:
@@ -1238,7 +1253,7 @@ class Hd2dRenderer:
             texture.delete()
         for buffer in self._buffers:
             buffer.delete()
-        self._buffers, self._textures, self.static, self.standing = [], [], [], None
+        self._buffers, self._textures, self.static, self.standing, self._left_out = [], [], [], None, {}
         self._sprite_textures = weakref.WeakKeyDictionary()
         self.static_spans, self._emission, self._glow = {}, {}, {}
         for key in list(self._terrain_draws):
@@ -1532,18 +1547,20 @@ class Hd2dRenderer:
         return out
 
     def live_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        """This frame's live draws; what a lamp's own fixture, or its lamp head's glow, is among them (as batched ones)."""
+        """This frame's live draws; what a lamp's own fixture, its lamp head's glow, or the cutaway's is among them (as batched ones)."""
         owners: dict[int, tuple[str, int]] = {}
         draws = self._live_structure_draws(owners)
         heads = self._lamp_heads()
         self.lighting.live_owners, self._live_glow = owners, {k: heads[v] for k, v in owners.items() if v in heads}
+        cutaway = {st.id for st in self.settings.structures if st.cutaway} if owners else set()
+        self._live_cutaway = {k for k, (sid, _part) in owners.items() if sid in cutaway}
         if self.preview is not None:
             draws += self._model_draws(*self.preview)
         return draws
 
     def set_live_ids(self, ids: Iterable[str]) -> None:
-        """Make these structures live (drawn on their own, movable) and batch the rest again. Mesh Studio calls it
-        when a drag starts; the next load of the room (the edit committed) builds plain static batches."""
+        """Make these structures live: drawn on their own, movable, left out of the batches. Mesh Studio calls it
+        when a drag starts; the next load of the room (the edit committed) has them all batched."""
         ids = set(ids) | self.movers  # (a game's own live ones, and those that are moving by a ``move``)
         if ids == set(self.live) or not self.batched:
             return
@@ -1553,7 +1570,9 @@ class Hd2dRenderer:
         self.live = {st.id: kept.get(st.id) or (st.model, _column_major(_placement(
             st.x / PIXELS_PER_METRE, st.y / PIXELS_PER_METRE, st.elevation / PIXELS_PER_METRE, st.rotation, st.scale)))
                      for st in self.settings.structures if st.id in ids}
-        self._rebuild_static(boxes + self._boxes_now(changed))
+        self._leave_out_live()
+        self.lighting.invalidate(boxes + self._boxes_now(changed))
+        self.precipitation.invalidate()
 
     def gate_snapshot(self) -> tuple[bool, ...] | None:
         """The flags the structures' ``show_when`` read, as they are now (None: no flags to read, all shown)."""
@@ -1593,7 +1612,7 @@ class Hd2dRenderer:
         if not self.batched:
             return self.static
         shown = _in_view(vp)
-        seen = {sid for sid, box in self._structure_boxes().items() if shown(*box)}
+        seen = {sid for sid, box in self._structure_boxes().items() if sid not in self.live and shown(*box)}
         return [draw for draw in self.static if any(sid in seen for sid, _first, _count in self.static_spans[id(draw)])]
 
     def _boxes_now(self, ids: Iterable[str]) -> list[Box]:
@@ -1621,7 +1640,7 @@ class Hd2dRenderer:
         gone = {id(b) for b in self._static_buffers}
         self._buffers = [b for b in self._buffers if id(b) not in gone]
         self.static, self.static_spans, self.triangles = [], {}, 0
-        self._build_structures(skip=set(self.live) | self.hidden)
+        self._build_structures(skip=self.hidden)
         self.lighting.invalidate(boxes)
         self.precipitation.invalidate()
 
@@ -1848,7 +1867,7 @@ class Hd2dRenderer:
         emission, glowing, lamp_glows, lamp_glowing = self._emission, None, self._glow, None
         for draw in statics:
             geometry, texture, matrix = draw
-            mp["u_cut"] = 1 if id(draw) in self._cutaway else 0
+            mp["u_cut"] = 1 if id(draw) in self._cutaway or id(draw) in self._live_cutaway else 0
             mp["u_model"] = matrix
             glow = emission.get(id(texture))
             if glow is not glowing:  # (statics are batched per material: this changes a few times a frame)
