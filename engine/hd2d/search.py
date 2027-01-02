@@ -39,6 +39,7 @@ class Search:
         self._came: dict[Node, Node | None] = {start: None}
         self._count = 0
         self.expanded = 0
+        self.limited = False  # (polled with a limit: the way home's line, beside that of the others)
         self.polled = 0  # (the planner's frame it was last asked about)
         self.state = "searching"
         self.route: list[Any] = []
@@ -94,10 +95,19 @@ class Planner:
             self._ticked, previous, self.frame, self.limited = set(), self.frame, self.frame + 1, 0.0
             self.store = min(STORE_MAX, self.store + STORE_RATE * dt)
             self.queue = [s for s in self.queue if self.frame - s.polled <= STALE_FRAMES]  # (its walker is gone or frozen)
-            if len(self.queue) > 1 and self.queue[0].polled != previous:  # (the first asked for nothing all frame: to the back)
-                self.queue.append(self.queue.pop(0))
-                self.turn = 0
+            for limited in (False, True):
+                line = self._line(limited)
+                if len(line) > 1 and line[0].polled != previous:  # (the first asked for nothing all frame: to the back)
+                    self._to_the_back(line[0])
         self._ticked.add(id(owner))
+
+    def _line(self, limited: bool) -> list[Search]:
+        return [s for s in self.queue if s.limited is limited]
+
+    def _to_the_back(self, search: Search) -> None:
+        self.queue.remove(search)
+        self.queue.append(search)
+        self.turn = 0 if not search.limited else self.turn
 
     def submit(self, search: Search) -> Search:
         if search.sig != self.sig:
@@ -111,24 +121,23 @@ class Planner:
         ``limit``: the most all searches given one may spend this update, together (the way home's own share)."""
         if sig != self.sig:
             self.queue, self.sig = [], sig
-        while self.queue and (self.queue[0].state != "searching" or not self.queue[0].live()):
-            self.queue.pop(0)
-            self.turn = 0
+        search.limited = limit is not None
+        self.queue = [s for s in self.queue if s.state == "searching" and s.live()]
+        line = self._line(search.limited)
         if search not in self.queue:
             return "stale" if search.state == "searching" else search.state
         search.polled = self.frame
-        if self.queue[0] is search and self.store > 0:
-            grant = self.store if len(self.queue) == 1 else min(self.store, TURN)
+        if line[0] is search and (self.store > 0 or limit is not None):  # (one with a limit goes on, on credit: the others may have spent all)
+            grant = TURN if limit is not None else self.store if len(line) == 1 else min(self.store, TURN)
             spent = search.step(grant if limit is None else max(0.0, min(grant, limit - self.limited)))
             self.limited += spent if limit is not None else 0
             self.store -= spent
-            self.turn += spent
+            self.turn += spent if limit is None else 0
             if search.state != "searching":
-                self.queue.pop(0)
-                self.turn = 0
-            elif len(self.queue) > 1 and self.turn >= TURN and limit is None:  # (one with a limit, the way home's 80 a frame, is served one after the other)
-                self.queue.append(self.queue.pop(0))
-                self.turn = 0
+                self.queue.remove(search)
+                self.turn = 0 if limit is None else self.turn
+            elif limit is None and len(line) > 1 and self.turn >= TURN:  # (one with a limit, the way home's 80 a frame, is served one after the other)
+                self._to_the_back(search)
         return search.state
 
 

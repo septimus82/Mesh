@@ -517,17 +517,28 @@ def test_an_enemy_going_home_and_a_patrol_with_no_way_search_in_one_room_without
     assert said == [1], "the patrol shut in by crates said once that it has no way"
 
 
-def test_ten_enemies_going_home_are_served_one_after_the_other_as_before_the_planner(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ten_enemies_going_home_are_served_one_after_the_other_as_before_the_planner_and_a_patrol_is_not_held_up(
+        monkeypatch: pytest.MonkeyPatch) -> None:
     """Ten enemies held up by a wall ask for a way home at once: the way home spends 80 checks a frame, the searches one after the
-    other (the recorded order of trunk), not in turns of 500: the ones that have a way have it by 3.8 s at 60 Hz (trunk: 3.6 s)."""
+    other (the order of trunk), not in turns of 500: the ones that have a way have it by 3.8 s at 60 Hz (trunk: 3.6 s). A patrol with
+    a free way of 14 m in the same room is not held up behind them: it sets off within a few updates of asking (they have their own line)."""
     import engine.physics_runtime as pr
 
-    room, _world, wolves = _wolves(10)
+    room, world, wolves = _wolves(10)
+    body = SimpleNamespace(center_x=2.0 * PX, center_y=40.0 * PX, mesh_behaviours=["FloorRoute"],
+                           mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "w": 19, "h": 12}}})
+    patrol = FloorRoute([(16.0 * PX, 40.0 * PX, 0.0)], speed=60.0, wait=0.0)
     found: list[tuple[int, float]] = []
+    set_off = None
     monkeypatch.setattr(pr, "move_entity_with_physics", move)
     for i in range(8 * 60):
         for k, rat in enumerate(wolves):
             rat.update(1 / 60)
             if rat._way.route and k not in [f[0] for f in found]:
                 found.append((k, i / 60))
+        if i >= 60:  # (a second on: they are all in the queue for their way home)
+            patrol.update(world, body, 1 / 60, [body], sweep=move)
+            if set_off is None and patrol.path:
+                set_off = i - 60
     assert len(found) >= 4 and max(t for _k, t in found) <= 3.8, found
+    assert set_off is not None and set_off <= 5, f"the patrol's way was found at update {set_off}"
