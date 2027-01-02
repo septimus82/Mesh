@@ -62,6 +62,8 @@ def test_a_behaviour_the_guide_does_not_know_still_shows() -> None:
     ({"EnemyAI": {"target_tag": "enemy"}, "Combat": {"target_tag": "player"}}, "npc", {"enemy"}, False),
     ({"EnemyAI": {}}, "npc", {"enemy"}, False),  # chases, and has no attack
     ({"RangedEnemyAI": {}, "Shooter": {}}, "npc", {"enemy"}, True),
+    ({"RangedAttackAI": {}, "Shooter": {}}, "npc", {"enemy"}, True),
+    ({"RangedAttackAI": {}}, "npc", {"enemy"}, False),  # (announces only: nothing flies)
     ({"PatternAttacker": {"patterns": [{}]}}, "npc", {"enemy"}, True),
     ({"DamageOnTouch": {}}, None, {"enemy"}, False),  # a hazard
 ])

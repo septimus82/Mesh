@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import engine.optional_arcade as optional_arcade
@@ -79,11 +80,10 @@ class Projectile(Behaviour):
         self.lifetime = float(self.config.get("lifetime", 2.0))
         self.direction = float(self.config.get("direction", 0.0))
 
-        import math
         rad = math.radians(self.direction)
         # The scene moves sprites by change_x/y once per frame (arcade's unit: pixels per 1/60 s), and
         # speed is pixels per second: unconverted, a 300 px/s shot jumped 300 px a frame, through anything.
-        self.entity.change_x = math.cos(rad) * self.speed / 60.0
+        self.entity.change_x = math.cos(rad) * self.speed / 60.0  # (stays per 1/60 s, a script may steer by it: update makes up the difference)
         self.entity.change_y = math.sin(rad) * self.speed / 60.0
         self.entity.angle = self.direction
 
@@ -99,10 +99,31 @@ class Projectile(Behaviour):
             self.entity.remove_from_sprite_lists()
             return
 
-        # Check collisions
+        # Speed is per second whatever the frame rate: the scene moves the sprite by change_x/y once a frame, so the
+        # rest of a slower frame is flown here in steps of about 1/60 s, each checked (a fast shot doesn't jump through
+        # a thin wall or a player), and a shorter or longer last step is made up for (nothing at 60 a second).
+        frames = dt * 60.0
+        steps = max(1, math.ceil(frames - 0.25))  # (a real clock's hair over 1/60 s is no second step)
+        share = frames / steps  # (1.0 at 60 a second)
+        shot = self.entity
+        reach = math.hypot(shot.change_x, shot.change_y) * (frames + 1.0) + shot.width + shot.height
+        candidates = [c for c in self._candidates()  # (only what this frame's flight can touch: a slow frame stays cheap)
+                      if max(abs(c.center_x - shot.center_x), abs(c.center_y - shot.center_y)) <= reach + c.width + c.height]
+        if self._collides(candidates):
+            return
+        for _ in range(steps - 1):
+            shot.center_x += shot.change_x * share
+            shot.center_y += shot.change_y * share
+            if self._collides(candidates):
+                return
+        shot.center_x += shot.change_x * (share - 1.0)
+        shot.center_y += shot.change_y * (share - 1.0)
+
+    def _candidates(self) -> list[Sprite]:
+        """What the shot can hit: its targets and the walls (they stand still while it flies one frame)."""
         scene_controller = self.window.scene_controller
         if not scene_controller:
-            return
+            return []
 
         # Find candidates
         candidates = []
@@ -114,10 +135,10 @@ class Projectile(Behaviour):
             elif getattr(sprite, "mesh_tag", "") == "terrain":
                  candidates.append(sprite)
 
-        if not candidates:
-            return
+        return candidates
 
-        # Check collision
+    def _collides(self, candidates: list[Sprite]) -> bool:
+        """Checks what the shot touches now; True when it is gone (hit a wall, or hurt the target)."""
 
         # Sprite against sprite, not through a SpriteList made per update: each held GPU buffers that every candidate
         # kept (a sprite keeps the lists it joins), so they grew without end.
@@ -129,7 +150,7 @@ class Projectile(Behaviour):
             if tag == "terrain":
                 # Hit wall, destroy
                 self.entity.remove_from_sprite_lists()
-                return
+                return True
 
             if tag == self.target_tag:
                 shooter = getattr(self.entity, "mesh_attacker", self.entity)  # (Shooter says who fired it)
@@ -137,7 +158,8 @@ class Projectile(Behaviour):
                     continue  # (an HD-2D room: on another floor than the shooter, engine.hd2d.world.same_level)
                 self._apply_damage(hit)
                 self.entity.remove_from_sprite_lists()
-                return
+                return True
+        return False
 
     def _apply_damage(self, target: Sprite) -> None:
         source_name = str(getattr(self.entity, "mesh_name", "") or "").strip() or "projectile"

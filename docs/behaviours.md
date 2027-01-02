@@ -1429,13 +1429,13 @@ Example configuration snippet:
 ```
 
 ## RangedAttackAI
-Attacks the player from a distance.
+Attacks the player from a distance. With a Shooter on the same object it fires that Shooter's projectile (its damage, speed, range and own cooldown apply; projectile_speed here is not used). Without a Shooter it only announces the shot (events projectile_fired and combat_attack) and nothing flies.
 
 | Name | Description | Type | Default |
 | --- | --- | --- | --- |
 | attack_range | Maximum distance to attack from | float | 200.0 |
 | attack_cooldown | Time between attacks in seconds | float | 2.0 |
-| projectile_speed | Speed of the projectile | float | 300.0 |
+| projectile_speed | Speed named in the announcement (a Shooter on the object sets the real one) | float | 300.0 |
 
 Example configuration snippet:
 ```json
