@@ -315,7 +315,7 @@ def test_the_ai_may_stop_a_play_test_the_person_started(play: Callable[..., Any]
     assert driver.studio.ai.debug_stop_playtest()["status"] == "stopped" and driver.studio.mode == "edit"
 
 
-@pytest.mark.parametrize("use", ["an action", "a skill of AutoAttack"])
+@pytest.mark.parametrize("use", ["an action", "guard_key", "heavy_key"])
 def test_ctrl_takes_the_game_when_the_game_uses_it(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, use: str) -> None:
     from engine.behaviours.auto_attack import AutoAttack
 
@@ -325,7 +325,7 @@ def test_ctrl_takes_the_game_when_the_game_uses_it(play: Callable[..., Any], mon
         monkeypatch.setitem(driver.window.input_controller.manager._actions, "attack", {key.LCTRL})
     else:
         player = driver.game.player()
-        monkeypatch.setattr(player, "mesh_behaviours_runtime", [*player.mesh_behaviours_runtime, AutoAttack(player, driver.window, guard_key="LCTRL")])
+        monkeypatch.setattr(player, "mesh_behaviours_runtime", [*player.mesh_behaviours_runtime, AutoAttack(player, driver.window, **{use: "LCTRL"})])
     _held(driver)
     before = _updates(driver)
     driver.window.dispatch_event("on_key_press", key.RCTRL, 0)
@@ -467,8 +467,12 @@ def test_the_person_reads_why_the_game_stands_still(play: Callable[..., Any], mo
     assert any("The AI is thinking: the game stands still. Press any key" in text for text in drawn)
     driver.studio.ai.look_shown = 2
     drawn.clear()
-    driver.advance()
-    assert any("stands still" in text and "An AI looked" in text for text in drawn)
+    driver.advance(3)
+    assert drawn and not any("An AI looked" in text for text in drawn)  # (both together would cover the HUD in a small window)
+    driver.studio.ai.play.cancel("")
+    drawn.clear()
+    driver.advance(3)
+    assert len([text for text in drawn if "An AI looked" in text]) == 2  # (said once the game runs on, its whole time)
 
 
 # ------------------------------------------------------------------ the same game

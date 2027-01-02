@@ -125,6 +125,7 @@ def test_esc_in_the_middle_of_a_drag_puts_it_back_where_it_was(tmp_path: Path, m
     try:
         d.hold_clock()
         view, project, send = d.studio.hd2d, d.studio.project, d.window.dispatch_event
+        view.zoom(1)  # (the person's own view, kept)
         if what == "a structure":
             st = next(st for st in view.structures() if "cottage" in st.model)
             x, y = d.screen((st.x / 32, st.y / 32, st.elevation / 32 + 1.0))

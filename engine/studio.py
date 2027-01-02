@@ -2487,15 +2487,15 @@ class Studio(InspectorMixin, SoundMixin):
             self.window.camera_controller.use_gui_camera()
             self.play_ui.draw()
             ai = getattr(self, "ai", None)  # (a stand-in for Studio has none)
-            notes = []
+            note = ""
             if ai is not None and ai.play.held_until is not None:
-                notes.append("The AI is thinking: the game stands still. Press any key to play on yourself.")
-            if ai is not None and ai.look_shown > 0:
+                note = "The AI is thinking: the game stands still. Press any key to play on yourself."
+            elif ai is not None and ai.look_shown > 0:  # (one at a time, this one once the game runs on: both would cover the HUD)
                 ai.look_shown -= 1
-                notes.append("An AI looked at the game")
-            if notes:
+                note = "An AI looked at the game"
+            if note:
                 x, y = self.window.width // 2, self.window.height - 60
-                text = optional_arcade.arcade.Text("   ".join(notes), x, y, C_TEXT, 10, font_name=FONT, anchor_x="center")
+                text = optional_arcade.arcade.Text(note, x, y, C_TEXT, 10, font_name=FONT, anchor_x="center")
                 half = text.content_width / 2 + 6
                 optional_arcade.arcade.draw_lrbt_rectangle_filled(x - half, x + half, y - 5, y + text.content_height + 3, C_RAISED)
                 text.draw()
