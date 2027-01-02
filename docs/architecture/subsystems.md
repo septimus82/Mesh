@@ -269,8 +269,8 @@ editor's route when it is active, the debug route when debug is on and the edito
   `engine.studio_routes`, `engine.studio_brush`, `engine.studio_lighting`, `engine.studio_items`,
   `engine.studio_quests`, `engine.studio_templates`. Called from outside:
   `engine.studio.open_studio`, `engine.studio.Studio`.
-- **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
-  `engine.runtime_probe`, `engine.runtime_diagnose`).
+- **Depends on:** everything below layer 16. Upward today: cli_verify 4 (TD4: `engine.route_check`,
+  `engine.runtime_probe`, `engine.runtime_diagnose`, `engine.runtime_inspect`).
 - **Known split ownership:** room edits run catalogue ops through `Project.edit_scene`, not `authoring.apply` (owner
   Q2; every op checked by `tests/test_studio_edits_contract.py`); and key handling of its own
   (`engine.studio.Studio.on_key_press`, outside the binding tables, see `input`).

@@ -328,6 +328,12 @@ class Behaviour:
         """
         return
 
+    def explain(self) -> dict[str, Any]:
+        """What it is doing now and why (``doing``, in words) and the numbers behind it, for somebody finding out why an object
+        does what it does (``debug_inspect``, engine.runtime_inspect): asked only then, between two updates. It must only read:
+        nothing starts, no random number is drawn. Empty (the default): its plain fields are shown instead."""
+        return {}
+
     def subscribed_event_types(self) -> "frozenset[str] | None":
         """Event types this behaviour may act on. None = wildcard (receives all).
 

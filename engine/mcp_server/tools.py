@@ -1152,6 +1152,23 @@ def debug_interaction(entity_id: str, root: str = ".") -> dict[str, Any]:
     return runtime_diagnose.request(root, entity_id)
 
 
+def debug_inspect(entity_id: str, root: str = ".") -> dict[str, Any]:
+    """What one character is doing now in Mesh Studio's running play-test, and why: why an enemy stands still, why a blow missed or
+    did nothing, what an attack is about to do. The player can be asked about too.
+
+    ``entity_id``: the object's id (a snapshot's ``nearby`` lists them) or its unique name. Returns ``entity``, ``player_m`` (how far
+    the player is, metres), ``waits`` (what stops all of it: paused, game over, hidden, frozen, or "") and ``behaviours``, each with
+    ``doing`` in words and its numbers: PatternAttacker and AutoAttack (target, whether it is seen, the blow under way and its time
+    left, rests, cooldowns, route, the last blow: whom it ``missed`` and why, why it did ``no_damage``), Health (protections, the last
+    5 blows taken: ``came``, ``after_defence``, ``guard``, ``took``; ``at_s`` against the answer's ``now_s``, the game's own clock) and
+    FloorRoute. Any other, a game's own too, shows its plain ``fields``. Not in the room: ``in_room`` false, ``why``, what was
+    ``observed`` and ``possible_causes``. At most 20 KB. Reading changes nothing and needs no permission.
+    """
+    from engine import runtime_diagnose
+
+    return runtime_diagnose.request(root, entity_id, "inspect")
+
+
 def debug_look(width: int = 960, box: list[float] | None = None, picture: bool = True, root: str = ".") -> dict[str, Any]:
     """See the game running in Mesh Studio's play-test: a picture of it as the player sees it, and the same moment in words.
 

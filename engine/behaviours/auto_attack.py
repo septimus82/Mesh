@@ -30,6 +30,8 @@ Health (engine.combat_model.resolve_attack). Events (for a game's effects and te
 from __future__ import annotations
 
 import json
+import math
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import engine.optional_arcade as optional_arcade
@@ -40,7 +42,7 @@ from engine.physics_model import entity_aabb
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
-from .utils import play_blocked
+from .utils import game_clock, play_blocked, why_blocked
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -149,6 +151,51 @@ def pad_m(sprite: Any) -> float:
     return entity_aabb(sprite).w / PX / 2
 
 
+def why_not(window: BehaviourWindow, me: Any, target: Any, within: float | None = None, level: Callable[[Any], bool] | None = None) -> str:
+    """Why ``me`` can't fight ``target``, the first that holds ("": it can): gone, further than ``within`` m (plus half its
+    width), on another level (``level``: the asker's own rule), or something between them. What AutoAttack and PatternAttacker
+    decide by, and tell."""
+    if target is None or not alive(target):
+        return "gone (beaten, hidden or not in the room)"
+    if within is not None and not in_reach(centre_m(me), centre_m(target), within, pad_m(target)):
+        return "out of reach"
+    if not (level(target) if level is not None else same_level(getattr(window, "hd2d_world", None), me, target)):
+        return "on another level"
+    return "" if line_clear(window, me, target) else "something is between them"
+
+
+def away_m(a: Any, b: Any) -> float:
+    (ax, ay), (bx, by) = centre_m(a), centre_m(b)
+    return round(math.hypot(ax - bx, ay - by), 2)
+
+
+def nearest_tagged(window: BehaviourWindow, me: Any, tag: str) -> Any | None:
+    """The nearest ``tag`` object of the room, one that can be fought before one that can't (for ``explain``)."""
+    found = [s for s in getattr(window.scene_controller, "all_sprites", None) or () if s is not me and getattr(s, "mesh_tag", None) == tag]
+    return min(found, key=lambda s: (not alive(s), away_m(me, s)), default=None)
+
+
+def called(target: Any) -> str:
+    return str(getattr(target, "mesh_name", "") or "somebody")
+
+
+def named(target: Any) -> dict[str, str]:
+    """Who it was, by name and id: a note of a blow keeps nobody in memory."""
+    return {"target": called(target), "target_id": str(getattr(target, "mesh_id", "") or "")}
+
+
+def last_noted(health: Any) -> Any:
+    return (getattr(health, "_blows", None) or [None])[-1]
+
+
+def no_damage(health: Any, before: Any, noted: Any) -> str:
+    """Why a blow took nothing from ``health``, which had ``before`` and ``noted`` last, as far as it noted that (Health.explain); "" otherwise."""
+    blow = last_noted(health)
+    return ("it has no Health" if health is None else "" if blow is noted or health.hp != before else
+            "it is invulnerable" if blow["invulnerable"] else "the blow has no damage" if blow["came"] <= 0 else
+            "its defence took all of it" if blow["after_defence"] <= 0 else "")  # (a guard never takes all of it)
+
+
 def line_clear(window: BehaviourWindow, a: Any, b: Any) -> bool:
     """No wall, solid or floor edge between ``a`` and ``b``: in an HD-2D room the World's line (World.line_clear); in
     any room, no solid sprite other than the two of them on the line between their centres (8 px apart)."""
@@ -211,6 +258,29 @@ class AutoAttack(Behaviour):
         self._stepped = False
         self._walking = False  # the player walking by the keys (follow: they end the following)
         self.tick_count = 0
+        self._last_swing: dict[str, Any] | None = None  # (for ``explain``: names and numbers, never saved)
+
+    def explain(self) -> dict[str, Any]:
+        window, me, swing = self.window, self.entity, self.swing
+        target = self.target if self.target is not None else self.pick()
+        target = target if target is not None else nearest_tagged(window, me, self.target_tag)
+        why = why_not(window, me, target, self.engage_range if self.target is None else self.reach)
+        doing = (f"waits: {why_blocked(window)}" if why_blocked(window) else
+                 f"{'a Heavy Strike' if swing['heavy'] else 'a swing'} at {called(swing['target'])} lands in "
+                 f"{(swing['impact'] - swing['tick']) / TICK_HZ:g} s" if swing is not None else
+                 "guards: no ordinary swing meanwhile" if self.guarding else
+                 f"nobody tagged '{self.target_tag}' is in the room" if target is None else
+                 f"has nobody engaged: {called(target)} {f'can not be ({why})' if why else 'could be'}" if self.target is None else
+                 f"{'walks to' if self._moving_in else 'has engaged'} {called(target)}, no swing: {why}" if why else
+                 "walks by the keys: no swing starts meanwhile" if self.follow and self._walking else
+                 f"has engaged {called(target)}: the next swing in {self.swing_ready.remaining / TICK_HZ:g} s")
+        return {"doing": doing, "target": target, "engaged": self.target is not None, "guarding": self.guarding, "reach_m": self.reach,
+                "target_m": None if target is None else away_m(me, target), "engage_range_m": self.engage_range,
+                "swing_ready_s": self.swing_ready.remaining / TICK_HZ, "heavy_ready_s": self.heavy_ready.remaining / TICK_HZ,
+                "last_swing": self._last_swing}
+
+    def _note(self, target: Any, heavy: bool, missed: str, **told: Any) -> None:
+        self._last_swing = {"at_s": game_clock(self.window), "heavy": heavy, "missed": missed, "took": 0.0, **told, **named(target)}
 
     # ------------------------------------------------------------------ input (per frame)
     def blocked(self) -> bool:
@@ -252,12 +322,7 @@ class AutoAttack(Behaviour):
 
     def valid(self, target: Any, within: float) -> bool:
         """Alive, on the player's level, in sight and within ``within`` m (plus half its width)."""
-        if target is None or not alive(target):
-            return False
-        if not in_reach(centre_m(self.entity), centre_m(target), within, pad_m(target)):
-            return False
-        world = getattr(self.window, "hd2d_world", None)
-        return same_level(world, self.entity, target) and line_clear(self.window, self.entity, target)
+        return not why_not(self.window, self.entity, target, within)
 
     def pick(self) -> Any | None:
         """The nearest valid target within engage_range: one in front of the player before any other (following: the
@@ -321,8 +386,9 @@ class AutoAttack(Behaviour):
         if self.follow:  # (a Heavy Strike walking in was for this target: never another)
             self._heavy_wanted = False
         if reason == "player":  # a deliberate stop: nothing queued or under way lands after it
-            self.swing, self._heavy_wanted = None, False
-        elif self.swing is not None and not self.swing["heavy"]:
+            self._heavy_wanted = False
+        if self.swing is not None and (reason == "player" or not self.swing["heavy"]):
+            self._note(self.swing["target"], self.swing["heavy"], f"broken off: {'let go by the player' if reason == 'player' else 'target ' + reason}")
             self.swing = None
 
     # ------------------------------------------------------------------ guard
@@ -413,6 +479,7 @@ class AutoAttack(Behaviour):
         raised, self._guard_raised = self._guard_raised or self.guarding, False
         if raised and self.swing is not None and not self.swing["heavy"]:
             target, self.swing = self.swing["target"], None
+            self._note(target, False, "Guard was raised")
             self._emit("auto_attack_miss", target, heavy=False, reason="guard")
             return
         if self.swing is not None:
@@ -493,18 +560,21 @@ class AutoAttack(Behaviour):
         self.swing = None
         target, heavy = swing["target"], swing["heavy"]
         if self.guarding and not heavy or not self.valid(target, self.reach):
+            self._note(target, heavy, "Guard was raised" if self.guarding and not heavy else
+                       why_not(self.window, self.entity, target, self.reach))
             self._emit("auto_attack_miss", target, heavy=heavy, reason="guard" if self.guarding and not heavy else "target")
             return
         health = behaviour_named(target, "Health")
         x, y = target.center_x, getattr(target, "bottom", target.center_y)
         z = (getattr(target, "mesh_entity_data", None) or {}).get("elevation", 0.0)
-        applied = 0.0
+        applied, before, noted = 0.0, 0.0, last_noted(health)
         if health is not None:
             before = float(health.hp)
             health.apply_damage(self.heavy_damage if heavy else self.damage,
                                 source_entity=str(getattr(self.entity, "mesh_name", "") or "player"),
                                 source_behaviour="AutoAttack", attack_tags=("melee", "heavy" if heavy else "auto"))
             applied = round(before - float(health.hp), 6)
+        self._note(target, heavy, "", took=applied, no_damage=no_damage(health, before, noted))
         self._emit("auto_attack_hit", target, heavy=heavy, amount=applied, x=x, y=y, elevation=z,
                    defeated=not alive(target))
 

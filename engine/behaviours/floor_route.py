@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from engine.hd2d.route import SPEED, WAIT, FloorRoute
+from engine.hd2d.world import world_of
 from engine.log_utils import get_logger
 
 from .base import Behaviour, ParamDef
@@ -44,6 +45,9 @@ class FloorRouteBehaviour(Behaviour):
     def __init__(self, entity: Any, window: BehaviourWindow, **config: Any) -> None:
         super().__init__(entity, window, **config)
         self.model = FloorRoute.from_config(self.config, on_stuck=self._said_stuck, on_strand=self._stranded)
+
+    def explain(self) -> dict[str, Any]:
+        return self.model.explain(self.entity) if world_of(self.window) else {"doing": "stands: the room has no HD-2D floors"}
 
     def update(self, dt: float) -> None:
         solids = getattr(self.window.scene_controller, "solid_sprites", None)

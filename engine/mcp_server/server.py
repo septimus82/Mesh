@@ -190,6 +190,7 @@ def build_server(lifespan: Any = None) -> Any:
     server.tool()(_with_picture(tools.debug_look))  # (the running game's picture, as an image)
     server.tool()(_with_picture(tools.look_at_room))  # (a room being edited, through the game's camera)
     server.tool()(tools.debug_interaction)  # (D3A: why an object can or can't be used)
+    server.tool()(tools.debug_inspect)  # (what one character is doing now, and why)
 
     # Safety.
     server.tool()(tools.validate_scene)

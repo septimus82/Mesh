@@ -113,7 +113,7 @@
    "mesh_cli", "mesh_cli.*", "engine.tooling", "engine.tooling.*", "engine.tooling_runtime",
    "engine.tooling_runtime.*", "engine.validators", "engine.validators.*", "engine.content_audit",
    "engine.content_integrity", "engine.content_lock", "engine.content_diff", "engine.encounter_report", "engine.encounter_report_diff",
-   "engine.route_check", "engine.self_test", "engine.runtime_diagnose", "engine.runtime_probe",
+   "engine.route_check", "engine.self_test", "engine.runtime_diagnose", "engine.runtime_inspect", "engine.runtime_probe",
    "engine.test_reports", "engine.test_reports.*"], "except": [
    "engine.tooling.plan_*", "engine.tooling.export*", "engine.tooling.dist*", "engine.tooling.build*",
    "mesh_cli.export*", "mesh_cli.player_package*", "mesh_cli.release*", "mesh_cli.bundle_verify*", "mesh_cli.ship*",

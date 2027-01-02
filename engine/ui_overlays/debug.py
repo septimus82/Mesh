@@ -545,9 +545,6 @@ class EntityInspector(UIElement):
                 health_cls = Health
             except ImportError:
                 health_cls = None
-            except Exception:
-                _log_swallow("ui_health_import", "Failed to import Health behaviour")
-                health_cls = None
 
             if health_cls is not None:
                 for behaviour in behaviours_runtime:

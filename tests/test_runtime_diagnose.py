@@ -350,6 +350,18 @@ def test_answers_are_bounded(made: Any) -> None:
 
 # --------------------------------------------------------------------- the way in
 
+def test_one_gone_from_its_room_just_now_may_have_been_beaten_or_collected(made: Any) -> None:
+    from engine import runtime_inspect
+
+    studio = made(HERO, GUIDE)
+    guide = next(s for s in studio.window.scene_controller.all_sprites if s.mesh_id == "guide")
+    guide.remove_from_sprite_lists()  # (as a beaten enemy's Health and a pickup do)
+    for playing in (None, runtime_inspect.inspect):
+        out = runtime_diagnose.diagnose(studio, "guide", playing)
+        assert [c["code"] for c in out["possible_causes"]] == ["removed_while_playing", "not_analysed"], out
+        assert "beaten or collected" in out["possible_causes"][0]["message"]
+
+
 def test_over_mcp_editing_playing_no_studio_and_no_token(made: Any, tmp_path: Path) -> None:
     studio = made(HERO, dict(DOOR, require_flags=["has_key"]))
     studio.on_ai_proposal = studio.on_ai_decided = lambda *_: None
@@ -362,11 +374,16 @@ def test_over_mcp_editing_playing_no_studio_and_no_token(made: Any, tmp_path: Pa
     root = str(studio.project.root)
     try:
         studio.mode = "edit"
-        assert tools.debug_interaction("door", root=root)["status"] == "not_playing"
+        assert tools.debug_inspect("door", root=root)["status"] == tools.debug_interaction("door", root=root)["status"] == "not_playing"
         studio.mode = "play"
         out = tools.debug_interaction("door", root=root)
         assert out["status"] == "playing" and out["blocking"]["code"] == "in_room" and out["flags"] == {"has_key": False}
         assert tools.debug_interaction("", root=root)["reason"] == "invalid_request"
+        seen = tools.debug_inspect("hero", root=root)  # (engine.runtime_inspect, the same way)
+        assert seen["in_room"] is True and "fields" in next(b for b in seen["behaviours"] if b["type"] == "PlayerController"), seen
+        gone = tools.debug_inspect("door", root=root)
+        assert gone["status"] == "playing" and gone["in_room"] is False and "has_key" in str(gone["observed"]), gone
+        assert tools.debug_inspect("", root=root)["reason"] == "invalid_request"
         info = read_live_session_file(root)
         assert info is not None
         req = request.Request(f"http://127.0.0.1:{info['port']}/live/debug/interaction?entity=door",

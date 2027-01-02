@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections import deque
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from engine.combat_constants import (
     EVENT_COMBAT_DAMAGE,
@@ -23,6 +24,7 @@ from engine.player_identity import is_player
 
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
+from .utils import game_clock
 
 if TYPE_CHECKING:  # pragma: no cover
     from arcade import Sprite
@@ -97,6 +99,11 @@ class Health(Behaviour):
             self.hp = float(self.config.get("hp", self.max_hp))
         self.invulnerable = bool(self.config.get("invulnerable", False))
         self._dead: bool = False
+        self._blows: deque[dict[str, Any]] = deque(maxlen=5)  # (the last it took, for ``explain``: numbers and names, never saved)
+
+    def explain(self) -> dict[str, Any]:
+        return {"doing": "beaten" if self._dead else f"{self.hp:g} of {self.max_hp:g}", "invulnerable": self.invulnerable,
+                "guard": _guard(self.entity), "last_blows": list(self._blows)[::-1]}
 
     def update(self, dt: float) -> None:  # noqa: D401 ARG002
         self._follow_stats()
@@ -157,6 +164,8 @@ class Health(Behaviour):
     ) -> None:
         """Apply incoming damage, respecting invulnerability and death state."""
         if self.invulnerable or self._dead:
+            if not self._dead:
+                self._note(amount, 0.0, source_entity, source_behaviour, 0.0)
             return
         incoming = float(amount)
         armoured = False  # (armour took the whole blow: ``combat_miss`` says so in its payload, ``reason``)
@@ -194,6 +203,7 @@ class Health(Behaviour):
 
         self.hp = float(next_state.hp)
         self._dead = bool(next_state.dead)
+        self._note(amount, incoming, source_entity, source_behaviour, float(result.applied_damage))
         print(f"[Mesh][Health] '{name}' took {result.applied_damage} damage -> {self.hp}/{self.max_hp}")
 
         payload = {
@@ -267,6 +277,10 @@ class Health(Behaviour):
                     {"actor": self.entity, "name": name},
                 )
             self.entity.remove_from_sprite_lists()
+
+    def _note(self, came: float, after_defence: float, source: str | None, by: str | None, took: float) -> None:
+        self._blows.append({"at_s": game_clock(self.window), "from": str(source or ""), "by": str(by or ""), "came": came, "took": took,
+                            "after_defence": after_defence, "guard": _guard(self.entity), "invulnerable": self.invulnerable, "left": self.hp})
 
 
 def _least_share(window: BehaviourWindow) -> float:

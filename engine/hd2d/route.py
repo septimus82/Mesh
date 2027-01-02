@@ -74,6 +74,7 @@ class FloorRoute:
         self._said_stuck = False  # (said once)
         self._things = 0  # the room's solid things, as they stood when it last asked
         self._search: Any = None  # the search for this leg's route (World.path_search), while the room's planner spreads it
+        self._gave_up = ""  # (why it let its last point go, for ``explain``)
         self._clock = 0.0  # s: the time it has been updated for
         self._unreachable: dict[int, tuple[float, int]] = {}  # point -> (not asked for before, times it had no way): twice as long each time
 
@@ -82,6 +83,18 @@ class FloorRoute:
         """From the behaviour's settings (``route``, ``speed``, ``wait``), as the behaviour reads them."""
         return cls(parse_route(config.get("route")), float(config.get("speed", SPEED) or SPEED),
                    float(config.get("wait", WAIT) or 0.0), **hooks)
+
+    def explain(self, body: Any) -> dict[str, Any]:
+        """What the walker does now, in words and numbers (the behaviour's ``explain``); points are counted from 0."""
+        to = f"point {self.index} of {len(self.route)}"
+        doing = ("has no route" if not self.route else
+                 f"is stranded: {body.mesh_hd2d_stranded}" if getattr(body, "mesh_hd2d_stranded", None) else
+                 f"stands {self._waiting:.1f} s{self._gave_up}, then goes on to {to}" if self._waiting > 0.0 else
+                 "walks out of water it can't stand in" if self._ways is not None else
+                 f"is held up on its way to {to}" if self.path and self._stuck > 0.0 else
+                 f"walks to {to}" if self.path else f"stands while its way to {to} is looked for")
+        return {"doing": doing, "next_m": self.path[:1], "corners_left": len(self.path), "no_way_to": [
+            {"point": i, "tries": tries, "asked_again_in_s": round(max(0.0, at - self._clock), 1)} for i, (at, tries) in self._unreachable.items()]}
 
     @staticmethod
     def _feet(body: Any) -> tuple[float, float]:
@@ -134,7 +147,7 @@ class FloorRoute:
                 if things != self._things:  # (a door opened, a crate or a gate was moved: what had no way may have one now)
                     self._things, self._unreachable = things, {}
                 if self._clock < self._unreachable.get(self.index, (0.0, 0))[0]:  # (no way last time: not asked again yet)
-                    self._arrive()
+                    self._arrive("had no way")
                     self._waiting = max(self._waiting, 1.0)
                     return
                 goal = self.route[self.index]
@@ -160,7 +173,7 @@ class FloorRoute:
                 tries = self._unreachable.get(self.index, (0.0, 0))[1] + 1  # 4 ... s (each search covers the whole room)
                 self._unreachable[self.index] = (self._clock + min(UNREACHABLE_S, 2.0 ** (tries - 1)), tries)
                 self._say_stuck(body)
-                self._arrive()
+                self._arrive("has no way")
                 self._waiting = max(self._waiting, 1.0)
                 return
         tx, ty = self.path[0][0] * PX, self.path[0][1] * PX
@@ -184,7 +197,7 @@ class FloorRoute:
             if self._replans >= REPLANS:  # (no headway however often it plans: that point, later; said once)
                 self._say_stuck(body)
                 self._replans = 0
-                self._arrive()
+                self._arrive("something stood in its way")
                 self._waiting = max(self._waiting, BACK_OFF_S)
 
     def _say_stuck(self, body: Any) -> None:
@@ -255,7 +268,8 @@ class FloorRoute:
                 self.on_strand(body, where, fx, fy)
         self._ways, self._retry, self._stuck = None, RETRY_S, 0.0
 
-    def _arrive(self) -> None:
+    def _arrive(self, gave_up: str = "") -> None:
         self.path = []
+        self._gave_up = f" (point {self.index} given up: {gave_up})" if gave_up else ""
         self.index = (self.index + 1) % len(self.route)
         self._waiting = self.wait
