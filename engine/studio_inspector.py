@@ -261,6 +261,15 @@ class InspectorMixin:
             if said:
                 self._say(f"Renamed. {said}")
 
+    def _set_typed(self, target: str, behaviour: str, name: str, value: Any) -> None:
+        """A setting typed into its box; one that names somebody (follow, target, zone...) is written as the game finds them."""
+        self.project.take_notices()
+        value = self.project.found_by(name, value)
+        if self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, value)):
+            said = " ".join(dict.fromkeys(self.project.take_notices()))
+            if said:
+                self._say(said)
+
     # ---------------------------------------------------------------- the inspector
     def _inspector(self, rows: Rows, entity: dict[str, Any], width: int) -> None:
         target = entity["id"]
