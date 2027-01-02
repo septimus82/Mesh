@@ -176,6 +176,33 @@ def test_the_declared_range_is_the_one_mesh_says_and_ci_tests() -> None:
     assert f"`mcp` {oldest} or newer" in (REPO / "docs" / "mcp_server.md").read_text(encoding="utf-8")
 
 
+@pytest.mark.filterwarnings("ignore:Field 'lifespan' has an incomplete definition")  # (the oldest SDK's own settings)
+def test_round_trip_of_a_picture_reaches_the_client_as_an_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``debug_look``: its words as text and its picture as an image, with whichever SDK is installed."""
+    if not server.HAS_MCP:
+        if os.environ.get("MESH_REQUIRE_MCP") == "1":
+            pytest.fail(server.SDK_PROBLEM)
+        pytest.skip("optional mcp SDK not installed")
+    asked: list[dict[str, Any]] = []
+
+    def debug_look(width: int = 960, box: list[float] | None = None, picture: bool = True, root: str = ".") -> dict[str, Any]:
+        asked.append({"width": width, "box": box})
+        return {"ok": True, "size": [1, 1], **({"picture": {"mime_type": "image/png", "data": "iVBORw0KGgo="}} if picture else {})}
+
+    monkeypatch.setattr(server.tools, "debug_look", debug_look)
+    built = server.build_server()
+
+    def call(**arguments: Any) -> list[Any]:
+        answer = asyncio.run(built.call_tool("debug_look", arguments))
+        return list(getattr(answer, "content", answer[0] if isinstance(answer, tuple) else answer))
+
+    words, image = call(width=640, box=[1, 2, 30, 40])
+    assert json.loads(words.text) == {"ok": True, "size": [1, 1]} and asked == [{"width": 640, "box": [1, 2, 30, 40]}]
+    sent = image.model_dump(by_alias=True)
+    assert (sent["type"], sent["mimeType"], sent["data"]) == ("image", "image/png", "iVBORw0KGgo=")
+    assert [part.type for part in call(picture=False)] == ["text"]
+
+
 def test_round_trip_with_the_real_sdk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The configured command, started as a client starts it: list its tools, call one that only reads."""
     if not server.HAS_MCP:

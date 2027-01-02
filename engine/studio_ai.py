@@ -57,6 +57,8 @@ from engine import authoring
 Doc = dict[str, Any]
 SNAPSHOTS_KEPT = 30
 PENDING_MAX = 20  # proposals waiting for the person (pending or in conflict); more are refused until some are decided
+LOOK_EVERY = 0.25  # s between two pictures of the running game
+LOOK_SHOWN = 120  # frames the play bar says an AI looked
 HISTORY_KEPT = 100  # decided proposals remembered (for proposal_status and Studio's AI panel), each without documents
 DECIDED = ("accepted", "rejected", "failed")
 REVISION_ID = re.compile(r"[0-9a-f]{16}:(0|[1-9][0-9]{0,11})")  # (#462 R1) "<Project.session>:<revision>"
@@ -106,6 +108,10 @@ class StudioAIHost:
         self.playtest_control = False  # the person lets an AI start and stop play-tests (AI panel): this session only
         self.gameplay_control = False  # ... and, separately, play them: move, talk, choose (D2)
         self._debug_reads = 0
+        self.looks = 0  # pictures of the running game an AI was given (the AI panel says so)
+        self.look_shown = 0  # frames the play bar still says "An AI looked"
+        self._looked_at = 0.0
+        self.frames = 0  # Studio's, one an update
         from engine.runtime_play import PlayDriver  # noqa: PLC0415
 
         self.play = PlayDriver(studio)
@@ -133,6 +139,7 @@ class StudioAIHost:
             self.bridge = None
 
     def drain(self) -> None:
+        self.frames += 1
         if self.bridge is not None:
             self.bridge.drain_pending()
 
@@ -347,6 +354,40 @@ class StudioAIHost:
         from engine import runtime_diagnose  # noqa: PLC0415
 
         return runtime_diagnose.diagnose(self.studio, entity_id)
+
+    def may_look(self) -> Doc | None:
+        """Whether an AI may have a picture of the running game: None, it may. The one place that says so; a refusal
+        (``{"ok": False, "reason", "message"}``) goes back to the AI as it is."""
+        return None
+
+    def debug_look(self, picture: bool) -> Doc:
+        """The running play-test as the player sees it, and in words (``engine.runtime_look``). It changes nothing."""
+        from engine import runtime_look  # noqa: PLC0415
+
+        if self.studio.mode != "play":
+            return {"ok": False, "mode": "live_studio", "reason": "not_playing", "message": (
+                "Mesh Studio is editing, not play-testing: no game is running to look at. debug_start_playtest starts one (if "
+                "the person allowed it), or ask the person to press Play (F4).")}
+        refused = self.may_look() if picture else None
+        if refused is not None:
+            return {"mode": "live_studio", **refused}
+        now = time.monotonic()
+        if picture and now - self._looked_at < LOOK_EVERY:
+            return {"ok": False, "mode": "live_studio", "reason": "too_soon", "message": (
+                f"One picture every {LOOK_EVERY:g} s at most: each costs the person playing a longer frame. Try again.")}
+        answer = runtime_look.look(self.window, picture=picture)
+        if "frame" in answer:
+            self.looks, self.look_shown, self._looked_at = self.looks + 1, LOOK_SHOWN, now
+        from engine.runtime_debug import _scene  # noqa: PLC0415
+
+        return {"mode": "live_studio", "scene": _scene(self.window, self.project), "frame_number": self.frames, **answer}
+
+    @staticmethod
+    def pack_look(answer: Doc, asked: dict[str, str]) -> Doc:
+        """``debug_look``'s answer as it is sent, its picture made: on the bridge's thread, so the game doesn't wait for it."""
+        from engine import runtime_look  # noqa: PLC0415
+
+        return runtime_look.pack(answer, **runtime_look.parse(asked))
 
     def debug_start_playtest(self) -> Doc:
         return self.studio.ai_start_playtest() if self.playtest_control else self._control_off("start")

@@ -1445,6 +1445,7 @@ class Studio(InspectorMixin, SoundMixin):
 
     def stop(self) -> None:
         self.ai.play.cancel("the play-test stopped")
+        self.ai.look_shown = 0
         if self.playtest is not None:
             self.last_playtest = {**self.playtest, "stopped_at": round(time.time(), 3)}
         self.playtest = None
@@ -2425,6 +2426,11 @@ class Studio(InspectorMixin, SoundMixin):
             type(self.window).on_draw(self.window)
             self.window.camera_controller.use_gui_camera()
             self.play_ui.draw()
+            ai = getattr(self, "ai", None)  # (a stand-in for Studio has none)
+            if ai is not None and ai.look_shown > 0:
+                ai.look_shown -= 1
+                optional_arcade.arcade.Text("An AI looked at the game", self.window.width // 2, self.window.height - 54, C_TEXT, 10,
+                                            font_name=FONT, anchor_x="center").draw()
             self._dump_layout()
             return True
         w = self.window

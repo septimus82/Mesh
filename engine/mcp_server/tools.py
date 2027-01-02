@@ -1152,6 +1152,29 @@ def debug_interaction(entity_id: str, root: str = ".") -> dict[str, Any]:
     return runtime_diagnose.request(root, entity_id)
 
 
+def debug_look(width: int = 960, box: list[float] | None = None, picture: bool = True, root: str = ".") -> dict[str, Any]:
+    """See the game running in Mesh Studio's play-test: a picture of it as the player sees it, and the same moment in words.
+
+    ``width``: the picture's, 320 to 1280 px (its height follows the game's window). ``box``: only that part of the whole
+    picture at ``width``, ``[left, top, right, bottom]`` in its px, as sharp as the game drew it: to read small text or look
+    closely at one thing. ``picture=False``: the words alone.
+
+    Returns the image, and ``size`` (its px), ``on_screen`` (the objects in it, nearest the viewer first, at most 40 of
+    ``on_screen_total`` and the player always: ``id``, ``name`` as shown, ``game_name`` where quests and events call it
+    something else, ``tag``, and ``box``: left, top, right, bottom in this image's px, from its top left; an object may still be
+    behind something, and in a 2D room one with a collision shape of its own (``collision_poly``) has that shape's box; an HD-2D
+    room's buildings are in the picture only), ``screen`` (``dialogue``, ``messages``, ``panels``), ``game`` (``paused``,
+    ``game_over``, ``room_changing``: a door's fade is running, look again in a moment; ``cutscene``), ``scene`` (the room) and
+    ``frame_number`` (one more each frame). Only the game itself: nothing of Studio or the desktop. Looking
+    changes nothing in the game; the person sees a note that an AI looked. Refused with
+    ``not_playing``, ``too_soon`` (four pictures a second at most), ``not_drawn`` (the window isn't drawn, perhaps
+    minimised) and ``invalid_box``. ``picture_failed``: why there is no picture beside the words.
+    """
+    from engine import runtime_debug
+
+    return runtime_debug.request_look(root, width, box, picture)
+
+
 def debug_start_playtest(root: str = ".", request_id: str = "") -> dict[str, Any]:
     """Start a play-test in Mesh Studio (as its Play button), if the person allowed AI play-test control.
 

@@ -424,6 +424,12 @@ class EditorLiveSessionBridge:
                     events = _count(parse_qs(parsed.query).get("events", [""])[0])
                     self._run(lambda: bridge.editor.debug_snapshot(events))
                     return
+                if path == "/live/debug/look" and hasattr(bridge.editor, "debug_look"):  # (the picture is made on this thread)
+                    asked = {name: values[0] for name, values in parse_qs(parsed.query).items()}
+                    answer = bridge._enqueue(lambda: bridge.editor.debug_look(asked.get("picture") != "0"),
+                                             wait=_seconds(self.headers.get("X-Mesh-Wait")))
+                    self._send_json(bridge.editor.pack_look(answer, asked))
+                    return
                 self._send_json({"ok": False, "reason": "not_found"}, status=404)
 
             def do_POST(self) -> None:  # noqa: N802

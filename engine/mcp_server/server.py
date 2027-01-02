@@ -14,14 +14,17 @@ and point any MCP client (Claude Desktop/Code/Cursor) at that command.
 
 from __future__ import annotations
 
+import base64
+import functools
 import importlib
 import importlib.metadata
 import importlib.util
+import inspect
 import os
 import re
 import shlex
 import sys
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
@@ -101,6 +104,22 @@ async def _prints_go_to_stderr(_server: Any) -> AsyncIterator[dict[str, Any]]:
     yield {}
 
 
+def _with_picture(look: Callable[..., dict[str, Any]]) -> Callable[..., Any]:
+    """``tools.debug_look`` for the SDK: its words as text and its picture as an image the client shows its model. (No return
+    type: the SDK would make a schema of one, and an image fits none.)"""
+    @functools.wraps(look)
+    def debug_look(*args: Any, **kwargs: Any) -> Any:
+        answer = look(*args, **kwargs)
+        picture = answer.pop("picture", None)
+        if picture is None:
+            return [answer]
+        image = vars(sys.modules[FastMCP.__module__.rpartition(".")[0]])["Image"]  # (the SDK's package, 1.x and 2.x)
+        return [answer, image(data=base64.b64decode(picture["data"]), format=picture["mime_type"].partition("/")[2])]
+
+    vars(debug_look)["__signature__"] = inspect.signature(look).replace(return_annotation=inspect.Signature.empty)
+    return debug_look
+
+
 def build_server(lifespan: Any = None) -> Any:
     """Construct the FastMCP server with all Mesh tools and resources.
 
@@ -152,6 +171,7 @@ def build_server(lifespan: Any = None) -> Any:
     server.tool()(tools.debug_start_playtest)
     server.tool()(tools.debug_stop_playtest)
     server.tool()(tools.debug_play_action)  # (D2: playing it, with the player's own controls)
+    server.tool()(_with_picture(tools.debug_look))  # (the running game's picture, as an image)
     server.tool()(tools.debug_interaction)  # (D3A: why an object can or can't be used)
 
     # Safety.

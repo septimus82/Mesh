@@ -445,6 +445,18 @@ def request_snapshot(root: str | Path = ".", events: int = EVENTS_DEFAULT) -> Do
     return _ask(root, "GET", f"/live/debug/snapshot?events={count}")
 
 
+def request_look(root: str | Path = ".", width: int = 960, box: Any = None, picture: bool = True) -> Doc:
+    """A picture of the running game and the moment in words (``engine.runtime_look``)."""
+    part = ""
+    if box is not None:
+        sides = [v for v in box if isinstance(v, numbers.Real) and not isinstance(v, bool) and math.isfinite(v)] if isinstance(
+            box, (list, tuple)) else []
+        if len(sides) != 4 or len(box) != 4:
+            return {"ok": False, "reason": "invalid_box", "message": "box is four numbers: left, top, right, bottom."}
+        part = "&box=" + ",".join(f"{v:g}" for v in sides)
+    return _ask(root, "GET", f"/live/debug/look?width={int(width)}&picture={int(bool(picture))}{part}")
+
+
 def request_play(root: str | Path = ".", request_id: str = "") -> Doc:
     return _ask(root, "POST", "/live/debug/play", request_id)
 

@@ -137,6 +137,7 @@ than the files. Details, the refusals and a whole recorded session are in
 | Tool | Purpose |
 | --- | --- |
 | `debug_runtime_snapshot(events, root)` | The room running, the player's position, flags, counters, quests, this play-test's events in order, and errors the engine caught. While Studio is editing, `status: "not_playing"`. Changes nothing; needs no permission. |
+| `debug_look(width, box, picture, root)` | A picture of the running game as the player sees it (an image the client shows its model), and the same moment in words: which objects are on it, with their boxes in the picture's own px (in a 2D room, one with a `collision_poly` has that shape's box; an HD-2D room's buildings aren't listed), the conversation, messages and panels on screen, a cutscene or a door's fade. `width`: 320 to 1280 px, 960 unless said (960 x 540 costs a Claude model about 700 tokens, 640 x 360 about 300). `box`: only that part, as sharp as the game drew it. Only the game itself: nothing of Studio or the desktop; no file is written and no picture is kept. It changes nothing in the game and needs no permission; Studio shows the person for two seconds that an AI looked. |
 | `debug_start_playtest(root)` | Play, as Studio's Play (F4) does. It is refused (`playtest_control_off`) until the person allows AI play-test control in Studio's AI panel, for that session. It is also refused (`studio_busy`) while they are typing, dragging or answering a question. Never saves. |
 | `debug_stop_playtest(root)` | Stop, back to editing the project as the person left it. Needs the same permission. |
 | `debug_interaction(entity_id, root)` | Why the player can or can't use one object now: `how` (interact or touch), `available` (usable now), `blocking` (the first condition that fails), every condition `observed` with its values, the flags involved and where the project sets them, a conversation's choices (`conditions_met` apart from `selectable_now`), a touch door's rules (`on_contact`: walking into it would use it), and what is `not_analysed`. Read-only; needs no permission. See [interaction_debugger.md](interaction_debugger.md). |
@@ -239,7 +240,7 @@ tilemap-less scene (no nav grid, so the chase is inert — prefer `EnemyAI`).
 Returns `{ok, scene_path, warnings, summary{has_player, player_has_camera,
 enemies_targeting_player}}` where `ok` is simply "no warnings" (not an error).
 
-Runtime debugging: `debug_runtime_snapshot`, `debug_interaction`, `debug_start_playtest`, `debug_stop_playtest`
+Runtime debugging: `debug_look`, `debug_runtime_snapshot`, `debug_interaction`, `debug_start_playtest`, `debug_stop_playtest`
 and `debug_play_action`; see
 [Debugging a running play-test](#debugging-a-running-play-test).
 

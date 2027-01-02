@@ -8,6 +8,8 @@ each feature's code lives, and who owns it: [architecture/subsystems.md](archite
 How to turn things on:
 
 - **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
+- **Look at the running game:** the MCP tool `debug_look` gives an AI a picture of Studio's play-test as the player sees it, 2D
+  or HD-2D, with each object's id and box in it ([mcp_server.md](mcp_server.md)); a room that isn't being played can't be looked at yet.
 - **Room edit:** a checked edit an AI or a script makes with `mesh author apply` (JSON in and out; `mesh author ops`
   lists every edit and its settings) or the MCP tool `apply_changes` (`propose_changes` to propose)
   ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types.
