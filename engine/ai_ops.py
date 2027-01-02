@@ -568,6 +568,8 @@ class AIOps:
                                       "(to rename a room, rename it in Studio).")
         if isinstance(held, dict):
             return AIOpsResult(True, f"World scene '{scene_key}' is already there", {"scene_key": scene_key, "world_path": str(world_file)})
+        if self._scene_path(path).exists():
+            self._load_scene(path)  # (a file that isn't a room, config.json among them, is refused as by the room's own operations)
         scenes[scene_key] = {
             "path": path,
             "label": label or scene_key,
