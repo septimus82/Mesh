@@ -103,17 +103,20 @@ class Street:
         hd._parts = {("cart", 0): _Geometry("cart", self.ctx)}
         hd._material_texture = lambda *_a: None
         hd._build_structures = self.batches
+        hd.static, hd.static_spans, hd.standing, hd._left_out = [], {}, None, {}
         hd.precipitation = SimpleNamespace(invalidate=lambda: None)
         hd.lighting = L.Lighting(self.ctx, None, self.settings, (0.0, -10.0, 0.0), (80.0, 10.0, 5.0))
         self.hd = hd
+        self.batches(frozenset())
         hd.set_live_ids(["cart"])
         self.first = self.frame()
 
-    def batches(self, skip: set[str]) -> None:
-        """A batch per house, as a street of different ones is (the kit's materials would do; no pictures here)."""
+    def batches(self, skip: frozenset[str]) -> None:
+        """A batch per house, as a street of different ones is (the kit's materials would do; no pictures here). The cart
+        is live throughout: in a batch its indices would be 0."""
         hd = self.hd
         for st in self.settings.structures:
-            if st.id not in skip:
+            if st.id not in skip and st.id != "cart":
                 hd.static.append((_Geometry(st.id, self.ctx), None, R.IDENTITY))
                 hd.static_spans[id(hd.static[-1])] = [(st.id, 0, 6)]
 

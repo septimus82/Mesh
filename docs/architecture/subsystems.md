@@ -621,6 +621,8 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
 - **Lamps' shadow maps:** they are kept from frame to frame. Whatever changes what casts tells `Lighting.invalidate` the
   boxes (m) it was and is in, and only the lamp faces that can see one are drawn again. Without boxes all of them are,
   with every frame of a move that is most of the frame's time (`Hd2dRenderer.set_live` moves one structure).
+- **Structures drawn on their own (`Hd2dRenderer.live`):** they stay baked in the static batches, their indices there
+  0 (`_leave_out_live`), so nothing is baked when one starts or stops. Whatever draws the batches draws the live ones too.
 - **Known split ownership:** Studio, mesh_net and tooling read its 6 `window.hd2d_*` status strings by name.
 - **Authoring:** a room's `settings.hd2d` ops are in `engine.project_ops_hd2d` (`authoring`, T3c), each the document
   edit around this subsystem's parser. A new `settings.hd2d` key has its parser in `engine.hd2d.*` and its op there.

@@ -34,6 +34,17 @@ def _clean() -> Iterator[None]:
     R._baked_rooms.clear()
 
 
+class _Buffer:
+    def __init__(self, data: bytes) -> None:
+        self.data = bytearray(data)
+
+    def read(self, size: int, offset: int) -> bytes:
+        return bytes(self.data[offset:offset + size])
+
+    def write(self, data: bytes, offset: int) -> None:
+        self.data[offset:offset + len(data)] = data
+
+
 class Stub:
     """The renderer's fields ``_build_batches`` reads and writes, its GPU calls recorded (no window)."""
 
@@ -53,7 +64,7 @@ class Stub:
         return RENDERER._lamp_heads(self)
 
     def _geometry(self, data: Any, _fmt: str, _names: list[str], indices: Any = None) -> Any:
-        return SimpleNamespace(data=bytes(data), indices=bytes(indices))
+        return SimpleNamespace(data=bytes(data), indices=bytes(indices), index_buffer=_Buffer(bytes(indices)))
 
     def _material_texture(self, model: str, part: Part, cache: dict[Any, Any]) -> Any:
         key = (model, part.material.name)
@@ -71,7 +82,6 @@ class Stub:
 def build(settings: Hd2dSettings, models: dict[str, Model], skip: set[str] | None = None, *, batched: bool = True) -> Any:
     stub = Stub(settings, models)
     stub.batched = batched
-    stub.live = dict.fromkeys(skip or ())  # (what is left out here is what the editor drags: live)
     RENDERER._build_batches(stub, skip)
     return stub.facts()
 
@@ -222,14 +232,40 @@ def test_any_change_of_the_input_is_made_afresh_and_is_the_old_algorithms(name: 
     assert build(BASE, MODELS) == original == before(BASE, MODELS)  # (and the first room's are still its own)
 
 
-def test_a_dragged_structure_and_an_unbatched_renderer_are_never_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_unbatched_renderer_is_never_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     build(BASE, MODELS)
     made, kept = _count(monkeypatch), list(R._baked_rooms)
-    for _ in range(2):
-        assert build(BASE, MODELS, {"b"}) == before(BASE, MODELS, {"b"})
-    assert len(made) == 2 and list(R._baked_rooms) == kept
     unbatched = build(BASE, MODELS, batched=False)
-    assert unbatched != before(BASE, MODELS) and list(R._baked_rooms) == kept and len(made) == 2
+    assert unbatched != before(BASE, MODELS) and list(R._baked_rooms) == kept and not made
+
+
+def _drawn(geometry: Any, floats: int) -> list[Any]:
+    """The triangles a geometry draws (those of one point three times draw nothing), each its corners' data."""
+    data, order = array("f"), array("I")
+    data.frombytes(geometry.data)
+    order.frombytes(bytes(geometry.index_buffer.data))
+    return [tuple(tuple(data[floats * i:floats * i + 3]) for i in order[t:t + 3]) for t in range(0, len(order), 3)
+            if len(set(order[t:t + 3])) > 1]
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_live_ones_are_left_out_of_the_batches_and_come_back_with_nothing_baked(seed: int,
+                                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    settings, models = _room(seed)
+    stub = Stub(settings, models)
+    stub._left_out = {}
+    RENDERER._build_batches(stub, None)
+    made, rng, ids = _count(monkeypatch), random.Random(seed), [st.id for st in settings.structures]
+    whole = [_drawn(draw[0], 8) for draw in stub.static], bytes(stub.standing[0].index_buffer.data)
+    for live in (*(rng.sample(ids, rng.randrange(1, len(ids))) for _ in range(5)), ids, []):
+        stub.live = dict.fromkeys(live)
+        RENDERER._leave_out_live(stub)
+        want = before(settings, models, set(live))
+        old = [SimpleNamespace(data=row[0], index_buffer=_Buffer(row[1])) for row in want[0]]
+        now = [t for draw in stub.static for t in _drawn(draw[0], 8)]
+        assert sorted(now) == sorted(t for geometry in old for t in _drawn(geometry, 8))
+        assert _drawn(stub.standing[0], 3) == now and set(stub._left_out) == set(live)
+    assert not made and ([_drawn(draw[0], 8) for draw in stub.static], bytes(stub.standing[0].index_buffer.data)) == whole
 
 
 @pytest.mark.parametrize("seed", range(4))

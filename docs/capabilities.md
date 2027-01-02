@@ -62,7 +62,9 @@ without a line here.
   (`id`, `to`) and `structure_move_finished` (`id`, `at`: "home", "moved" or "place") go to the event bus, one pair for each
   movement (finished is sent a frame after it is there, late while somebody is in the way, and not at all when the room is
   left meanwhile); a cutscene can `wait` the move's seconds. Away from its place a structure is drawn on its own (a few draw
-  calls: keep the number that stay moved small), at its place it is batched with the rest. Limits: no turning and nobody is
+  calls: keep the number that stay moved small), at its place it is batched with the rest; starting and stopping cost
+  nothing, by a flag or a call. (`show_when` does: the first time each mix of shown and hidden structures comes up, the
+  room's batches are made again, about a quarter of a second with a hundred structures; change it behind a fade.) Limits: no turning and nobody is
   carried (a lift or cart under someone holds once it has risen a step, so it never carries them off); a solid floor stays solid down to the ground
   when it rises (use an open deck, kind floor); a lamp (an entry of the scene's `lights`) never moves with it: a lantern that rises leaves its light where it was, and a lamp post's own lantern still lets its light out while it is drawn on its own; two structures pass through each
   other; not run online (a shared room with a `move` is refused); no Studio form yet; a malformed `move` fails the room's 3D like `show_when`.

@@ -1,8 +1,9 @@
 """An HD-2D room's standing structures are drawn only where they are in the picture, and into the sun's shadow map in one
 draw: the picture and both shadow maps are, byte for byte, those with every batch drawn, one by one, as before (the old way
 is kept here, as the oracle; each change alone and both). Round a village with houses that open, structures that come, go
-and move, tall and turned ones at the picture's edge, shadows from outside it, and in Mesh Studio's own view. Hidden
-windows only. GL-gated: set MESH_GL_SMOKE=1."""
+and move, tall and turned ones at the picture's edge, shadows from outside it, and in Mesh Studio's own view. And one
+that starts to move is left out of the batches where it is drawn on its own (as if they were baked without it: the oracle),
+with nothing baked. Hidden windows only. GL-gated: set MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
 
@@ -80,6 +81,51 @@ def _same(hd: Any, draw: Callable[[], Any]) -> tuple[Any, int]:
         assert one[2] == old[2], f"{name}: the lamps' shadow maps"
     assert old[4] - both[4] == max(0, len(hd.static) - 1)
     return both[0], old[3] - both[3]
+
+
+@contextlib.contextmanager
+def _baked_without_the_live(hd: Any) -> Iterator[None]:
+    """The batches as they were made before, each time one started to move: baked again without it."""
+    lighting = hd.lighting
+    kept = {name: getattr(hd, name) for name in ("static", "static_spans", "standing", "_cutaway", "_glow", "_buffers", "triangles")}
+    lamps = lighting._standing, lighting._standing_of
+    hd.static, hd.static_spans, hd._buffers = [], {}, list(hd._buffers)
+    try:
+        hd._build_batches(set(hd.live) | hd.hidden)
+        yield
+    finally:
+        for buffer in hd._buffers[len(kept["_buffers"]):]:
+            buffer.delete()
+        for name, value in kept.items():
+            setattr(hd, name, value)
+        lighting._standing, lighting._standing_of = lamps
+
+
+def _as_baked(hd: Any, draw: Callable[[], Any]) -> Any:
+    """``draw()``, the same with the live structures baked out of the batches: the picture and both shadow maps (of the lamps'
+    only what the engine itself found stale is drawn again)."""
+    def drawn() -> Any:
+        return draw(), _depths(hd.lighting.sun_map), _depths(hd.lighting.point_map)
+
+    now = drawn()
+    with _baked_without_the_live(hd):
+        hd.lighting.invalidate()
+        old = drawn()
+    for got, want, what in zip(now, old, ("the picture", "the sun's shadow map", "the lamps' shadow maps")):
+        assert got == want, what
+    return now[0]
+
+
+@contextlib.contextmanager
+def _nothing_baked() -> Iterator[None]:
+    from engine.hd2d import renderer
+
+    def baked(*_args: Any) -> Any:
+        raise AssertionError("the room was baked again")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(renderer, "_bake", baked)
+        yield
 
 
 class Village:
@@ -254,13 +300,53 @@ def test_leaving_and_making_the_batches_again_free_the_one_buffer(village: Villa
     assert hd.standing[0] is not first and stats.buffer[0] - stats.buffer[1] == before
 
 
+@pytest.mark.parametrize("seed", [1, 2])
+def test_what_starts_to_move_is_drawn_as_if_the_room_were_baked_without_it(village: Village, seed: int) -> None:
+    """By its flag (``move``, some with a ``show_when`` or a roof that opens too), by a call, and by a game's own hand."""
+    from engine.hd2d.movers import move_structure
+
+    rng = random.Random(seed)
+    gate = {"to": {"up": 3.0}, "seconds": 0.5, "when": {"require_flags": ["up"]}}
+    hd = village.load(*(_structure(f"s{i}", KINDS[i % len(KINDS)], rng.uniform(1, 39), rng.uniform(1, 43), rotation=rng.uniform(0, 360),
+                                   cutaway=i % 3 == 0, **({"move": gate} if i % 4 == 0 else {}),
+                                   **({"show_when": {"require_flags": ["shown"]}} if i % 5 == 0 else {})) for i in range(24)))
+    window, ids = village.window, [st.id for st in hd.settings.structures]
+    window.set_flag("shown", True)  # (each state of the flags is baked once)
+    village.game.step(2)
+    window.set_flag("shown", False)
+    village.game.step(2)
+    batches, live = list(hd.static), set()
+    for step in range(14):
+        with _nothing_baked():
+            window.set_flag("up", step % 4 < 2)
+            if step % 5 == 1:
+                window.set_flag("shown", not window.get_flag("shown"))
+            if step % 5 == 3:
+                move_structure(window, rng.choice(ids), x=rng.uniform(-3, 3), up=rng.uniform(0, 2), seconds=0.3)
+            if step % 5 == 4:
+                hd.set_live_ids(rng.sample(ids, 2))
+            village.stand(rng.uniform(2, 38), rng.uniform(2, 42)) if step % 3 == 0 else village.game.step(rng.choice((2, 12, 40)))
+        live.add(len(hd.live))
+        _as_baked(hd, lambda: hd.draw(read_final=True))
+    with _nothing_baked():
+        for name in ("up", "shown"):
+            window.set_flag(name, False)
+        for sid in list(hd.live):
+            move_structure(window, sid)
+        village.game.step(120)
+        hd.set_live_ids(())
+    assert len(live) > 3 and not hd.live and not hd._left_out and len(hd.static) == len(batches)
+    _as_baked(hd, lambda: hd.draw(read_final=True))
+
+
 def test_a_house_opens_while_it_is_drawn_on_its_own(village: Village) -> None:
     hd = village.load()
     village.stand(10.0, 15.0)  # (behind the template's cottage)
     opened = hd.draw(read_final=True)
-    hd.set_live_ids([st.id for st in hd.settings.structures if st.cutaway])
-    assert hd.live and hd.draw(read_final=True) == opened, "at its place, opened as in the batches"
-    hd.set_live_ids(())
+    with _nothing_baked():
+        hd.set_live_ids([st.id for st in hd.settings.structures if st.cutaway])
+        assert hd.live and hd.draw(read_final=True) == opened, "at its place, opened as in the batches"
+        hd.set_live_ids(())
     assert hd.draw(read_final=True) == opened
 
 
@@ -276,6 +362,12 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.setattr(studio_ai, "LOOK_EVERY", 0.0)
     monkeypatch.setattr(studio_ai, "LOOK_REST", 0.0)
     create_project(tmp_path / "game", "In view", "hd2d_rpg")
+    start = tmp_path / "game/packs/core_regions/scenes/start.json"
+    scene = json.loads(start.read_text(encoding="utf-8"))
+    for st in scene["settings"]["hd2d"]["structures"]:  # (the one it drags could move in the game)
+        if "cottage" in st["model"]:
+            st["move"] = {"to": {"up": 3.0}, "seconds": 1.0, "when": {"require_flags": ["up"]}}
+    start.write_text(json.dumps(scene), encoding="utf-8")
     driver = StudioDriver(tmp_path / "game")
     try:
         yield driver
@@ -309,6 +401,7 @@ def test_mesh_studios_view_and_look_at_room_show_what_they_did(studio: Any) -> N
     hd.set_live_ids({view.structure})  # (a drag)
     hd.set_live(view.structure, 500.0, 600.0, 0.0, 30.0, 1.0)
     same()
+    _as_baked(hd, lambda: hd.draw(camera=view.camera, viewport=view.viewport(), overlay=view._overlay, read_final=True))
     assert max(left_out) > 0 and min(left_out) == 0, left_out
     view.placing = None
     hd.set_preview(None)
