@@ -337,7 +337,7 @@ class TemplateForms(SearchList):
             self.studio._say(why, ok=False)
         else:
             called = (self._entries()[str(self.template)][0].get("entity") or {}).get("name")
-            self.studio._after_change(f"Renamed. What is placed from it is still called {called}: its name there is each one's own.")
+            self.studio._after_change("Renamed." + (f" What is placed from it is still called {called}: its name there is each one's own." if called else ""))
 
     def _ask_delete(self) -> None:
         self.asking, self.refused, self.studio._scroll_to = True, "", "refused"
@@ -503,8 +503,11 @@ class TemplateForms(SearchList):
 
     def _told(self, setting: ops.Setting) -> str:
         """A setting that is new, in words: "Wolf Pelt x3", "Health 10"; "" where there are none."""
+        behaviour, key = setting.label.split(".", 1)
+        if key not in (behaviour_guide.guide(behaviour).basics or (key,)):
+            return ""  # (under "More settings" in the tab)
         shown = _shown(setting.new)
-        return self._rows_of(None, setting.new) or (f"{behaviour_guide.setting_label(*setting.label.split('.', 1))} {shown}" if shown else "")
+        return self._rows_of(None, setting.new) or (f"{behaviour_guide.setting_label(behaviour, key)} {shown}" if shown else "")
 
     def _rows_of(self, old: Any, new: Any) -> str:
         """What changed in a list of items, gold or words, as the tabs show its rows: "Wolf Pelt x3 (was x1), 50 gold (was 5)"; "" where there are
@@ -549,8 +552,9 @@ class TemplateForms(SearchList):
         for thing in things:
             for spot in plan.keeps:
                 if spot.setting in _labels(thing) & ticked:
-                    shown = _shown(spot.own, spot.setting) if len(thing.settings) == 1 and thing.name != TALK else None
-                    own = f": {_short(shown, 24)}" if shown is not None else ""
+                    alone = len(thing.settings) == 1 and thing.name != TALK
+                    shown = (_shown(spot.own, spot.setting) or self._rows_of(None, spot.own)) if alone else ""
+                    own = f": {_short(shown, 24)}" if shown else ""
                     kept[(spot.room, spot.entity_id, thing.name)] = f"{rooms.get(spot.room, spot.room)}: {spot.name}, {thing.name}{own}"
         if kept:
             rows.add(studio._label("Keep their own", bold=True, size=11))

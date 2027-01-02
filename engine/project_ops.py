@@ -358,6 +358,9 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
     out = copy.deepcopy(scene)
     entity_id = unique_entity_id(out, make_entity_id(scene_key, prefab_id, x, y))
     entity = build_prefab_entity_definition(prefab, prefab_id, x, y, out, entity_id=entity_id)
+    talk, held = _dialogue_doc(entity), prefab.get("entity")
+    if talk is not None and isinstance(held, dict) and held.get("name") and talk.get("speaker") == held["name"]:
+        talk["speaker"] = entity["name"]  # (it speaks for itself, "Person_1" too: a name given later is followed then)
     if prefab.get("id") and prefab_id != PLAYER_PREFAB:
         entity["placed_from"] = prefab_id  # (a note of where it came from, no live link: ``engine.project_ops_templates``)
     if elevation:

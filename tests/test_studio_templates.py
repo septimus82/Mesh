@@ -120,6 +120,29 @@ def test_a_name_said_as_the_speaker_is_not_a_difference_and_stays_with_each(pane
 
 
 @pytest.mark.fast
+def test_the_second_one_placed_speaks_for_itself_and_so_does_every_wolf_made_of_it(panel: rows.Panel) -> None:
+    project = panel.project
+
+    def place(template: str, name: str) -> str:
+        entry, made = panel.studio.template_forms._entries()[template][0], []
+        project.edit_scene(lambda s: (lambda found: (made.append(found[1]), found[0])[1])(ops.place_prefab(s, project.current, entry, 30, 30)))
+        assert ops.conversation(_entity(panel, made[0]))["speaker"] == _entity(panel, made[0])["name"]
+        project.edit_scene(lambda s: ops.rename_entity(s, made[0], name))
+        return str(made[0])
+
+    place("person", "Bo")
+    second = place("person", "Person")
+    third = place("person", "Fang")  # (placed as Person_1)
+    project.make_template(third, "Fang")
+    everyone = [second, third, place("fang", "Grim"), place("fang", "Hoar")]
+    assert [ops.conversation(_entity(panel, i))["speaker"] for i in everyone] == ["Person", "Fang", "Grim", "Hoar"]
+    voice = {"id": "ghost", "entity": {"name": "Ghost", "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue": {
+        "speaker": "A voice", "start": "a", "nodes": {"a": {"text": "Boo."}}}}}}}
+    scene, ghost = ops.place_prefab(project.scene(), project.current, voice, 9, 9)
+    assert ops.conversation(ops.find_entity(scene, ghost))["speaker"] == "A voice", "somebody else stays somebody else"
+
+
+@pytest.mark.fast
 def test_a_pasted_ones_old_speaker_never_reaches_the_others(panel: rows.Panel) -> None:
     project = panel.project
     _change(panel, "three", name="Pup", behaviour_config=_entity(panel, "two")["behaviour_config"])  # (pasted from Grey, before paste renamed it)
@@ -302,7 +325,8 @@ def test_what_it_drops_is_said_in_the_words_of_its_rows(panel: rows.Panel) -> No
     assert said([{"x": 1}], [{"x": 2}]) == "" == said([pelt], [5])
 
     config = copy.deepcopy(WOLF["entity"]["behaviour_config"])
-    _change(panel, "one", behaviours=["Health", "Dialogue", "DropTable"], behaviour_config={**config, "DropTable": {"drops": [pelt, gold]}},
+    dropped = {"drops": [pelt, gold], "listen_event": "died", "match_self": True}
+    _change(panel, "one", behaviours=["Health", "Dialogue", "DropTable"], behaviour_config={**config, "DropTable": dropped},
             components={"collider": {"kind": "box"}})
     _page(panel, "one")
     _click(panel, "Use this one's settings for every Wolf...")
@@ -310,10 +334,11 @@ def test_what_it_drops_is_said_in_the_words_of_its_rows(panel: rows.Panel) -> No
     assert panel.words[panel.words.index("[x] What it blocks") + 1] == "Changed (2 change)"
     panel.studio.template_forms.out = set()
     _click(panel, "Change them")
-    _change(panel, "one", behaviour_config={**config, "DropTable": {"drops": [{**pelt, "max_quantity": 2}, {**gold, "gold": 50}]}})
+    _change(panel, "one", behaviour_config={**config, "DropTable": {**dropped, "drops": [{**pelt, "max_quantity": 2}, {**gold, "gold": 50}]}})
+    _change(panel, "two", behaviour_config={**_entity(panel, "two")["behaviour_config"], "DropTable": {**dropped, "drops": [pelt]}})
     _page(panel, "one")
     _click(panel, "Use this one's settings for every Wolf...")
-    assert "Wolf Pelt x1 to 2 (was x1), 50 gold (was 5) (2 change)" in panel.words
+    assert {"Wolf Pelt x1 to 2 (was x1), 50 gold (was 5) (1 changes, 1 keeps its own)", "Start: Grey, Drops: Wolf Pelt x1"} <= set(panel.words)
     assert not any("{" in t or "_" in t for t in panel.words if "Drops" in t or "gold" in t)
 
 
