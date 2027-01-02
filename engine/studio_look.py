@@ -102,7 +102,9 @@ def _aim(window: GameWindow, at: str) -> Doc | None:
 def _structures(window: GameWindow) -> list[Doc]:
     """An HD-2D room's buildings and props in the picture, nearest first, each with the box round its corners in the window."""
     renderer, found = vars(window).get("hd2d_renderer"), []
-    for st in renderer.settings.structures if renderer is not None else ():
+    if renderer is None:
+        return []
+    for st in renderer.settings.structures:
         lo, hi = box(st, renderer.models[st.model])
         corners = [_project(window, renderer.last_vp, (x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
         shown = [c for c in corners if c is not None]
