@@ -66,7 +66,7 @@ _PROJECT = {
                      "hd2d_kit_gaps", "data_document", "item_uses", "item_warnings", "unreadable_rooms", "pack_quests",
                      "quest_warnings", "quest_uses", "listened_answers", "conversation_answers", "can_be_defeated", "errand_of",
                      "answers_sharing", "take_notices", "pack_template_entries", "pack_templates", "template_plan", "template_uses",
-                     "rename_users", "shown_as", "game_names", "found_by"], READS),
+                     "rename_users", "shown_as", "still_found_as", "game_names", "found_by"], READS),
 }
 _AIOPS = {
     **dict.fromkeys(["create_scene", "add_entity_from_prefab", "delete_entity", "set_behaviour_params", "edit_dialogue",
