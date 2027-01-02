@@ -56,7 +56,7 @@ from engine.physics_model import entity_aabb
 from engine.swallowed_exceptions import _log_swallow
 
 from ..log_utils import get_logger
-from .auto_attack import PX, alive, away_m, behaviour_named, called, centre_m, line_clear, named, nearest_tagged, no_damage, pad_m, why_not
+from .auto_attack import PX, alive, away_m, behaviour_named, called, centre_m, last_noted, line_clear, named, nearest_tagged, no_damage, pad_m, why_not
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 from .utils import game_clock, play_blocked, why_blocked
@@ -324,22 +324,23 @@ class PatternAttacker(Behaviour):
             return f"winds up {run.pattern.name}: lands in {left:g} s" if run.phase == "windup" else f"recovers from {run.pattern.name}: {left:g} s more"
         if not self.hostile():
             return (f"isn't hostile: the flag {self.require_flag} isn't set and nothing has hurt it"
-                    + (f"; it begins no blow, but still follows {who}" if self.target is not None else self._homewards(me)))
+                    + (f"; it begins no blow, but hasn't let go of {who}" if self.target is not None else self._homewards(me)))
         if self.target is None:
             return self._why_no_target(target) + self._homewards(me)
         if self._why_not(self.target):
             return f"has lost {who} ({self._why_not(self.target)}): goes on a moment without a blow, then lets go"
+        aside = f"steps round {who}, out of a mate's way" if self._stepping else ""
         if not self.resting.ready:
-            return self._rests()
+            return self._rests() + (f"; {aside}" if aside else "")
         near = [self.cooldowns[p.name].remaining / TICK_HZ for p in self.patterns
                 if in_reach(me, centre_m(self.target), p.start_range, pad_m(self.target))]
         if math.dist(me, centre_m(self.target)) <= self._stop_m():  # (as near as it walks: every pattern reaches)
-            return f"in reach of {who}: the next blow begins in {min(near):g} s" if near else "has no attack pattern"
+            return f"in reach of {who}: the next blow begins in {min(near):g} s" + (f"; {aside}" if aside else "") if near else "has no attack pattern"
         if not self._within_leash(me):
             return f"stands outside its own leash: it doesn't walk to {who} from there"
         if way.search is not None or way.standing is not None or way.route or way.held >= BLOCKED_S:
             return f"was held up on its way to {who}: " + (
-                "goes round" if way.route else "stands while a way round is looked for" if way.search is not None else
+                "goes round" if way.route else aside or "stands while a way round is looked for" if way.search is not None else
                 "stands, no way round found; tries again soon" if way.standing is not None else "stands, and doesn't go round")
         return (f"{'can not walk (speed 0)' if self.speed <= 0 else 'walks'} to {who}: "
                 + (f"from here the next blow begins in {min(near):g} s" + (", nearer maybe sooner" if len(near) < len(self.patterns) else "")
@@ -873,11 +874,11 @@ class PatternAttacker(Behaviour):
                                    f"outside its area, {away_m(self.entity, s):g} m away"})
                 continue
             health = behaviour_named(s, "Health")
-            before = getattr(health, "hp", None)
+            before, noted = getattr(health, "hp", None), last_noted(health)
             if health is not None:
                 health.apply_damage(run.pattern.damage, source_entity=str(getattr(self.entity, "mesh_name", "") or ""),
                                     source_behaviour="PatternAttacker", attack_tags=(run.pattern.name,))
-            if len(nothing) < 5 and (why := no_damage(health, before)):
+            if len(nothing) < 5 and (why := no_damage(health, before, noted)):
                 nothing.append({**named(s), "why": why})
             hits.append(str(getattr(s, "mesh_name", "") or ""))
         self._last_blow = {"at_s": game_clock(self.window), "pattern": run.pattern.name, "hit": hits[:5], "no_damage": nothing, "missed": missed}

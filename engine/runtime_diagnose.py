@@ -218,8 +218,8 @@ def _not_in_room(project: Any, window: Any, entity_id: str, flag: Any) -> tuple[
         return observed, causes, set(require + forbid)
     observed.append(_cond("in_room", False, "It is written in this room but isn't in the running room.",
                           running_room=room))
-    if str(entity.get("id")) in (getattr(window.scene_controller, "_room_spawned_ids", None) or ()):  # (noted as gone on leaving only)
-        causes.append({"code": "removed_while_playing", "message": "It was in this room, and may have been beaten or collected just now."})
+    if str(entity.get("id")) in (getattr(window.scene_controller, "_room_spawned_ids", None) or ()):  # (it was to be here)
+        causes.append({"code": "removed_while_playing", "message": "It may have been beaten or collected just now."})
     causes.append({"code": "not_analysed", "message": "Something not analysed removed it (another behaviour, a script)."})
     return observed, causes, set()
 

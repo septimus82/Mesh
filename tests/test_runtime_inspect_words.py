@@ -115,14 +115,40 @@ def test_walking_home_it_says_when_it_stands_to_look_for_a_way() -> None:
     assert sum(heard[0][1]) > 1.0 and sum(heard[1][1][1:]) == 0.0 and sum(heard[2][1]) > 10.0
 
 
-def test_its_flag_taken_back_in_mid_chase_it_says_it_still_follows() -> None:
+def test_its_flag_taken_back_in_mid_chase_it_says_it_has_not_let_go() -> None:
     room, wolf = _room(150.0, speed=96.0, require_flag="war", aggro_range=900.0)
     room.window.flags.add("war")
     _go(room, wolf, 0.1)
     room.window.flags.clear()
-    assert _says(wolf).endswith("; it begins no blow, but still follows Hero")
+    assert _says(wolf).endswith("; it begins no blow, but hasn't let go of Hero")
     moved, came = _go(room, wolf, 3.0)
     assert moved > 2.0 and _first(came, "enemy_attack_windup") == math.inf
+    assert wolf.target is room.hero, "(nor at the end of its way, or without speed)"
+
+
+@pytest.mark.parametrize(("why", "words"), [
+    ("rest", r"rests [0-9.]+ s"), ("cooldown", r"in reach of Hero: the next blow begins in [0-9.]+ s")])
+def test_one_that_steps_aside_for_a_mate_says_so_while_it_does(why: str, words: str) -> None:
+    blocked = why in ("held", "no way")
+    x = 45.0 if blocked else 36.0  # (45: in reach of a blow, and further than it stops)
+    room, mate = _room(2000.0)
+    wolf = room.enemy("Zed", x, patterns=[BITE], rest=0.0, speed=96.0, goes_round=why != "held")
+    if blocked:  # (something is in its way towards the hero; the way aside is free)
+        room.window.scene_controller.move_entity_with_collision = lambda body, _dx, dy: setattr(body, "center_y", body.center_y + dy)
+    wolf.cooldowns["bite"].start(60)
+    if why == "rest":
+        wolf._own_rest = 40
+        wolf.resting.start(40)
+    _go(room, wolf, 0.6)
+    assert re.fullmatch(words, _says(wolf)), _says(wolf)
+    mate.entity.center_x = x  # (now a mate stands where it does)
+    heard: set[bool] = set()
+    for _ in range(60):
+        moved = _go(room, wolf, 1 / 60)[0] > 1e-4
+        aside = _says(wolf).endswith("steps round Hero, out of a mate's way")
+        assert aside is moved and (aside or re.fullmatch(words, _says(wolf))), (moved, _says(wolf))
+        heard.add(aside)
+    assert heard == {True, False}
 
 
 def test_a_hair_beyond_what_it_notices_and_hidden_it_does_not_say_it_is_about_to_engage() -> None:
@@ -198,6 +224,24 @@ def test_a_hit_that_did_nothing_says_why_in_the_attackers_own_note_too(reason: s
             fighter.update(DT)
         swing = fighter.explain()["last_swing"]
         assert (swing["missed"], swing["took"], swing["no_damage"]) == ("", 0.0, reason)
+
+
+def test_a_blow_a_games_own_code_swallows_is_not_given_the_reason_of_the_one_before() -> None:
+    room, wolf = _room(40.0)
+    health = room.hero.mesh_behaviours_runtime[0]
+    fighter, keys = _fighter(room, swing_windup=0.0)
+    for body in (room.hero, wolf.entity):
+        body.mesh_behaviours_runtime[0].invulnerable = True
+        body.mesh_behaviours_runtime[0].apply_damage(1.0)
+        body.mesh_behaviours_runtime[0].invulnerable = False
+        body.mesh_behaviours_runtime[0].apply_damage = lambda *_a, **_k: None  # (a dodge: this Health hears nothing of it)
+    keys.tapped = True
+    for _ in range(12):
+        fighter.update(DT)
+    _go(room, wolf, 0.6)
+    swing, blow = fighter.explain()["last_swing"], wolf.explain()["last_blow"]
+    assert health.hp == 100.0 and blow["hit"] == ["Hero"] and blow["no_damage"] == []
+    assert (swing["missed"], swing["took"], swing["no_damage"]) == ("", 0.0, "")
 
 
 # ------------------------------------------------------------------ a walker, and a game that stands still

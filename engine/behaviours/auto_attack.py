@@ -184,10 +184,14 @@ def named(target: Any) -> dict[str, str]:
     return {"target": called(target), "target_id": str(getattr(target, "mesh_id", "") or "")}
 
 
-def no_damage(health: Any, before: Any) -> str:
-    """Why a blow took nothing from ``health``, which had ``before``, as far as it noted that (Health.explain); "" otherwise."""
-    blow = (getattr(health, "_blows", None) or [None])[-1]
-    return ("it has no Health" if health is None else "" if blow is None or health.hp != before else
+def last_noted(health: Any) -> Any:
+    return (getattr(health, "_blows", None) or [None])[-1]
+
+
+def no_damage(health: Any, before: Any, noted: Any) -> str:
+    """Why a blow took nothing from ``health``, which had ``before`` and ``noted`` last, as far as it noted that (Health.explain); "" otherwise."""
+    blow = last_noted(health)
+    return ("it has no Health" if health is None else "" if blow is noted or health.hp != before else
             "it is invulnerable" if blow["invulnerable"] else "the blow has no damage" if blow["came"] <= 0 else
             "its defence took all of it" if blow["after_defence"] <= 0 else "")  # (a guard never takes all of it)
 
@@ -563,14 +567,14 @@ class AutoAttack(Behaviour):
         health = behaviour_named(target, "Health")
         x, y = target.center_x, getattr(target, "bottom", target.center_y)
         z = (getattr(target, "mesh_entity_data", None) or {}).get("elevation", 0.0)
-        applied = before = 0.0
+        applied, before, noted = 0.0, 0.0, last_noted(health)
         if health is not None:
             before = float(health.hp)
             health.apply_damage(self.heavy_damage if heavy else self.damage,
                                 source_entity=str(getattr(self.entity, "mesh_name", "") or "player"),
                                 source_behaviour="AutoAttack", attack_tags=("melee", "heavy" if heavy else "auto"))
             applied = round(before - float(health.hp), 6)
-        self._note(target, heavy, "", took=applied, no_damage=no_damage(health, before))
+        self._note(target, heavy, "", took=applied, no_damage=no_damage(health, before, noted))
         self._emit("auto_attack_hit", target, heavy=heavy, amount=applied, x=x, y=y, elevation=z,
                    defeated=not alive(target))
 
