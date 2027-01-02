@@ -2268,9 +2268,9 @@ class Studio(InspectorMixin, SoundMixin):
         box.add(row)
         if note:
             box.add(self._label(note, color=C_MUTED, size=9, width=width))
-        seen = self.project.shown_as() if name in NAME_SETTINGS and isinstance(value, str) else {}
-        if value in seen:  # (the box holds the name the game finds somebody by)
-            box.add(self._label(f"That is {ops.both(seen[value], value)}.", color=C_MUTED, size=9, width=width))
+        seen = self.project.shown_as().get(value, "") if name in NAME_SETTINGS and isinstance(value, str) else ""
+        if seen:  # (the box holds the name the game finds somebody by)
+            box.add(self._label(f"That is {ops.both(seen, str(value))}.", color=C_MUTED, size=9, width=width))
 
     def _set_structured(self, target: str, behaviour: str, name: str, text: str) -> None:
         try:
