@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -95,3 +96,25 @@ def test_ai_ops_allow_normal_relative_paths_inside_workspace(tmp_path: Path) -> 
     assert json.loads(scene_path.read_text(encoding="utf-8"))["lights"][0]["x"] == 1.0
     assert json.loads(world_path.read_text(encoding="utf-8"))["scenes"]["inside"]["path"] == "scenes/inside.json"
     assert json.loads(cutscene_path.read_text(encoding="utf-8"))["cutscenes"][0]["id"] == "intro"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("named", ["config.json", "./scenes/../config.json", "scenes/room.json"])
+def test_an_ai_changes_nothing_in_the_projects_settings(tmp_path: Path, named: str) -> None:
+    """Among them whether AI helpers may see pictures of the game (``ai_pictures``): that is a person's choice."""
+    _write_json(tmp_path / "config.json", {"ai_pictures": False, "entities": [], "scenes": {}, "quests": [], "cutscenes": []})
+    (tmp_path / "scenes").mkdir()
+    os.link(tmp_path / "config.json", tmp_path / "scenes" / "room.json")
+    before = (tmp_path / "config.json").read_bytes()
+    operations = [
+        {"type": "create_scene", "name": named},
+        {"type": "add_light", "scene_path": named, "light": {"x": 0, "y": 0, "radius": 50}},
+        {"type": "delete_entity", "scene_path": named, "entity_id": "x"},
+        {"type": "add_quest_definition", "quest_id": "q", "quest": {"id": "q", "title": "Q"}, "quests_path": named},
+        {"type": "add_world_scene", "world_path": named, "scene_key": "ai_pictures", "path": "scenes/a.json"},
+        {"type": "add_cutscene", "cutscenes_path": named, "id": "intro", "steps": []},
+    ]
+    results = AIOps(tmp_path).apply_job({"operations": operations})["results"]
+    assert [result["ok"] for result in results] == [False] * len(operations), results
+    assert (tmp_path / "config.json").read_bytes() == before
+    assert all("a person changes them" in result["message"] for result in results[1:]), results

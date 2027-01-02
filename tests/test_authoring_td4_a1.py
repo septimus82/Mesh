@@ -46,6 +46,20 @@ def _files(root: Path) -> dict[str, bytes]:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
+# --------------------------------------------------------------------- a room is a room's file
+def test_a_file_that_is_no_room_never_becomes_one(game: Path) -> None:
+    """Studio closed: config.json as a "room" took the next edit of that room, and the project didn't open again."""
+    world = _world_file(game).relative_to(game).as_posix()
+    (game / "quests.json").write_text('{"quests": []}', encoding="utf-8")
+    before = _files(game)
+    for path in ("config.json", "./config.json", world, "quests.json", "assets/prefabs.json"):
+        out = tools.apply_ops([{"type": "add_world_scene", "scene_key": "settings", "path": path}], root=str(game))
+        assert out["ok"] is False, (path, out)
+    edited = tools.apply_changes([{"op": "add_light", "room": "settings", "x": 10, "y": 10}], root=str(game))
+    assert edited["ok"] is False and {**_files(game), ".mesh/owner.lock": b""} == {**before, ".mesh/owner.lock": b""}
+    assert tools.read_project(str(game))["ok"] is True, "it still opens"
+
+
 # --------------------------------------------------------------------- T3d D4: the project's own world by default
 def test_the_world_ops_default_to_the_world_config_json_names(game: Path) -> None:
     world = _world_file(game)

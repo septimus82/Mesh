@@ -39,6 +39,7 @@ import time
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 
 from .quest_runtime import progress as quest_progress
 
@@ -445,16 +446,19 @@ def request_snapshot(root: str | Path = ".", events: int = EVENTS_DEFAULT) -> Do
     return _ask(root, "GET", f"/live/debug/snapshot?events={count}")
 
 
-def request_look(root: str | Path = ".", width: int = 960, box: Any = None, picture: bool = True) -> Doc:
-    """A picture of the running game and the moment in words (``engine.runtime_look``)."""
-    part = ""
+def request_look(root: str | Path = ".", width: int = 960, box: Any = None, picture: bool = True,
+                 room: tuple[str, str] | None = None) -> Doc:
+    """A picture of the running game and the moment in words (``engine.runtime_look``); ``room`` (which, where the camera looks):
+    of that room as it is being edited (``engine.studio_look``)."""
+    part = "" if room is None else "&" + urlencode({"room": room[0], "at": room[1]})
     if box is not None:
         sides = [v for v in box if isinstance(v, numbers.Real) and not isinstance(v, bool) and math.isfinite(v)] if isinstance(
             box, (list, tuple)) else []
         if len(sides) != 4 or len(box) != 4:
             return {"ok": False, "reason": "invalid_box", "message": "box is four numbers: left, top, right, bottom."}
-        part = "&box=" + ",".join(f"{v:g}" for v in sides)
-    return _ask(root, "GET", f"/live/debug/look?width={int(width)}&picture={int(bool(picture))}{part}")
+        part += "&box=" + ",".join(f"{v:g}" for v in sides)
+    where = "/live/debug/look" if room is None else "/live/look_at_room"
+    return _ask(root, "GET", f"{where}?width={int(width)}&picture={int(bool(picture))}{part}")
 
 
 def request_play(root: str | Path = ".", request_id: str = "") -> Doc:

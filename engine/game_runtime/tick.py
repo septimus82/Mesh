@@ -19,7 +19,8 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-def on_draw(window: "GameWindow") -> None:
+def draw_world(window: "GameWindow") -> None:
+    """The room as the game's camera sees it, without its HUD, panels and fade (``on_draw`` draws those over it)."""
     # Match cameras before clear/draw so GL viewport covers the full framebuffer at boot.
     window.camera_controller.sync_gui_camera_to_window()
 
@@ -83,6 +84,11 @@ def on_draw(window: "GameWindow") -> None:
     # --- Post-processing: apply effect chain and blit to screen ---
     if pp is not None:
         pp.end(window)
+
+
+def on_draw(window: "GameWindow") -> None:
+    draw_world(window)
+    editor = window.editor_controller  # (None: a window without the legacy editor)
 
     # Switch to GUI camera for UI elements
     window.camera_controller.use_gui_camera()

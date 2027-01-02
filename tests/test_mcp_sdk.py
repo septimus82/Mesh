@@ -178,7 +178,7 @@ def test_the_declared_range_is_the_one_mesh_says_and_ci_tests() -> None:
 
 @pytest.mark.filterwarnings("ignore:Field 'lifespan' has an incomplete definition")  # (the oldest SDK's own settings)
 def test_round_trip_of_a_picture_reaches_the_client_as_an_image(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``debug_look``: its words as text and its picture as an image, with whichever SDK is installed."""
+    """``debug_look`` and ``look_at_room``: the words as text and the picture as an image, with whichever SDK is installed."""
     if not server.HAS_MCP:
         if os.environ.get("MESH_REQUIRE_MCP") == "1":
             pytest.fail(server.SDK_PROBLEM)
@@ -189,11 +189,15 @@ def test_round_trip_of_a_picture_reaches_the_client_as_an_image(monkeypatch: pyt
         asked.append({"width": width, "box": box})
         return {"ok": True, "size": [1, 1], **({"picture": {"mime_type": "image/png", "data": "iVBORw0KGgo="}} if picture else {})}
 
+    def look_at_room(room: str = "", at: str = "player_start", picture: bool = True) -> dict[str, Any]:
+        return {**debug_look(picture=picture), "room": room, "at": at}
+
     monkeypatch.setattr(server.tools, "debug_look", debug_look)
+    monkeypatch.setattr(server.tools, "look_at_room", look_at_room)
     built = server.build_server()
 
-    def call(**arguments: Any) -> list[Any]:
-        answer = asyncio.run(built.call_tool("debug_look", arguments))
+    def call(tool: str = "debug_look", **arguments: Any) -> list[Any]:
+        answer = asyncio.run(built.call_tool(tool, arguments))
         return list(getattr(answer, "content", answer[0] if isinstance(answer, tuple) else answer))
 
     words, image = call(width=640, box=[1, 2, 30, 40])
@@ -201,6 +205,8 @@ def test_round_trip_of_a_picture_reaches_the_client_as_an_image(monkeypatch: pyt
     sent = image.model_dump(by_alias=True)
     assert (sent["type"], sent["mimeType"], sent["data"]) == ("image", "image/png", "iVBORw0KGgo=")
     assert [part.type for part in call(picture=False)] == ["text"]
+    words, image = call("look_at_room", room="Shop", at="door")
+    assert json.loads(words.text) == {"ok": True, "size": [1, 1], "room": "Shop", "at": "door"} and image.type == "image"
 
 
 def test_round_trip_with_the_real_sdk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

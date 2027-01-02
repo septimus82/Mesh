@@ -105,10 +105,10 @@ async def _prints_go_to_stderr(_server: Any) -> AsyncIterator[dict[str, Any]]:
 
 
 def _with_picture(look: Callable[..., dict[str, Any]]) -> Callable[..., Any]:
-    """``tools.debug_look`` for the SDK: its words as text and its picture as an image the client shows its model. (No return
+    """``debug_look`` or ``look_at_room`` for the SDK: its words as text and its picture as an image the client shows its model. (No return
     type: the SDK would make a schema of one, and an image fits none.)"""
     @functools.wraps(look)
-    def debug_look(*args: Any, **kwargs: Any) -> Any:
+    def shown(*args: Any, **kwargs: Any) -> Any:
         answer = look(*args, **kwargs)
         picture = answer.pop("picture", None)
         if picture is None:
@@ -116,8 +116,8 @@ def _with_picture(look: Callable[..., dict[str, Any]]) -> Callable[..., Any]:
         image = vars(sys.modules[FastMCP.__module__.rpartition(".")[0]])["Image"]  # (the SDK's package, 1.x and 2.x)
         return [answer, image(data=base64.b64decode(picture["data"]), format=picture["mime_type"].partition("/")[2])]
 
-    vars(debug_look)["__signature__"] = inspect.signature(look).replace(return_annotation=inspect.Signature.empty)
-    return debug_look
+    vars(shown)["__signature__"] = inspect.signature(look).replace(return_annotation=inspect.Signature.empty)
+    return shown
 
 
 def build_server(lifespan: Any = None) -> Any:
@@ -172,6 +172,7 @@ def build_server(lifespan: Any = None) -> Any:
     server.tool()(tools.debug_stop_playtest)
     server.tool()(tools.debug_play_action)  # (D2: playing it, with the player's own controls)
     server.tool()(_with_picture(tools.debug_look))  # (the running game's picture, as an image)
+    server.tool()(_with_picture(tools.look_at_room))  # (a room being edited, through the game's camera)
     server.tool()(tools.debug_interaction)  # (D3A: why an object can or can't be used)
 
     # Safety.

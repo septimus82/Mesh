@@ -63,12 +63,12 @@ def studio(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.M
             driver.close()
 
 
-def _ask(driver: Any, **arguments: Any) -> dict[str, Any]:
-    """The MCP tool's function on another thread, as the server calls it, while Studio keeps running."""
+def _ask(driver: Any, tool: Callable[..., dict[str, Any]] | None = None, **arguments: Any) -> dict[str, Any]:
+    """The MCP tool's function (``debug_look`` unless given) on another thread, as the server calls it, while Studio keeps running."""
     from engine.mcp_server import tools
 
     box: dict[str, Any] = {}
-    thread = threading.Thread(target=lambda: box.update(tools.debug_look(root=str(driver.project), **arguments)))
+    thread = threading.Thread(target=lambda: box.update((tool or tools.debug_look)(root=str(driver.project), **arguments)))
     thread.start()
     for _ in range(600):
         if not thread.is_alive():
@@ -237,7 +237,8 @@ def test_the_refusals_and_the_one_place_that_says_whether_it_may(studio: Callabl
     assert words["ok"] is True and "picture" not in words and words["on_screen"], "words alone are no picture"
     monkeypatch.undo()
     monkeypatch.setattr(studio_ai, "LOOK_EVERY", 60.0)
-    host._looked_at = float("-inf")
+    host._look_again = 0.0
+    assert _ask(driver, picture=False)["ok"] is True, "(words alone cost no wait)"
     assert _ask(driver)["ok"] is True and _ask(driver)["reason"] == "too_soon"
     driver.studio.stop()
     assert _ask(driver)["reason"] == "not_playing"

@@ -38,6 +38,8 @@ class EngineConfig:
     # Read raw by the game's main.py before the engine loads (engine.dpi_bootstrap.set_game_dpi_mode); kept here so
     # the loader knows the key.
     native_pixels: bool = False
+    # Whether AI helpers may have pictures of this game (Mesh Studio's AI panel, a person's click: engine.studio_ai)
+    ai_pictures: bool = True
 
     start_scene: str = "scenes/cellar.json"
     main_menu_scene: str | None = None
@@ -420,11 +422,27 @@ def load_config_json(config_path: str = "config.json") -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
+def _pictures_said(path: Path, config: EngineConfig) -> dict[str, Any]:
+    """What the file itself says of ``ai_pictures``, if anything: the person may have said No since ``config`` was read.
+    A file that can't be read counts as a No, never as a Yes."""
+    try:
+        said = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        said = {} if config.ai_pictures is True else {"ai_pictures": False}
+    except (OSError, ValueError):
+        said = None
+    if not isinstance(said, dict):
+        return {"ai_pictures": False}
+    return {key: value for key, value in said.items() if key == "ai_pictures"}
+
+
 def save_config(config: EngineConfig, path: str = "config.json") -> None:
     """Serialize EngineConfig to a pretty-printed JSON file."""
     cfg_path = Path(path)
     try:
         data: Dict[str, Any] = asdict(config)
+        del data["ai_pictures"]
+        data.update(_pictures_said(cfg_path, config))
         json_io.write_json_atomic(cfg_path, data)
         print(f"[Mesh][Config] Saved configuration to '{path}'")
     except OSError as exc:

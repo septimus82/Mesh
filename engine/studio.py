@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Collection
 
 import engine.optional_arcade as optional_arcade
-from engine import behaviour_guide, environment, runtime_debug, scene_particles
+from engine import behaviour_guide, environment, json_io, runtime_debug, scene_particles
 from engine import project_ops as ops
 from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
@@ -35,7 +35,7 @@ from engine.scene_entity_gating import runtime_entity_passes_flag_gates
 from engine.scene_lifecycle_controller import leave_room
 from engine.scene_loader import document_key
 from engine.scene_runtime.reload_check import RoomEntryError
-from engine.studio_ai import Proposal, StudioAIHost
+from engine.studio_ai import LOOKED, Proposal, StudioAIHost
 from engine.studio_hd2d import Hd2dView
 from engine.studio_inspector import InspectorMixin, LazyRow, Rows, can_be_enemy, game_tag, row_height
 from engine.studio_items import ItemForms
@@ -1405,6 +1405,21 @@ class Studio(InspectorMixin, SoundMixin):
                 "editing": {"room": self.project.current, "unsaved_changes": self.project.is_dirty,
                             "revision": self.project.revision}}
 
+    def look_at_room(self, room: str, at: str, *, picture: bool) -> dict[str, Any]:
+        """A room as an AI asks to see it (``engine.studio_look``; ``StudioAIHost`` has checked that it may)."""
+        from engine.studio_look import look_at_room  # noqa: PLC0415
+
+        return look_at_room(self, room, at, picture=picture)
+
+    def say_an_ai_looked(self, label: str) -> None:
+        """In the status line; after an error or a question there, which the person may not have read yet."""
+        note = f"An AI looked at {label}. Nothing was changed."
+        if self.message_ok:
+            self._say(note)
+            return
+        self.message = f"{self.message.split(LOOKED)[0]} {note}"
+        self._rebuild_status()
+
     def _busy_for_ai(self) -> str:
         """Why Studio can't start a play-test for an AI now (the person is in the middle of something), or ""."""
         if self._closing or self.modal is not None:
@@ -1415,7 +1430,29 @@ class Studio(InspectorMixin, SoundMixin):
                                        self.hd2d.drag, self.hd2d.brush.stroke, self.hd2d.river.gesture,
                                        self.hd2d.river.draft)) or self.panning:
             return "The person is in the middle of dragging or painting."
+        if self.keys:
+            return "The person is moving the view."
         return ""
+
+    def toggle_ai_pictures(self) -> None:
+        """The person lets AI helpers see pictures of this game, or stops it: the project's own setting, written at once."""
+        allowed = not self.ai.pictures_allowed()
+        config, kept = self._project_config(), True
+        try:
+            if not config:
+                raise ValueError("config.json can't be read")
+            config.pop("ai_pictures", None)  # (on is the default: nothing said, as an older Mesh knows the file)
+            json_io.write_json_atomic(self.project.root / "config.json", config if allowed else {**config, "ai_pictures": False})
+        except (OSError, ValueError) as err:
+            kept = False
+            self._say(f"This can't be kept with the project ({err})." + (
+                "" if allowed else " AI helpers get no pictures until Mesh Studio closes."), ok=False)
+        if kept or not allowed:
+            self.window.engine_config.ai_pictures = allowed
+        if kept:
+            self._say("AI helpers may see pictures of this game, in editing and in play-tests." if allowed else
+                      "AI helpers get no more pictures of this game. What is in it they can still read in words.")
+        self._rebuild()
 
     def toggle_ai_playtest_control(self) -> None:
         """The person allows (or stops allowing) an AI to start and stop play-tests, for this session only."""
