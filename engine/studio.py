@@ -43,6 +43,7 @@ from engine.studio_project import Project
 from engine.studio_quests import QuestForms
 from engine.studio_routes import RouteEditor
 from engine.studio_sound import SOUND_BUILT_IN, SoundMixin
+from engine.studio_templates import TemplateForms
 from engine.studio_ui import (
     C_ACCENT,
     C_BG,
@@ -171,6 +172,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.routes = RouteEditor(self)  # the patrol-route editor (engine.studio_routes)
         self.item_forms = ItemForms(self)  # picking items, the rows that name them (engine.studio_items)
         self.quest_forms = QuestForms(self)  # the Quests panel, an answer's Quest row (engine.studio_quests)
+        self.template_forms = TemplateForms(self)  # what an object was made from, the templates (engine.studio_templates)
         self.pending_door_at: tuple[float, ...] | None = None  # (x, y px, and the floor's height if above the ground)
         self.new_room_form: dict[str, Any] = {}  # the New room panel's choices (Milestone 22A: 2D or HD-2D, its size)
         self.place_prefab: dict[str, Any] | None = None
@@ -283,10 +285,13 @@ class Studio(InspectorMixin, SoundMixin):
 
     # ==================================================================== document <-> map
     def _load_prefabs(self) -> list[dict[str, Any]]:
-        path = self.project.root / "assets" / "prefabs.json"
+        from .project_data import PREFABS  # noqa: PLC0415
+
+        path = self.project.root / PREFABS
+        held = self.project.data.get(PREFABS)  # (as edited, saved or not; never read by Studio yet: the file)
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            data = held["prefabs"] if isinstance(held, dict) else json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError):
             return []
         # The game's player is a prefab too, but there is one of it, in every room: it isn't placed.
         return [p for p in data if isinstance(p, dict) and isinstance(p.get("entity"), dict) and p.get("id")
@@ -336,6 +341,7 @@ class Studio(InspectorMixin, SoundMixin):
         self._install_items()
         self._install_quests()
         self._install_templates()
+        self._list_prefabs()
         self.window.world_controller = WorldController(copy.deepcopy(self.project.world))
 
     def _install_items(self) -> None:
@@ -367,6 +373,16 @@ class Studio(InspectorMixin, SoundMixin):
         for entry in now.values():
             manager.put(copy.deepcopy(entry))  # (the shared player has its own way in, above)
         self._installed_templates = set(now)
+
+    def _list_prefabs(self) -> None:
+        """The objects to place are the templates as edited: one made, changed or undone a moment ago is, or isn't, among them."""
+        from .project_data import PREFABS  # noqa: PLC0415
+
+        if self.project.data.get(PREFABS) is None:
+            return  # (never read by Studio: as they were loaded)
+        self.prefabs, armed = self._load_prefabs(), self.place_prefab or {}
+        if "entity" in armed and "built_in" not in armed:
+            self.place_prefab = next((p for p in self.prefabs if p["id"] == armed.get("id")), None)
 
     def _install_quests(self) -> None:
         """The play-test uses the quests as edited, saved or not (the quest manager reads the document Studio holds)."""
@@ -1813,6 +1829,8 @@ class Studio(InspectorMixin, SoundMixin):
                                  style=S_ACTIVE if self.panel in ("quest", "errand") or self.quest_forms.listing() else S_BUTTON))
             box.add(gui.UISpace(height=10))
             box.add(self._label("Objects", bold=True, size=12))
+            box.add(self._button("Templates...", self.template_forms.open_templates, width=width,
+                                 style=S_ACTIVE if self.panel in ("template", "template_all") or self.template_forms.listing() else S_BUTTON))
             if not self.prefabs:
                 box.add(self._label("This project has no objects in assets/prefabs.json.", color=C_MUTED, width=width))
             for prefab in self.prefabs + BUILT_IN_OBJECTS + ([CAMPFIRE_BUILT_IN] if hd2d else []):
@@ -1999,6 +2017,12 @@ class Studio(InspectorMixin, SoundMixin):
             self.quest_forms.form(rows, width)
         elif self.panel == "errand":
             self.quest_forms.errand_form(rows, width)
+        elif self.panel == "template_pick":
+            self.template_forms.picker(rows, width)
+        elif self.panel == "template":
+            self.template_forms.page(rows, width)
+        elif self.panel == "template_all":
+            self.template_forms.table(rows, width)
         elif self.panel == "pick_sound":
             self._sound_picker(rows, width)
         elif self.panel == "sound":
@@ -2967,6 +2991,8 @@ class Studio(InspectorMixin, SoundMixin):
                 self._flush_fields()
                 if symbol != k.TAB and self._focusable.get("item_search") is field:
                     self.item_forms.take_first()
+                elif symbol != k.TAB and self._focusable.get("template_search") is field:
+                    self.template_forms.take_first()
                 elif symbol != k.TAB and self._focusable.get("quest_search") is field:
                     self.quest_forms.take_first()
             elif symbol == k.ESCAPE:
@@ -3018,6 +3044,8 @@ class Studio(InspectorMixin, SoundMixin):
             self._rebuild()
         elif symbol == k.ESCAPE and self.panel in ("pick_item", "item"):
             self.item_forms.leave()
+        elif symbol == k.ESCAPE and self.panel in ("template_pick", "template", "template_all"):
+            self.template_forms.leave()
         elif symbol == k.ESCAPE and self.panel in ("quest_pick", "quest", "errand"):
             self.quest_forms.leave()
         elif symbol == k.ESCAPE and self.panel == "pick_image":

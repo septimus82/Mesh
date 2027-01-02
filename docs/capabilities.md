@@ -655,7 +655,8 @@ without a line here.
   have their own value: no room is written for them. Place, name, height, walking route, `layer`, the link to the template, and
   what belongs to the room (the flags it shows when, whom it follows or hurts, where a door leads) are never copied
   (`not copied` is said). A setting is one field (`scale`), one setting of one behaviour (`Health.max_hp`) or a behaviour being
-  there (`+Loot`); lists and conversations are compared whole. The summary starts with the totals and every object that keeps its
+  there (`+Loot`); lists and conversations are compared whole. Where a whole behaviour comes or goes, a copy with a value
+  of its own in it keeps all of it. Who speaks: an object's own name, or that of another one made from the template, is no setting, and nobody's is changed. The summary starts with the totals and every object that keeps its
   own value, then the template's changes, then every object that changes (all of them, whole values); `template_plan` is the same
   computation without doing it. Refused while a room can't be read, for a template a pack brings or one that builds on another
   (`base`), and `remove_template` while an object follows it. `rename_template` changes the shown name only. The shared player
@@ -667,8 +668,16 @@ without a line here.
   route, whom it follows"); answers a quest listens to stay with the original; the template is checked as the game loads it
   before it is written; two objects with one id in a room, and two templates with one id, refuse the change; `remove_template`
   also refuses while an encounter set or a pack's variant names it. `template_plan` gives the same plan and `notices()`.
-  Limits: no form yet; objects placed before this have no note and stay unconnected; a variant (`variant_id`) may set some of
+  Limits: objects placed before this have no note and stay unconnected; a variant (`variant_id`) may set some of
   the settings on top (said); `mesh validate` doesn't read templates.
+- **Templates in Studio** - on every object one row says what it was made from: **Made from Wolf (7 in 3 rooms)**, or **Follows Wolf**; a click opens Wolf's page. **Make a
+  template from this...** makes one of anything placed, also of something placed from another template (a wolf begins as a Person): it is made from the new one then and that is
+  at once among the objects to place, saved or not. **Use this one's settings for every Wolf...** lists what this one has that the template hasn't, each with a tick, how many change and,
+  by name, who keeps their own (Health 14), what stays with each one (walking route, whom it follows); **Change them** does just that, one undo step over every room. **What it says**
+  isn't ticked at first. Loot and other lists are told by their rows ("Wolf Pelt x3 (was x1), 50 gold (was 5)"). On one of the pieces a project starts with (Person, Sign), a template of its own is offered first, and it is said when every Person would look and act like this one.
+  **Templates...** (Objects tools) lists them with a search: rename, where they are, put one in this room, delete (it asks; what is placed stays). Looking changes nothing. The same edits
+  as `make_template`, `update_template`, `rename_template`, `remove_template`. Limits: objects placed before the template was made aren't found; the tabs of one that follows show empty boxes
+  where the template gives the value.
 - **Items panel** - Studio, Objects tools, **Items...**: the project's items with their pictures and a search; **+ New item**; a
   click opens an item's form: name, picture, what it is for, how much it heals / its attack / its defence, where it is worn
   (the game's `equipment_slots`), how many can be carried, and where it is used. **Put one in this room**: a click on the map

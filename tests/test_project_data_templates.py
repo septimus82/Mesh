@@ -286,8 +286,9 @@ def test_make_template_notes_the_object_and_later_copies_follow(root: Path) -> N
     tid = "big_villager"
     assert _template(project, tid)["entity"]["scale"] == 2.0 and _entity(project, a)["placed_from"] == tid
     assert "x" not in _template(project, tid)["entity"] and "id" not in _template(project, tid)["entity"]
-    with pytest.raises(authoring.ChangeError, match="made from the template"):
-        _do(project, {"op": "make_template", "entity_id": a, "name": "Again"})  # (it already has one)
+    _do(project, {"op": "make_template", "entity_id": a, "name": "Again"})  # (a copy may become one of its own: whatever Studio places is a copy)
+    assert _entity(project, a)["placed_from"] == "again" and _template(project, "again")["entity"]["scale"] == 2.0
+    project.undo()
     project.save()
     assert tid in [e["id"] for e in json.loads((root / PREFABS).read_text(encoding="utf-8"))]
 

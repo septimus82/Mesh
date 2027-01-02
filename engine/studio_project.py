@@ -112,9 +112,9 @@ class _State:
     data: dict[str, Any]
 
 
-def _apply_spots(scene: Doc, *, spots: list[ops.Spot]) -> Doc:
+def _apply_spots(scene: Doc, *, spots: list[ops.Spot], names: frozenset[str]) -> Doc:
     """A room with a template's change applied to its copies, checked like any other edit."""
-    return ops._checked(scene, ops._apply_to_scene(scene, spots))
+    return ops._checked(scene, ops._apply_to_scene(scene, spots, names))
 
 
 class Project:
@@ -214,6 +214,8 @@ class Project:
     def _room(self, key: str) -> Doc:
         """A room as stored: the shared player is a reference."""
         if key not in self.scenes:
+            if key not in (self.world.get("scenes") or {}):  # (undone, or never there: a page that remembers it says so)
+                raise ops.OpError(f"There is no room '{key}'.")
             path = self.root / self.path(key)
             try:
                 raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"name": self.label(key), "entities": []}
@@ -850,7 +852,8 @@ class Project:
         """Make a template from an object (``room``: default the current one; ``entity_id``: its id or unique name), and the
         template's id (made from the name once and never changed). The object is noted as made from it (``placed_from``), so
         ``update_template`` can change every copy later. Its place, name, height, walking route and what belongs to its room
-        aren't part of the template. One undo step."""
+        aren't part of the template. An object made from another template is made from this one then; one that follows a template
+        (``prefab_id``) is refused. One undo step."""
         key = room or self.current
         if key not in {k for k, _label, _path in self.rooms()}:
             raise ops.OpError(f"There is no room '{key}'.")
@@ -905,7 +908,7 @@ class Project:
             ops.check_entry(after)  # (the game must still be able to load it)
             self._edit_data(project_data.PREFABS, lambda doc: (ops.replace_entry(doc, tid, after), None))
             for key in plan.rooms():
-                self.edit_scene(functools.partial(_apply_spots, spots=[s for s in plan.changes if s.room == key]), key)
+                self.edit_scene(functools.partial(_apply_spots, spots=[s for s in plan.changes if s.room == key], names=plan.names), key)
             self.notices.extend(plan.notices())  # (what is said besides the summary: what stays, and why)
             self._say_unlisted()
 

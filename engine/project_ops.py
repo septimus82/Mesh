@@ -250,6 +250,7 @@ from engine.project_ops_quests import unlink_in as unlink_in
 from engine.project_ops_templates import MISSING as MISSING
 from engine.project_ops_templates import PLACE_KEYS as PLACE_KEYS
 from engine.project_ops_templates import PLACE_WHOLE as PLACE_WHOLE
+from engine.project_ops_templates import NothingToTake as NothingToTake
 from engine.project_ops_templates import Plan as Plan
 from engine.project_ops_templates import Setting as Setting
 from engine.project_ops_templates import Spot as Spot
@@ -359,6 +360,9 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
     out = copy.deepcopy(scene)
     entity_id = unique_entity_id(out, make_entity_id(scene_key, prefab_id, x, y))
     entity = build_prefab_entity_definition(prefab, prefab_id, x, y, out, entity_id=entity_id)
+    talk, held = _dialogue_doc(entity), prefab.get("entity")
+    if talk is not None and isinstance(held, dict) and held.get("name") and talk.get("speaker") == held["name"]:
+        talk["speaker"] = entity["name"]  # (it speaks for itself, "Person_1" too: a name given later is followed then)
     if prefab.get("id") and prefab_id != PLAYER_PREFAB:
         entity["placed_from"] = prefab_id  # (a note of where it came from, no live link: ``engine.project_ops_templates``)
     if elevation:
@@ -389,6 +393,9 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     if pasted.get("mesh_name") in {game_name(_with_template(e)) for e in entities(out)}:
         pasted.pop("mesh_name", None)  # (a copy is found by its own name, not by the one the original was renamed from)
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
+    talk = _dialogue_doc(pasted)
+    if talk is not None and talk.get("speaker") == entity.get("name"):  # (who spoke for themselves does so under the new name, as after a rename)
+        talk["speaker"] = name
     heard = set(listened)
     for answer in answers_of(pasted):  # (the copy doesn't take an id a quest listens to: that quest stays with the original)
         if answer.get("id") in heard:

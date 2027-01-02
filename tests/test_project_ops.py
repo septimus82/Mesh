@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import math
 
@@ -324,7 +325,12 @@ def test_paste_entity_copies_with_fresh_id_and_name_but_not_players() -> None:
     scene, copy_id = ops.paste_entity(scene, "start", person, 400, 200)
     pasted = ops.find_entity(scene, copy_id)
     assert copy_id != pid and pasted["name"] != person["name"] and pasted["x"] == 400.0
-    assert pasted["behaviour_config"] == person["behaviour_config"]
+    as_pasted = copy.deepcopy(person["behaviour_config"])
+    as_pasted["Dialogue"]["dialogue"]["speaker"] = pasted["name"]  # (who spoke for themselves does so under the new name)
+    assert pasted["behaviour_config"] == as_pasted and person["behaviour_config"]["Dialogue"]["dialogue"]["speaker"] == person["name"]
+    scene = ops.set_conversation(scene, pid, speaker="A voice")
+    scene, other = ops.paste_entity(scene, "start", ops.find_entity(scene, pid), 420, 200)
+    assert ops.find_entity(scene, other)["behaviour_config"]["Dialogue"]["dialogue"]["speaker"] == "A voice"
     with pytest.raises(ops.OpError, match="player"):
         ops.paste_entity(scene, "start", ops.find_entity(scene, "start_player"), 0, 0)
 

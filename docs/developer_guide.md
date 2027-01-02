@@ -439,6 +439,11 @@ You can use the `Mesh Scene Spec` (`docs/mesh_scene_spec.md`) for reference.
 3.  Decorate it with `@register_behaviour("MyBehaviour")`.
 4.  Implement `on_update`, `on_event`, etc.
 
+### Changing Many at Once
+In Mesh Studio, make one wolf out of a **Person** (picture, health, what it drops), then **Made from Person** > **Make a template of its
+own from this one...**, `Wolf`. **Wolf** is now among the **Objects** to place. To make all wolves stronger later: change one, **Made from Wolf** >
+**Use this one's settings for every Wolf...**, look at who changes and who keeps their own, **Change them**.
+
 ### Adding Items
 In Mesh Studio (`mesh edit`), make an item where you need it: every setting that names an item has a button that opens the
 item picker, and **+ New item** there asks for its name and what it is for. For example, "bring me five pelts for a sword":

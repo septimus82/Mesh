@@ -262,10 +262,12 @@ editor's route when it is active, the debug route when debug is on and the edito
   conversation tester; a new setting that names one gets a row there and in `project_ops_data.ITEM_SETTINGS`);
   the list both choose from (`engine.studio_lists.SearchList`, which the item forms and the quest forms are: search, lines, the way back; `QuestForms.pick_flag`
   opens one beside a box of flags); the quest forms (`engine.studio_quests.QuestForms`, `Studio.quest_forms`: the Quests panel, its lists of answers and people, "Bring me something", the
-  "Quest" row of an answer, the flags quests set in words for "Pick").
+  "Quest" row of an answer, the flags quests set in words for "Pick");
+  the templates (`engine.studio_templates.TemplateForms`, `Studio.template_forms`: what an object was made from, the list and a template's page, the table of
+  "Use this one's settings for every ...").
 - **Start here:** `engine.studio`, `engine.studio_hd2d`, `engine.studio_inspector`, `engine.studio_models`,
   `engine.studio_routes`, `engine.studio_brush`, `engine.studio_lighting`, `engine.studio_items`,
-  `engine.studio_quests`. Called from outside:
+  `engine.studio_quests`, `engine.studio_templates`. Called from outside:
   `engine.studio.open_studio`, `engine.studio.Studio`.
 - **Depends on:** everything below layer 16. Upward today: cli_verify 3 (TD4: `engine.route_check`,
   `engine.runtime_probe`, `engine.runtime_diagnose`).
