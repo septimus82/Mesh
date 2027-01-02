@@ -226,7 +226,7 @@ Approval: `OWNER` = the owner must approve the merge.
   settings); otherwise the 2026-11-06 environment.
 - **B-08, policy (owner: DEFERRED):** `on_update` passes `delta_time` uncapped; a cap would change game time for every timer. Moves past
   256 half-size pieces in one frame can still tunnel. NaN `x`/`y` in hand-written scene JSON is accepted by `float()`.
-- **B-07, low:** `RangedAttackAI.last_attack_time` uses `time.time()` and is never reset on a scene change.
+- **B-07, low, FIXED:** `RangedAttackAI`'s cooldown used `time.time()`, so it ran out during the pause menu; it counts the game's time now.
 - **T-03, low:** conftest's function-scoped launch-root undo can't see a module-scoped fixture's pin.
 - **A-05b, informational:** an `apply_ops` refusal response has no `authoring` key.
 - **CI evidence gap:** the Ubuntu `pytest` job writes no junit, so per-test results there can't be shown (A-08's POSIX-only tests).
