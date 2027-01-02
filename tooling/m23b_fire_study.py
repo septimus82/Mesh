@@ -633,9 +633,165 @@ def open_room_at(project: Path) -> HiddenGame:
     return game
 
 
+CHIMNEY = {"flame": False, "logs": False, "sparks": False, "light": 0.0}  # smoke only
+ROOF = (5.0, 6.0)  # m: the cottage's middle; its roof is 3.8 m up
+
+
+def _diff(game: HiddenGame, names: set[str], **view: Any) -> tuple[Any, int]:
+    """A picture and how many pixels the fires ``names`` change in it (against one without them)."""
+    import numpy as np
+
+    z = view.pop("z", 0.0)
+    img = m20a.shot(game, ROOF[0], ROOF[1], z, **view)
+    kept = _without(game, names)
+    plain = m20a.shot(game, ROOF[0], ROOF[1], z, **view)
+    game.window.environment.room.campfires = kept
+    return img, int(np.any(np.abs(_np(img) - _np(plain)) > 24, axis=2).sum())
+
+
+def chimneys(out: Path) -> dict[str, Any]:
+    """Smoke with no fire (E12) and a fire in a picture (E35): a chimney's smoke over the cottage's roof (its top 4.5 m
+    up) against the same chimney behind the cottage at the ground (hidden by it), what a fire painted into a picture
+    (no logs, no flame, sparks and light 1 m up) adds to the night, and 20 chimneys' cost."""
+    out.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {}
+    top = dict(CHIMNEY, offset_up=4.5, smoke_amount=3.0)
+    game = open_room(out, "chimney_day", fires=[(ROOF, top), (HIDDEN, dict(CHIMNEY))])
+    try:
+        game.step(240)  # (the smoke has risen by then)
+        img, seen = _diff(game, {"Campfire 1"}, z=4.0, distance=40.0)
+        img.save(out / "chimney_smoke_over_the_roof.png")
+        report["roof_px"] = seen
+        report["behind_px"] = _diff(game, {"Campfire 2"}, z=4.0, distance=40.0, yaw=0.0)[1]
+    finally:
+        game.close()
+    game = open_room(out, "picture_night", night=True,
+                     fires=[(FIRE, {"logs": False, "flame": False, "light": 1.5, "offset_up": 1.0})])
+    try:
+        m20e.at(game, 10.0, *FIRE).save(out / "fire_in_a_picture_night.png")
+        report["picture_lamps"] = len(game.window.hd2d_renderer.lighting.extra_lamps)
+    finally:
+        game.close()
+    grid = [(3.0 + 1.0 * (k % 5), 1.0 + 1.0 * (k // 5)) for k in range(20)]
+    for n, sparks in ((20, False), (16, True)):  # (20 smoking chimneys: the 16 nearest the camera smoke)
+        game = open_room(out, f"cost_{n}", night=True, fires=[(p, dict(CHIMNEY, sparks=sparks, offset_up=3.0)) for p in grid[:n]])
+        try:
+            import m20d_scatter_study as m20d
+
+            hd = game.window.hd2d_renderer
+            found: dict[str, list[float]] = {}
+            original = _gpu(game, hd, "_draw_fire_particles", found)
+            for _ in range(30):
+                game.window.dispatch_event("on_update", 1 / 60)
+                game.window.dispatch_event("on_draw")
+            hd._draw_fire_particles = original
+            report[f"cost_{n}_{'sparks' if sparks else 'smoke_only'}"] = {
+                "particles_gpu_ms": round(statistics.median(found["_draw_fire_particles"]), 4),
+                "wall_ms_best_of_3": round(min(statistics.median(m20d._frame(game, 120)) for _ in range(3)), 2),
+                "draw_calls": hd.draw_calls}
+        finally:
+            game.close()
+    return report
+
+
+BREEZE = {"speed": 3.0, "direction": 10.0, "gust": 0.3}
+
+
+def _flames_png(path: Path) -> None:
+    """Made-up art: a painted fire (a small heap of logs under three flames), 32 x 40 px."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGBA", (32, 40), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((3, 33, 29, 38), fill=(84, 52, 30, 255))
+    d.rectangle((6, 30, 26, 34), fill=(112, 70, 38, 255))
+    for x0, top, wide, colour in ((6, 14, 9, (204, 60, 24, 255)), (16, 8, 10, (226, 92, 30, 255)), (11, 18, 10, (244, 164, 52, 255))):
+        d.polygon([(x0, 31), (x0 + wide // 2, top), (x0 + wide, 31)], fill=colour)
+    d.polygon([(13, 31), (17, 22), (21, 31)], fill=(255, 226, 120, 255))
+    img.save(path)
+
+
+def column(out: Path) -> dict[str, Any]:
+    """The pictures the owner reads (E12, E35): a house with a crate on its roof standing for a chimney, its smoke (amount
+    2 and 3) clearly from the top, by day and at dusk, three seconds in; and a painted fire (an object with a picture of flames)
+    with light, sparks and smoke around it at dusk. Each is a fresh room."""
+    from engine import project_ops as ops
+
+    out.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {}
+    for sun, amount in ((s, a) for s in ("noon", "evening") for a in (2.0, 3.0)):
+        flue = dict(CHIMNEY, smoke_amount=amount, offset_up=3.9)
+        project = make_project(out, f"column_{sun}_{amount:g}", wind=BREEZE, fires=[(ROOF, flue)])
+        path = project / ROOM
+        scene = json.loads(path.read_text(encoding="utf-8"))
+        scene = ops.set_hd2d_sun(scene, preset=sun)
+        scene["settings"]["hd2d"]["structures"].append({"id": "flue", "model": "assets/models/crate.glb", "x": ROOF[0] * PX,
+                                                        "y": ROOF[1] * PX, "elevation": 3.7 * PX, "scale": 0.5})
+        path.write_text(json.dumps(scene, indent=2) + "\n", encoding="utf-8")
+        game = HiddenGame(project, size=(1280, 720))
+        try:
+            game.load(ROOM)
+            game.step(30)
+            m20e.at(game, 3.0, ROOF[0], ROOF[1] + 2.5, z=3.5, distance=34.0).save(out / f"chimney_{sun}_amount{amount:g}_3s.png")
+        finally:
+            game.close()
+    project = make_project(out, "painted", wind=BREEZE, fires=[(FIRE, {"logs": False, "flame": False, "light": 1.5,
+                                                                          "smoke_amount": 1.5, "offset_up": 0.8})])
+    (project / "assets").mkdir(exist_ok=True)
+    _flames_png(project / "assets" / "painted_fire.png")
+    path = project / ROOM
+    scene = json.loads(path.read_text(encoding="utf-8"))
+    scene = ops.set_hd2d_sun(scene, preset="evening")
+    next(e for e in scene["entities"] if e.get("name") == "Campfire 1")["sprite"] = "assets/painted_fire.png"
+    path.write_text(json.dumps(scene, indent=2) + "\n", encoding="utf-8")
+    game = HiddenGame(project, size=(1280, 720))
+    try:
+        game.load(ROOM)
+        game.step(30)
+        m20e.at(game, 3.0, FIRE[0], FIRE[1], z=0.5, distance=12.0).save(out / "painted_fire_evening_3s.png")
+        report["lamps"] = len(game.window.hd2d_renderer.lighting.extra_lamps)
+    finally:
+        game.close()
+    return report
+
+
+def amounts(out: Path) -> dict[str, Any]:
+    """What ``smoke_amount`` does to the picture: a chimney (smoke only) at amount 1 and at 4, calm air, a plain campfire's
+    smoke (amount 1) beside it, and the room with neither. Measured on the pixels the smoke changes: how many rows it
+    stands over, how wide it is, how thick (the mean change of those pixels), and how many pixels of the plain fire's side of
+    the picture differ between the two rooms."""
+    import numpy as np
+
+    out.mkdir(parents=True, exist_ok=True)
+    chimney, plain = (6.0, 8.0), (14.0, 8.0)
+    flue = dict(CHIMNEY, offset_up=1.0)
+    rooms = {"none": [], "one": [(chimney, dict(flue, smoke_amount=1.0)), (plain, dict(CHIMNEY))],
+             "four": [(chimney, dict(flue, smoke_amount=4.0)), (plain, dict(CHIMNEY))]}
+    shots = {}
+    for name, fires in rooms.items():
+        game = open_room(out, f"amounts_{name}", wind=CALM, fires=fires)
+        try:
+            shots[name] = m20e.at(game, 3.0, 10.0, 8.0, z=2.0, distance=34.0)
+            shots[name].save(out / f"amounts_{name}.png")
+        finally:
+            game.close()
+    base = _np(shots["none"])
+    half = base.shape[1] // 2
+    report: dict[str, Any] = {}
+    for name in ("one", "four"):
+        change = np.abs(_np(shots[name]) - base).sum(axis=2)
+        mine = change[:, :half] > 24  # (the chimney's side)
+        rows, cols = np.nonzero(mine)
+        report[name] = {"pixels": int(mine.sum()), "rows": int(rows.max() - rows.min() + 1) if len(rows) else 0,
+                        "width": int(cols.max() - cols.min() + 1) if len(cols) else 0,
+                        "thickness": round(float(change[:, :half][mine].mean()), 2) if mine.any() else 0.0}
+    report["plain_side_pixels_that_differ"] = int(np.any(_np(shots["one"])[:, half:] != _np(shots["four"])[:, half:], axis=2).sum())
+    return report
+
+
 PHASES: dict[str, Callable[[Path], dict[str, Any]]] = {
     "look": look, "states": states, "light": light, "occlusion": occlusion, "perf": perf, "compare": compare,
-    "studio": studio, "export": export, "edges": edges}
+    "studio": studio, "export": export, "edges": edges, "chimneys": chimneys, "column": column, "amounts": amounts}
 
 
 def main() -> None:
