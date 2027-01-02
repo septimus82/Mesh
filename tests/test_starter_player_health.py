@@ -32,7 +32,7 @@ def _rooms(root: Path) -> list[dict[str, Any]]:
     return [json.loads((root / rel).read_text(encoding="utf-8")) for _key, _label, rel in ops.world_rooms(world)]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded for each template)
 @pytest.mark.parametrize("template", TEMPLATES)
 def test_every_templates_player_has_health(template: str, tmp_path: Path) -> None:
     root = tmp_path / "game"

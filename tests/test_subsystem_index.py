@@ -19,8 +19,6 @@ import pytest
 from tests import test_layer_boundaries
 from tests.test_layer_boundaries import PACKAGES, REPO, _subsystem_of, _subsystems, _symbols_of
 
-pytestmark = [pytest.mark.fast]
-
 INDEX = REPO / "docs" / "architecture" / "subsystems.md"
 NOT_SUBSYSTEMS = ("Mapping notes",)
 # Repo-root Python outside the map: (name -> why). A new top-level package or module must be mapped or listed here.
@@ -74,6 +72,7 @@ def _resolve(dotted: str) -> tuple[str | None, str]:
     return module, ""
 
 
+@pytest.mark.fast
 def test_every_subsystem_has_one_section_and_every_section_names_one() -> None:
     names = {s["name"] for s in _subsystems()}
     sections = _sections(INDEX.read_text(encoding="utf-8"))
@@ -95,6 +94,7 @@ def test_every_subsystem_has_one_section_and_every_section_names_one() -> None:
     assert not twice, f"Subsystems with more than one section: {twice}"
 
 
+@pytest.mark.integration  # (reads every module the index names: 4 s)
 def test_start_here_names_exist_and_belong_to_their_subsystem() -> None:
     owner = _subsystem_of()
     problems = []
@@ -116,12 +116,14 @@ def test_start_here_names_exist_and_belong_to_their_subsystem() -> None:
                           "(rename or move them in docs/architecture/subsystems.md with the code):\n" + "\n".join(problems))
 
 
+@pytest.mark.fast
 def test_every_named_module_and_symbol_exists() -> None:
     stale = sorted({f"  `{d}`: {why}" for d in DOTTED.findall(INDEX.read_text(encoding="utf-8"))
                     for _, why in [_resolve(d)] if why})
     assert not stale, f"Names in {INDEX.name} that no longer exist:\n" + "\n".join(stale)
 
 
+@pytest.mark.fast
 def test_no_top_level_package_or_module_outside_the_map() -> None:
     found = {p.name for p in REPO.iterdir() if (p.is_dir() and (p / "__init__.py").is_file()) or p.suffix == ".py"}
     unknown = sorted(found - set(PACKAGES) - OUTSIDE_THE_MAP.keys())
@@ -132,6 +134,7 @@ def test_no_top_level_package_or_module_outside_the_map() -> None:
     assert not gone, f"OUTSIDE_THE_MAP names files that no longer exist (remove them): {gone}"
 
 
+@pytest.mark.fast
 def test_mapping_notes_match_the_json() -> None:
     owner = _subsystem_of()
     notes = _sections(INDEX.read_text(encoding="utf-8"))["Mapping notes"]

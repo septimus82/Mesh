@@ -19,8 +19,6 @@ from engine.hd2d.world import elevation_of
 from engine.pathfinding import NavGrid
 from tests.test_pattern_attacker_pack import Room
 
-pytestmark = pytest.mark.fast
-
 PX = 32.0
 PATTERN = {"name": "bite", "windup_s": 0.3, "lock_s": 0.1, "active_s": 0.05, "recovery_s": 0.2, "damage": 1.0,
            "start_range": 1.0, "area": {"shape": "circle", "reach": 1.0, "radius": 0.5}}
@@ -79,6 +77,7 @@ def _until_standing(wolf: PatternAttacker, seconds: float = 20.0) -> None:
 WALL = {(5, y) for y in range(0, 5)}  # (a wall across the top of the room, with a five-tile opening round its end below)
 
 
+@pytest.mark.fast
 def test_a_straight_walk_home_is_what_it_always_was_no_route_asked() -> None:
     room, wolf = _grid_room(set(), home=(8, 2), start=(1, 2))
     _run(wolf, 4.0)
@@ -86,6 +85,7 @@ def test_a_straight_walk_home_is_what_it_always_was_no_route_asked() -> None:
     assert wolf._way.route == [] and wolf._way.search is None and wolf._way.standing is None and wolf._way.tries == 0
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("speed", [36.0, 96.0, 150.0])
 @pytest.mark.parametrize("size", [24, 30, 32])
 def test_a_body_as_wide_as_its_tile_gets_round_a_corner_at_any_speed(speed: float, size: int) -> None:
@@ -96,6 +96,7 @@ def test_a_body_as_wide_as_its_tile_gets_round_a_corner_at_any_speed(speed: floa
     assert wolf.home == (8.5, 2.5), "and kept the home it had"
 
 
+@pytest.mark.fast
 def test_with_no_way_it_stands_then_takes_the_place_as_its_home_and_stays() -> None:
     walls = {(5, y) for y in range(10)}  # (the wall has no gap)
     room, wolf = _grid_room(walls, home=(8, 2), start=(1, 2))
@@ -109,6 +110,7 @@ def test_with_no_way_it_stands_then_takes_the_place_as_its_home_and_stays() -> N
     assert after[-1] == after[0] == pytest.approx(where, abs=1e-6), "and it stays, no more walking"
 
 
+@pytest.mark.fast
 def test_a_home_set_from_outside_while_it_stands_is_walked_to_afresh() -> None:
     walls = {(5, y) for y in range(10)}
     room, wolf = _grid_room(walls, home=(8, 2), start=(1, 2))
@@ -118,6 +120,7 @@ def test_a_home_set_from_outside_while_it_stands_is_walked_to_afresh() -> None:
     assert math.dist(centre_m(wolf.entity), (2.5, 6.5)) < 0.3
 
 
+@pytest.mark.fast
 def test_a_new_chase_forgets_the_old_walk_home() -> None:
     walls = {(5, y) for y in range(10)}
     room, wolf = _grid_room(walls, home=(8, 2), start=(1, 2))
@@ -133,6 +136,7 @@ def test_a_new_chase_forgets_the_old_walk_home() -> None:
     assert wolf._way.standing is None
 
 
+@pytest.mark.fast
 def test_failures_in_a_row_are_counted_from_the_last_step_on() -> None:
     room, wolf = _grid_room(set(), home=(8, 2), start=(1, 2))
     wolf._way.start(wolf.home)
@@ -144,6 +148,7 @@ def test_failures_in_a_row_are_counted_from_the_last_step_on() -> None:
     assert len(wolf._way.route) == 1 and wolf._way.tries == 0, "a waypoint reached: the failures were not in a row"
 
 
+@pytest.mark.fast
 def test_the_games_own_calls_still_work_move_within_leash_and_home() -> None:
     room, wolf = _grid_room(set(), home=(8, 2), start=(1, 2))
     x = wolf.entity.center_x
@@ -174,6 +179,7 @@ class _CountingGrid:
         return self.grid.world_to_tile(x, y)
 
 
+@pytest.mark.integration  # (a 256 m room of 20 enemies, or random rooms: 1 s each)
 def test_in_a_256_m_room_twenty_enemies_let_go_at_once_never_spend_more_than_a_share_of_work_a_frame_2d() -> None:
     tiles = 256
     room, first = _grid_room({(x, 127) for x in range(tiles) if x != 3}, home=(100, 10), start=(100, 129), tiles=tiles)
@@ -195,6 +201,7 @@ def test_in_a_256_m_room_twenty_enemies_let_go_at_once_never_spend_more_than_a_s
     assert most <= WORK_PER_FRAME * 4 + 20, most  # (4 tile tests an expansion at most, one search a frame)
 
 
+@pytest.mark.fast
 def test_one_search_a_frame_is_shared_by_all_enemies_of_a_room() -> None:
     walls = {(5, y) for y in range(10)}
     room, first = _grid_room(walls, home=(8, 2), start=(1, 2))
@@ -213,6 +220,7 @@ def test_one_search_a_frame_is_shared_by_all_enemies_of_a_room() -> None:
     assert len(way_home.planner_of(room.window).queue) <= len(wolves)
 
 
+@pytest.mark.fast
 def test_a_changed_room_throws_the_searches_away_and_they_are_asked_again() -> None:
     walls = {(5, y) for y in range(10)}
     room, wolf = _grid_room(walls, home=(8, 2), start=(1, 2))
@@ -263,6 +271,7 @@ def _hd2d_enemy(room: Room, home: tuple[float, float, float], start: tuple[float
     return wolf
 
 
+@pytest.mark.fast
 def test_in_hd2d_an_enemy_let_go_below_a_platform_climbs_the_stairs_to_its_original_home_on_its_floor() -> None:
     room, wolf = _hd2d_room(_world(), home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))  # (the east platform: straight is a ledge)
     original = wolf.home
@@ -271,6 +280,7 @@ def test_in_hd2d_an_enemy_let_go_below_a_platform_climbs_the_stairs_to_its_origi
     assert elevation_of(wolf.entity) == pytest.approx(2.0, abs=0.05), "on the right floor"
 
 
+@pytest.mark.fast
 def test_the_3d_route_is_what_gets_it_there() -> None:
     room, wolf = _hd2d_room(_world(), home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))
     original = wolf.home
@@ -283,6 +293,7 @@ def test_the_3d_route_is_what_gets_it_there() -> None:
     assert not (math.dist(centre_m(wolf.entity), original) < 0.15), "without the route it settles where it is held"
 
 
+@pytest.mark.fast
 def test_in_hd2d_a_home_with_no_way_is_given_up_after_a_while() -> None:
     room, wolf = _hd2d_room(_world(), home=(22.0, 13.5, 2.0), start=(16.0, 3.0, 0.0))  # (inside the hut: no way there)
     _until_standing(wolf, 40.0)
@@ -291,6 +302,7 @@ def test_in_hd2d_a_home_with_no_way_is_given_up_after_a_while() -> None:
     assert math.dist(centre_m(wolf.entity), wolf.home) < 0.1, "and its home is where it stands"
 
 
+@pytest.mark.fast
 def test_in_hd2d_a_wide_body_gets_through_where_it_fits_and_never_leads_outside_its_leash() -> None:
     room, wolf = _hd2d_room(_world(), home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))
     wolf.leash_range = 4.0  # (a leash far too short for the way up the stairs: the route may not leave it)
@@ -299,6 +311,7 @@ def test_in_hd2d_a_wide_body_gets_through_where_it_fits_and_never_leads_outside_
     assert wolf._way.standing is None
 
 
+@pytest.mark.integration  # (a 256 m room of 20 enemies, or random rooms: 1 s each)
 def test_in_a_256_m_room_twenty_enemies_let_go_at_once_never_spend_more_than_a_share_of_work_a_frame_3d() -> None:
     from engine.hd2d.world import World
 
@@ -328,6 +341,7 @@ def test_in_a_256_m_room_twenty_enemies_let_go_at_once_never_spend_more_than_a_s
     assert most <= WORK_PER_FRAME + 16, most  # (one search a frame, over its budget by one expansion at most: 16 stands)
 
 
+@pytest.mark.fast
 def test_in_hd2d_the_route_is_searched_for_the_enemys_own_feet() -> None:
     from engine.hd2d.world import NAV_HALF, World
     from engine.physics_model import entity_aabb
@@ -349,6 +363,7 @@ def test_in_hd2d_the_route_is_searched_for_the_enemys_own_feet() -> None:
     assert own in halves and own != (round(NAV_HALF[0], 4), round(NAV_HALF[1], 4)), (own, halves)
 
 
+@pytest.mark.fast
 def test_in_2d_a_body_wider_than_a_gap_does_not_lead_into_it_and_one_that_fits_goes_through() -> None:
     one_gap = {(5, y) for y in range(10) if y != 5}
     room, wolf = _grid_room(one_gap, home=(8, 5), start=(1, 5), size=48)  # (48 px body, a gap one tile wide)
@@ -361,6 +376,7 @@ def test_in_2d_a_body_wider_than_a_gap_does_not_lead_into_it_and_one_that_fits_g
     assert math.dist(centre_m(wolf2.entity), wolf2.home) < 0.15
 
 
+@pytest.mark.fast
 def test_searches_that_end_within_a_frame_do_not_add_up_beyond_the_frames_share() -> None:
     from engine.hd2d.world import World
 
@@ -389,6 +405,7 @@ def test_searches_that_end_within_a_frame_do_not_add_up_beyond_the_frames_share(
     assert 0 < most <= WORK_PER_FRAME + 16, most
 
 
+@pytest.mark.integration  # (a 256 m room of 20 enemies, or random rooms: 1 s each)
 def test_in_random_2d_rooms_with_a_way_a_body_a_little_smaller_than_its_tile_always_gets_home() -> None:
     import random
 
@@ -419,6 +436,7 @@ def _lure(wolf: PatternAttacker, start: tuple[float, float, float]) -> None:
     wolf.entity.mesh_entity_data["elevation"] = start[2] * PX
 
 
+@pytest.mark.fast
 def test_in_hd2d_a_home_the_room_put_down_on_a_floor_is_on_that_floor() -> None:
     """Made 5 m up over a platform at 2 m, the room puts it on the platform (engine.hd2d.runtime: ``put_down``)."""
     room, wolf = _hd2d_room(_world(), home=(24.0, 11.0, 5.0), start=(24.0, 11.0, 5.0))
@@ -432,6 +450,7 @@ def test_in_hd2d_a_home_the_room_put_down_on_a_floor_is_on_that_floor() -> None:
     assert elevation_of(wolf.entity) == pytest.approx(2.0, abs=0.05)
 
 
+@pytest.mark.fast
 def test_in_hd2d_a_home_a_script_sets_while_it_stands_there_is_on_that_floor() -> None:
     """The real game sets ``home`` in places; a home within 0.1 m of the enemy starts no walk, so its level is noted at once."""
     room, wolf = _hd2d_room(_world(), home=(16.0, 3.0, 0.0), start=(16.0, 3.0, 0.0))
@@ -443,6 +462,7 @@ def test_in_hd2d_a_home_a_script_sets_while_it_stands_there_is_on_that_floor() -
     assert math.dist(centre_m(wolf.entity), (24.05, 11.0)) < 0.15 and elevation_of(wolf.entity) == pytest.approx(2.0, abs=0.05)
 
 
+@pytest.mark.fast
 def test_in_hd2d_a_route_aims_at_the_homes_floor_not_at_the_ground_beside_it() -> None:
     """A home at the edge of the platform: the ground 0.5 m from it is not the goal; the way is round by the stairs."""
     room, wolf = _hd2d_room(_world(), home=(24.0, 9.0, 2.0), start=(24.0, 6.0, 0.0))
@@ -470,6 +490,7 @@ def _two_waiting(walls: set[tuple[int, int]]) -> tuple[Room, PatternAttacker, Pa
     return room, first, second
 
 
+@pytest.mark.fast
 def test_a_first_search_that_is_cancelled_does_not_leave_the_others_standing() -> None:
     """One player coming back (a new chase clears the walk) during the first search: the second enemy still gets home."""
     room, first, second = _two_waiting(WALL)
@@ -480,6 +501,7 @@ def test_a_first_search_that_is_cancelled_does_not_leave_the_others_standing() -
     assert way_home.planner_of(room.window).queue == []
 
 
+@pytest.mark.fast
 def test_a_first_search_whose_owner_asks_no_more_does_not_hold_up_the_others() -> None:
     """A frozen first one (nobody updates it) at the head of the room's queue."""
     room, first, second = _two_waiting(WALL)
@@ -489,6 +511,7 @@ def test_a_first_search_whose_owner_asks_no_more_does_not_hold_up_the_others() -
     assert math.dist(centre_m(second.entity), (8.5, 3.5)) < 0.15
 
 
+@pytest.mark.fast
 def test_the_planner_lives_on_its_room_and_goes_with_it() -> None:
     first, second = _world(crossing=False), _world(crossing=False)
     room_a, room_b = Room(), Room()
@@ -500,6 +523,7 @@ def test_the_planner_lives_on_its_room_and_goes_with_it() -> None:
     assert way_home.planner_of(flat.window) is vars(flat.window.scene_controller)["_way_home_planner"]
 
 
+@pytest.mark.fast
 def test_a_structure_that_shows_or_hides_makes_the_planners_searches_stale() -> None:
     room, _wolf = _hd2d_room(_world(), home=(24.0, 11.0, 2.0), start=(16.0, 3.0, 0.0))
     before = way_home._sig(room.window)
@@ -507,6 +531,7 @@ def test_a_structure_that_shows_or_hides_makes_the_planners_searches_stale() -> 
     assert way_home._sig(room.window) != before
 
 
+@pytest.mark.fast
 def test_in_hd2d_an_enemy_still_climbs_home_while_a_cart_elsewhere_is_always_under_way() -> None:
     """A structure a game keeps moving (its call again and again) is no reason to stand: searches go on beside it."""
     from engine.hd2d.glb import Collider, Model, load_glb

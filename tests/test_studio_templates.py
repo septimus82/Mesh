@@ -75,7 +75,7 @@ def _page(panel: rows.Panel, eid: str) -> None:
 
 
 # --- what an object was made from ---------------------------------------------------------------------------------------------
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_the_row_of_an_object_says_what_it_was_made_from(panel: rows.Panel) -> None:
     said = {}
@@ -92,7 +92,7 @@ def test_the_row_of_an_object_says_what_it_was_made_from(panel: rows.Panel) -> N
     assert "Make a template from this..." not in panel.words
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_copy_may_become_a_template_of_its_own_and_one_that_follows_may_not(panel: rows.Panel) -> None:
     project = panel.project
     before = _entity(panel, "villager")
@@ -104,7 +104,7 @@ def test_a_copy_may_become_a_template_of_its_own_and_one_that_follows_may_not(pa
         project.make_template("tied", "Miller")
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_name_said_as_the_speaker_is_not_a_difference_and_stays_with_each(panel: rows.Panel) -> None:
     project = panel.project
     with pytest.raises(ops.NothingToTake):
@@ -119,7 +119,7 @@ def test_a_name_said_as_the_speaker_is_not_a_difference_and_stays_with_each(pane
     assert ops.conversation(_entity(panel, "three"))["speaker"] == "Wolf", "nobody's speaker is changed"
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_second_one_placed_speaks_for_itself_and_so_does_every_wolf_made_of_it(panel: rows.Panel) -> None:
     project = panel.project
 
@@ -142,7 +142,7 @@ def test_the_second_one_placed_speaks_for_itself_and_so_does_every_wolf_made_of_
     assert ops.conversation(ops.find_entity(scene, ghost))["speaker"] == "A voice", "somebody else stays somebody else"
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_pasted_ones_old_speaker_never_reaches_the_others(panel: rows.Panel) -> None:
     project = panel.project
     _change(panel, "three", name="Pup", behaviour_config=_entity(panel, "two")["behaviour_config"])  # (pasted from Grey, before paste renamed it)
@@ -163,7 +163,7 @@ def test_a_pasted_ones_old_speaker_never_reaches_the_others(panel: rows.Panel) -
 LOOT: dict[str, Any] = {"item_id": "old_key", "chance": 1.0}
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_behaviour_taken_away_or_given_leaves_those_who_have_their_own(panel: rows.Panel) -> None:
     from engine import authoring
 
@@ -193,7 +193,7 @@ def test_a_behaviour_taken_away_or_given_leaves_those_who_have_their_own(panel: 
 
 
 # --- the page ---------------------------------------------------------------------------------------------------------------------
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_a_changed_villager_is_offered_a_template_of_its_own_first(panel: rows.Panel) -> None:
     own, every = "Make a template of its own from this one...", "Use this one's settings for every Person..."
@@ -211,7 +211,7 @@ def test_a_changed_villager_is_offered_a_template_of_its_own_first(panel: rows.P
     assert not any(t.startswith("Every Wolf will") for t in panel.words)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_making_one_says_what_stays_out_and_why_a_name_wont_do(panel: rows.Panel) -> None:
     _change(panel, "crate", follow_target="Al")
@@ -234,7 +234,7 @@ def test_making_one_says_what_stays_out_and_why_a_name_wont_do(panel: rows.Panel
     assert "This template isn't there (it was undone, or deleted)." in panel.words
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_one_that_is_followed_is_not_deleted_and_the_places_are_named(panel: rows.Panel) -> None:
     _page(panel, "one")
@@ -251,7 +251,7 @@ def test_one_that_is_followed_is_not_deleted_and_the_places_are_named(panel: row
     assert "wolf" in panel.studio.template_forms._entries()
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_a_packs_template_is_shown_and_not_changed(game: Path, panel: rows.Panel) -> None:
     folder = game / "packs" / "harbour" / "data"
@@ -271,7 +271,7 @@ def test_a_packs_template_is_shown_and_not_changed(game: Path, panel: rows.Panel
 
 
 # --- the table ---------------------------------------------------------------------------------------------------------------------
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_the_table_says_who_changes_and_who_keeps_their_own_and_does_just_that(panel: rows.Panel) -> None:
     project = panel.project
@@ -303,7 +303,7 @@ def test_the_table_says_who_changes_and_who_keeps_their_own_and_does_just_that(p
     assert project.all_documents() == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_what_it_drops_is_said_in_the_words_of_its_rows(panel: rows.Panel) -> None:
     from engine.project_data import ITEMS
@@ -342,7 +342,7 @@ def test_what_it_drops_is_said_in_the_words_of_its_rows(panel: rows.Panel) -> No
     assert not any("{" in t or "_" in t for t in panel.words if "Drops" in t or "gold" in t)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_a_tick_taken_away_stays_away_and_odd_numbers_are_said_rightly(panel: rows.Panel) -> None:
     config = {**copy.deepcopy(WOLF["entity"]["behaviour_config"]), "Wander": {"speed": 3}}
@@ -356,7 +356,7 @@ def test_a_tick_taken_away_stays_away_and_odd_numbers_are_said_rightly(panel: ro
     assert {"[  ] Wander around: Speed", "[x] Chase a target: Speed", "nothing -> 1234567 (2 change)", "Start: Grey, Size: 1"} <= set(panel.words)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_the_numbers_follow_every_edit_and_old_notices_are_not_passed_on(panel: rows.Panel) -> None:
     panel.select("one", "look")
@@ -375,7 +375,7 @@ def test_the_numbers_follow_every_edit_and_old_notices_are_not_passed_on(panel: 
     assert "The one you came from isn't there any more." in panel.words
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_a_change_of_many_rooms_is_announced_on_the_screen_first(panel: rows.Panel) -> None:
     project, seen = panel.project, []
@@ -392,7 +392,7 @@ def test_a_change_of_many_rooms_is_announced_on_the_screen_first(panel: rows.Pan
     assert seen == [("on_draw", "One moment...", steps), "flip"] and panel.studio.message.startswith("Wolf: Health. 11 changed in 11 rooms")
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_undoing_everything_with_any_page_open_ends_nothing(panel: rows.Panel) -> None:
     """Every page that remembers a room, an object, an item or a quest, drawn again after each undo, until the room itself is gone."""
@@ -457,7 +457,7 @@ def test_undoing_everything_with_any_page_open_ends_nothing(panel: rows.Panel) -
         project._redo.clear()
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_the_plan_is_worked_out_once_however_often_it_is_ticked_and_again_after_an_edit(panel: rows.Panel, monkeypatch: pytest.MonkeyPatch) -> None:
     _change(panel, "one", hp=20, scale=2)
@@ -475,7 +475,7 @@ def test_the_plan_is_worked_out_once_however_often_it_is_ticked_and_again_after_
     assert len(made) == 2 and "Start: Grey, Health: 11" in panel.words, "what is shown is what a click does"
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_a_room_that_cant_be_read_is_said_in_place_of_the_table(panel: rows.Panel, monkeypatch: pytest.MonkeyPatch) -> None:
     _change(panel, "one", hp=20)
@@ -486,7 +486,7 @@ def test_a_room_that_cant_be_read_is_said_in_place_of_the_table(panel: rows.Pane
     assert not any(t.startswith("Use this one's") for t, _a in panel.buttons)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @needs_gui
 def test_things_are_named_as_the_tabs_name_them(panel: rows.Panel) -> None:
     from engine.studio_templates import _things
@@ -509,7 +509,7 @@ def _odd_wolves(value: Any) -> dict[str, dict[str, Any]]:
 
 
 @needs_gui
-@pytest.mark.parametrize("values", [pytest.param(slice(12, 14), marks=pytest.mark.fast), pytest.param(slice(None), marks=pytest.mark.integration)],
+@pytest.mark.parametrize("values", [pytest.param(slice(12, 14), marks=pytest.mark.integration), pytest.param(slice(None), marks=pytest.mark.integration)],
                          ids=["two", "every one"])
 def test_whatever_an_object_or_a_template_holds_ends_nothing(panel: rows.Panel, values: slice) -> None:
     project, forms = panel.project, panel.studio.template_forms
