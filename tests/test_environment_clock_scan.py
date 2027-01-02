@@ -42,6 +42,8 @@ CLOCKS = {
 NOT_CLOCKS = {
     "engine/hd2d/route.py::FloorRoute.update::self._waiting": "an NPC route's wait countdown (gameplay), not drawn",
     "engine/hd2d/route.py::FloorRoute.update::self._retry": "a stranded NPC's retry countdown (gameplay), not drawn",
+    "engine/hd2d/route.py::FloorRoute.update::self._clock": "an NPC route's waiting time for its points with no way (gameplay), not drawn",
+    "engine/hd2d/search.py::Planner.tick::self.store": "a budget of checks filled by game time: a count of work, not a time",
     "engine/hd2d/route.py::FloorRoute._walk_out::self._stuck": "an NPC's no-headway timer (gameplay), not drawn",
     "engine/hd2d/route.py::FloorRoute.update::self._stuck": "an NPC's blocked timer (gameplay), not drawn",
     "engine/studio_hd2d.py::Hd2dView.turn::self.camera.yaw": "the edit camera's turn: an angle, not a time",
