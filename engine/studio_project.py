@@ -44,7 +44,8 @@ _LOG = get_logger(__name__)
 
 def _leads_to(door: Doc, room: tuple[str, str]) -> bool:
     """Whether ``door`` is one that takes the player to the room with this key or file."""
-    config = (door.get("behaviour_config") or {}).get("SceneTransition")
+    settings = door.get("behaviour_config")
+    config = settings.get("SceneTransition") if isinstance(settings, dict) else None  # (made by hand: anything else leads nowhere)
     return isinstance(config, dict) and config.get("target_scene") in room
 
 
@@ -237,8 +238,9 @@ class Project:
                     counted[1] += sum(n.startswith("Arrival") for n in found.values())
                     self.edit_scene(functools.partial(self._rename_each, names=found), there)
         said = f"The room is now called '{new}'."
-        if counted[0] or counted[1]:
-            said += f" {counted[0]} door(s) and {counted[1]} arrival spot(s) were renamed with it."
+        made = [f"{n} {word}{'' if n == 1 else 's'}" for n, word in zip(counted, ("door", "arrival spot"), strict=True) if n]
+        if made:
+            said += f" {' and '.join(made)} {'was' if sum(counted) == 1 else 'were'} renamed with it."
         self.notices.append(said)
 
     def _rename_each(self, scene: Doc, names: dict[str, str]) -> Doc:

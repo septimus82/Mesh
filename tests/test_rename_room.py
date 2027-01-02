@@ -137,7 +137,7 @@ def test_two_rooms_with_a_door_to_the_renamed_one_both_follow_with_one_sentence(
         assert "Door to Dark Harbour" in {e.get("name") for e in _room(root, room)["entities"]}
         assert not any(e.get("mesh_name") for e in _room(root, room)["entities"])
     said = " ".join(done["warnings"])
-    assert "The room is now called 'Dark Harbour'. 2 door(s) and 2 arrival spot(s)" in said and "still mean" not in said
+    assert "The room is now called 'Dark Harbour'. 2 doors and 2 arrival spots were renamed with it." in said and "still mean" not in said
 
 
 def test_a_door_that_names_its_room_by_the_file_is_renamed_too(root: Path) -> None:
@@ -172,3 +172,20 @@ def test_a_room_that_cannot_be_read_is_refused_named_as_it_is_called(root: Path)
         project.rename_room(harbour, "Old Harbour")
     assert "Old Harbour" not in str(refused.value) and "Harbour" in str(refused.value)
     assert project.label(harbour) == "Harbour"
+
+
+def test_a_door_made_by_hand_with_odd_settings_leads_nowhere_and_nothing_breaks(root: Path) -> None:
+    from engine.studio_project import _leads_to
+
+    for odd in (["SceneTransition"], "text", None, {"SceneTransition": None}, {"SceneTransition": "x"}, {"SceneTransition": ["a"]}):
+        assert _leads_to({"behaviour_config": odd}, ("harbour", "a.json")) is False
+    assert _leads_to({"behaviour_config": {"SceneTransition": {"target_scene": "a.json"}}}, ("harbour", "a.json")) is True
+    start, harbour = _linked(root)
+    room = _room(root, start)
+    room["entities"].append({"id": "odd3", "name": "Door to Harbour", "tag": "door", "x": 30.0, "y": 10.0,
+                             "behaviour_config": {"SceneTransition": None}})
+    (root / _world(root)["scenes"][start]["path"]).write_text(json.dumps(room), encoding="utf-8")
+    done = _rename(root, harbour, "Old Harbour")
+    assert done["ok"], done
+    assert {e["id"]: e.get("name") for e in _room(root, start)["entities"]}["odd3"] == "Door to Harbour"
+    assert "1 door and 1 arrival spot were renamed with it." in " ".join(done["warnings"])
