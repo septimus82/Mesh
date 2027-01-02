@@ -50,7 +50,6 @@ from engine.studio_ui import (
     C_CANVAS,
     C_ERROR,
     C_FIELD,
-    C_FIELD_EDGE,
     C_LINE,
     C_MAP_EDGE,
     C_MUTED,
@@ -1534,7 +1533,7 @@ class Studio(InspectorMixin, SoundMixin):
         held = self._held.get(key) if key else None
         shown = held[1] if held is not None and held[0] == self._field_context() else text
         field = TextField(text=shown, width=width, height=26, font_size=11, font_name=FONT, text_color=C_TEXT,
-                          caret_color=C_TEXT, border_color=C_FIELD_EDGE, border_width=1)
+                          caret_color=C_TEXT)
         field.with_background(color=C_FIELD)
         self._fields.append((field, text, commit))  # (a held text differs from it: still to commit)
         if key:
