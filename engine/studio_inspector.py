@@ -852,10 +852,22 @@ class InspectorMixin:
             "size", 1.0, 0.5, 1.5, "Flame size"), width=half, key="fire_size", number=True), width)
         rows.add(self._toggle("Smoke", bool(fire["smoke"]), lambda on: change(
             "Smoke rises from it." if on else "No smoke.", smoke=on), width))
+        self._labeled(rows, "Smoke amount (1: a campfire's, 3: a chimney's column)", self._field(
+            saved("smoke_amount"), number("smoke_amount", 1.0, 0.0, 4.0, "Smoke amount"),
+            width=half, key="fire_smoke_amount", number=True), width)
+        rows.add(self._toggle("Sparks and embers", bool(fire["sparks"]), lambda on: change(
+            "Sparks rise from it." if on else "No sparks or embers.", sparks=on), width))
         self._labeled(rows, "Light strength (0-3)", self._field(saved("light"), number(
             "light", 1.0, 0.0, 3.0, "Light strength"), width=half, key="fire_light", number=True), width)
         self._labeled(rows, "Light reaches (m)", self._field(saved("light_radius", 32.0), number(
             "light_radius", 32.0, 1.0, 40.0, "Light reaches"), width=half, key="fire_radius", number=True), width)
+        note = self._fire_lights_note()
+        if note:
+            rows.add(self._label(note, color=C_WARN, size=9, width=width))
+        for key, name, lo, hi in (("offset_x", "Starts along x (m)", -50.0, 50.0), ("offset_y", "Starts along y (m)", -50.0, 50.0),
+                                  ("offset_up", "Starts this high (m)", -10.0, 100.0)):
+            self._labeled(rows, f"{name}: light, sparks, smoke", self._field(saved(key), number(
+                key, 1.0, lo, hi, name), width=half, key=f"fire_{key}", number=True), width)
         sound = str(fire.get("sound") or "")
         rows.add(self._label(f"Crackle: {Path(sound).name}" if sound else "No crackle sound.", color=C_MUTED, size=10,
                              width=width))
@@ -865,9 +877,6 @@ class InspectorMixin:
             f"Crackle: {Path(rel).name}.", sound=rel)), width=each))
         row.add(self._button("No sound", partial(change, "No crackle.", sound=""), width=each, disabled=not sound))
         rows.add(row)
-        note = self._fire_lights_note()
-        if note:
-            rows.add(self._label(note, color=C_WARN, size=9, width=width))
         rows.add(self._label("Its flames lean in the room's wind; embers and smoke rise from it and its light flickers "
                              "on what is near. Shown while editing as in the game. HD-2D rooms only.", color=C_MUTED,
                              size=9, width=width))

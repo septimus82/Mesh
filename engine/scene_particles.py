@@ -321,11 +321,13 @@ vec4 fire_particle(out vec3 p) {
         g_fire_alpha = float(gl_InstanceID - fi * max(u_per, 1)) >= aim.z * float(u_per) ? 0.0
                        : smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.4, 1.0, age));
     } else if (smoke) {
+        float amount = u_aim[fi].x;  // (the fire's ``smoke_amount``: 1 is a campfire's wisp; more rises higher, in bigger, thicker puffs)
         p = a.xyz + vec3((vec2(h1, h2) - 0.5) * 0.25 * size, 0.5 * size);
-        p += vec3(dir * carried * secs, 0.45 * secs * (1.0 - 0.3 * age));
+        p += vec3(dir * carried * secs, 0.45 * amount * secs * (1.0 - 0.3 * age));
         p.xy += vec2(sin(secs * 1.3 + phase * 6.2832), cos(secs * 1.1 + phase * 4.0)) * 0.15 * age;  // spreading
         vr = u_variants[age < 0.25 ? 0 : (age < 0.6 ? 1 : 2)];
-        g_fire_alpha = a.w < 0.0 ? 0.0 : smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.5, 1.0, age));
+        g_fire_alpha = a.w < 0.0 || float(gl_InstanceID - fi * max(u_per, 1)) >= 18.0 * amount ? 0.0
+                       : smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.5, 1.0, age)) * min(amount, 2.5);
     } else {
         bool spark = h3 < 0.14;  // now and then a spark: brighter, quicker, higher, gone sooner
         p = a.xyz + vec3((vec2(h1, h2) - 0.5) * 0.35 * size, 0.1 * size);
@@ -377,7 +379,8 @@ void main() {
     if (u_kind >= 3) {  // a campfire's: standing in the world facing the camera (no box, no landing)
         vec3 fp;
         vec4 fv = fire_particle(fp);
-        vec3 fw = fp + u_right * (fv.z / 32.0) * in_corner.x + u_up * (fv.w / 32.0) * in_corner.y;
+        float grow = u_kind == 4 ? u_aim[gl_InstanceID / max(u_per, 1)].x : 1.0;  // (smoke: bigger puffs for more of it)
+        vec3 fw = fp + u_right * (fv.z / 32.0 * grow) * in_corner.x + u_up * (fv.w / 32.0 * grow) * in_corner.y;
         v_uv = (fv.xy + vec2(in_corner.x + 0.5, 1.0 - in_corner.y) * fv.zw) / u_atlas;
         v_alpha = g_fire_alpha;
         v_probe = vec4(fp, float(gl_InstanceID));
@@ -504,7 +507,7 @@ class FireParticles:
             image = atlas_image()
             self.texture = ctx.texture(image.size, components=4, data=image.tobytes(), filter=(ctx.NEAREST, ctx.NEAREST))
             self.quad = ctx.buffer(data=array("f", [-0.5, 0.0, 0.5, 0.0, -0.5, 1.0, 0.5, 1.0]).tobytes())
-            self.buffer = ctx.buffer(data=fire_seeds(max_fires * max(EMBERS_PER_FIRE, SMOKE_PER_FIRE)).tobytes())
+            self.buffer = ctx.buffer(data=fire_seeds(max_fires * max(EMBERS_PER_FIRE, SMOKE_PER_FIRE * 4)).tobytes())
             self.geometry = ctx.geometry([gl.BufferDescription(self.quad, "2f", ["in_corner"]),
                                           gl.BufferDescription(self.buffer, "4f 2f", ["in_seed", "in_var"],
                                                                instanced=True)], mode=ctx.TRIANGLE_STRIP)
@@ -512,14 +515,11 @@ class FireParticles:
             self.release()
             raise
 
-    def draw(self, vp: tuple[float, ...], camera: Any, anchors: list[tuple[float, float, float, float]], time: float,
+    def draw(self, vp: tuple[float, ...], camera: Any, anchors: list[tuple[float, ...]], time: float,
              wind: tuple[float, float], gust: float, light: tuple[float, float, float], fbo: Any) -> None:
-        """``anchors``: per lit fire, (x, y, z m, the flames' size; negative: no smoke). ``light``: the room's light
+        """``anchors``: per lit fire, (x, y, z m, the flames' size; negative: no smoke[, sparks: false: no embers]). ``light``: the room's light
         on the smoke (the embers glow)."""
         self.draw_calls = 0
-        n = min(len(anchors), self.max_fires)
-        if not n:
-            return
         ctx, prog = self.ctx, self.program
         eye, target = camera.eye(), camera.target
         f = [target[i] - eye[i] for i in range(3)]
@@ -531,7 +531,6 @@ class FireParticles:
         prog["u_vp"], prog["u_time"], prog["u_right"], prog["u_up"] = vp, time, right, up
         prog["u_flat"], prog["u_atlas"], prog["u_tex"], prog["u_probe"] = 0, (32.0, 24.0), 0, 0
         prog["u_wind"], prog["u_gust"] = wind, gust
-        prog["u_anchor"] = tuple(v for a in anchors[:n] for v in a) + (0.0,) * (4 * (16 - n))
         self.texture.use(0)
         fbo.depth_mask = False
         try:
@@ -539,8 +538,16 @@ class FireParticles:
                 for kind, per, variants, glow, opacity in (
                         (3, EMBERS_PER_FIRE, EMBERS, (1.0, 1.0, 1.0), 1.0),
                         (4, SMOKE_PER_FIRE, SMOKE + ((0, 0, 1, 1),), light, SMOKE_OPACITY)):
-                    if kind == 4 and all(a[3] < 0 for a in anchors[:n]):
-                        continue  # (no fire smokes)
+                    # (a fire is in a draw only if it has what it draws: sparks or smoke; the nearest max_fires)
+                    mine = [a for a in anchors if (a[3] >= 0 and (len(a) < 6 or a[5] > 0) if kind == 4 else (len(a) < 5 or bool(a[4])))][:self.max_fires]
+                    n = len(mine)
+                    if not n:
+                        continue  # (no fire sparks, or none smokes)
+                    if kind == 4:  # (each one's smoke amount: more than 1 needs more puffs, which only it shows)
+                        amounts = [a[5] if len(a) > 5 else 1.0 for a in mine]
+                        per = SMOKE_PER_FIRE * max(1, math.ceil(max(amounts)))
+                        prog["u_aim"] = tuple(v for k in amounts for v in (k, 0.0, 0.0, 0.0)) + (0.0,) * (4 * (16 - n))
+                    prog["u_anchor"] = tuple(v for a in mine for v in a[:4]) + (0.0,) * (4 * (16 - n))
                     prog["u_kind"], prog["u_light"], prog["u_opacity"], prog["u_per"] = kind, glow, opacity, per
                     prog["u_emit"] = 1.0 if kind == 3 else 0.0  # (embers glow: engine.hd2d.bloom)
                     prog["u_variants"] = tuple(float(v) for vr in variants for v in vr)
