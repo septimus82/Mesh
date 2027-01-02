@@ -42,6 +42,13 @@ UNDO_LIMIT = 100
 _LOG = get_logger(__name__)
 
 
+def _leads_to(door: Doc, room: tuple[str, str]) -> bool:
+    """Whether ``door`` is one that takes the player to the room with this key or file."""
+    settings = door.get("behaviour_config")
+    config = settings.get("SceneTransition") if isinstance(settings, dict) else None  # (made by hand: anything else leads nowhere)
+    return isinstance(config, dict) and config.get("target_scene") in room
+
+
 def _ids(key: str, room: Doc) -> set[str]:
     """Its objects' ids, and its structures', rivers' and conversation lines' with what they are unique among (#462 R3:
     ``project_ops.scoped_ids``): every id a room's thing has had this session is kept, never given to another."""
@@ -140,6 +147,8 @@ class Project:
         self.session = secrets.token_hex(8)
         self.writes_files = True  # False for a dry run: nothing touches the disk
         self._tx_depth = 0
+        self._files_read: tuple[str, list[str], list[str]] | None = None  # (``still_found_as``: a name, the files using it, the unread)
+        self._still: tuple[int, str, str] | None = None  # (and what it said of a name, at a revision)
         self.notices: list[str] = []  # what an operation says about what it did (``link_answer``), for ``authoring.apply`` to pass on
         self._views: dict[str, tuple[Doc, Doc | None, Doc]] = {}  # room -> (stored, player, expanded) cache
         self.player: Doc | None = self._read_player()  # the shared player's definition (None: rooms have their own)
@@ -200,6 +209,55 @@ class Project:
         before = self._snapshot()
         self._record(before)
         self.world, self.world_dirty = world, True
+
+    def rename_room(self, key: str, label: Any, doors: bool = True) -> None:
+        """Call room ``key`` ``label``: the world's name for it and the room's own ``name`` (unless that was set to
+        something else). Its key, file and saves don't change. ``doors``: the doors that lead to it (named by its key or its
+        file) and the arrival spots named after it ("Door to <old>", "Arrival from <old>", in every room) are renamed as any
+        object is (what uses the old name keeps it, said). A room that can't be read is skipped, said. One undo step; an
+        OpError changes nothing."""
+        own = self._room(key)  # (first: a room that can't be read is named as it is called now)
+        world = ops.relabel_room(self.world, key, label)
+        new, old, path = str(label).strip(), self.label(key), self.path(key)
+        if new == old:
+            return
+        counted, others, asked = [0, 0], 0, dict[tuple[str, str, bool], list[str]]()
+        with self.transaction():
+            self.world, self.world_dirty = world, True
+            if own.get("name") == old:
+                self.edit_scene(lambda s: {**s, "name": new}, key)
+            for there in [k for k, _l, _p in self.rooms()] if doors else ():
+                try:
+                    here = self._room(there)
+                except ops.OpError:
+                    self.notices.append(f"The room {self.label(there)} could not be read: its doors to '{old}' were not renamed.")
+                    continue
+                found = {str(e["id"]): (f"Door to {new}" if e.get("name") == f"Door to {old}" else f"Arrival from {new}")
+                         for e in here.get("entities", []) if isinstance(e, dict) and e.get("id") and (
+                             (e.get("name") == f"Door to {old}" and _leads_to(e, (key, path))) or e.get("name") == f"Arrival from {old}")}
+                others += sum(str(e.get("name")).startswith("Door to ") and e.get("name") not in (f"Door to {old}", f"Door to {new}")
+                              for e in here.get("entities", []) if isinstance(e, dict) and _leads_to(e, (key, path)))
+                if found:
+                    counted[0] += sum(n.startswith("Door") for n in found.values())
+                    counted[1] += sum(n.startswith("Arrival") for n in found.values())
+                    self.edit_scene(functools.partial(self._rename_each, names=found, asked=asked), there)
+        said = f"The room is now called '{new}'."
+        made = [f"{n} {word}{'' if n == 1 else 's'}" for n, word in zip(counted, ("door", "arrival spot"), strict=True) if n]
+        if made:
+            said += f" {' and '.join(made)} {'was' if sum(counted) == 1 else 'were'} renamed with it."
+        if others:  # (left alone when the room was renamed before: they are named after what it was called then)
+            said += f" {others} {'door keeps its' if others == 1 else 'doors keep their'} old name."
+        self.notices.append(said)
+
+    def _rename_each(self, scene: Doc, names: dict[str, str], asked: dict[tuple[str, str, bool], list[str]]) -> Doc:
+        """``scene`` with each object (``names``: its id and its new name) renamed as any rename is. ``asked``: who uses a name
+        is looked up once for all that go from one name to another (each time reads every file of the project)."""
+        for entity_id, name in names.items():
+            key = (ops.game_name_of(scene, entity_id), name, bool(ops.find_entity(scene, entity_id).get("mesh_name")))
+            if key not in asked:
+                asked[key] = self.rename_users(scene, entity_id, name)
+            scene = ops.rename_entity(scene, entity_id, name, asked[key])
+        return scene
 
     def scene(self, key: str | None = None) -> Doc:
         """A room as editors see it: the shared player filled in (don't change it in place)."""
@@ -451,9 +509,37 @@ class Project:
         name, new = ops.game_name_of(scene, entity_id), str(new).strip()
         if not name or name == new or project_name_uses.norm(name) == project_name_uses.norm(new) or ops.find_entity(scene, entity_id).get("mesh_name"):
             return []
-        old, fresh = project_name_uses.norm(name), project_name_uses.norm(new)
+        fresh = project_name_uses.norm(new)
+        docs, used, unread = self._uses_of_name(name)
+        if used or unread:
+            self.notices.append(project_name_uses.said(new, name, used, unread))
+        named = [label for label, doc in docs if project_name_uses.names_target(doc, fresh)]
+        if named:
+            self.notices.append(project_name_uses.counts(named))
+        return used + unread
+
+    def still_found_as(self, entity: Doc) -> str:
+        """What still uses the name a renamed object (``entity``) keeps for the game, as the rename said it; "" for an object
+        with one name. The files beside the rooms and the project's data (``main.py``...) are read once while it is asked about
+        the same name, and again after it was asked about another object; the rest once for each change of the project."""
+        view = with_prefab(entity)
+        name = game_name(view)
+        if name == shown_name(view):
+            self._files_read = self._still = None
+            return ""
+        if self._still is not None and self._still[:2] == (self.revision, name):
+            return self._still[2]
+        _docs, used, unread = self._uses_of_name(name, again=False)
+        said = project_name_uses.still(name, used, unread) or f"The game finds it as '{name}'. Nothing uses that name any more."
+        self._still = (self.revision, name, said)
+        return said
+
+    def _uses_of_name(self, name: str, again: bool = True) -> tuple[list[tuple[str, Any]], list[str], list[str]]:
+        """``(the documents looked through, where name is used, what could not be read)``. ``again``: the other files are read
+        even if they were just read for this name."""
+        old = project_name_uses.norm(name)
         docs: list[tuple[str, Any]] = [("world file", self.world)]
-        unread, skip = [], {self.world_file}
+        unread, skip = list[str](), {self.world_file}
         mesh_keys = frozenset(b["name"] for b in ops.behaviour_catalog()) | frozenset(k for k, _l, _p in self.rooms())
         for key, label, path in self.rooms():
             skip.add(path)
@@ -474,6 +560,14 @@ class Project:
             else:
                 docs.append((rel, doc))
         hits = [(label, project_name_uses.found_in(doc, frozenset({old}), mesh_keys=mesh_keys)) for label, doc in docs]
+        if again or self._files_read is None or self._files_read[0] != old:
+            self._files_read = (old, *self._files_naming(old, skip, mesh_keys))
+        _name, files, files_unread = self._files_read
+        return docs, [label for label, found in hits if old in found] + files, unread + files_unread
+
+    def _files_naming(self, old: str, skip: set[str], mesh_keys: frozenset[str]) -> tuple[list[str], list[str]]:
+        """``(the files that use the name old, those that could not be read)``: everything but ``skip`` of the project, and the
+        content folders it shares."""
         files, files_unread = project_name_uses.in_files(self.root, frozenset({old}), skip, mesh_keys)
         here = self.root.resolve()
         try:
@@ -485,14 +579,7 @@ class Project:
             for key, found in more.items():
                 files.setdefault(key, []).extend(f"{other.name}/{rel}" for rel in found)
             files_unread += [f"{other.name}/{rel}" for rel in bad]
-        used = [label for label, found in hits if old in found] + files.get(old, [])
-        unread += files_unread
-        if used or unread:
-            self.notices.append(project_name_uses.said(new, name, used, unread))
-        named = [label for label, doc in docs if project_name_uses.names_target(doc, fresh)]
-        if named:
-            self.notices.append(project_name_uses.counts(named))
-        return used + unread
+        return files.get(old, []), files_unread
 
     def game_names(self) -> set[str]:
         """The name the game finds every object of the rooms that can be read by."""
@@ -683,13 +770,20 @@ class Project:
         return dict(sorted(found.items(), key=lambda pair: pair[0].casefold()))
 
     def shown_as(self) -> dict[str, str]:
-        """``{game's name: the name people see}`` of every object where they differ (a renamed one that is kept)."""
-        broken, shown = self.unreadable_rooms(), dict[str, str]()
+        """``{game's name: the name people see}`` where they differ (a renamed one that is kept); more than one is found by
+        that name: "Wolf and Beast"."""
+        return {game: " and ".join(names) if len(names) < 3 else f"{names[0]}, {names[1]} and {len(names) - 2} more"
+                for game, names in self._seen_as().items() if names != [game]}
+
+    def _seen_as(self) -> dict[str, list[str]]:
+        """``{game's name: the names people see}`` of every object, each once."""
+        broken, shown = self.unreadable_rooms(), dict[str, list[str]]()
         for key, _label, _path in self.rooms():
             for entity in ops.entities(self.scene(key)) if key not in broken else ():
                 view = with_prefab(entity)
-                if game_name(view) and shown_name(view) and game_name(view) != shown_name(view):
-                    shown.setdefault(game_name(view), shown_name(view))
+                names = shown.setdefault(game_name(view), []) if game_name(view) else []
+                if shown_name(view) not in names:
+                    names.append(shown_name(view))
         return shown
 
     def _found_by(self, name: Any) -> Any:
@@ -698,7 +792,7 @@ class Project:
         text = str(name or "").strip()
         if not text or text in self.game_names():
             return name
-        same = {g for g, s in self.shown_as().items() if s == text}
+        same = {game for game, names in self._seen_as().items() if text in names}
         if len(same) == 1:
             found = same.pop()
             self.notices.append(f"Written as '{found}': that is the name the game finds '{text}' by.")
@@ -740,19 +834,21 @@ class Project:
 
     def conversation_answers(self) -> list[Doc]:
         """Every answer of every person's conversation in the rooms that can be read: ``{"room", "where" (the room's name),
-        "entity_id", "who", "node_id", "index", "text", "id" (None: it has none)}``."""
+        "entity_id", "who", "listed" (with the name the game finds them by, where that is another), "node_id", "index", "text",
+        "id" (None: it has none)}``."""
         broken, found = self.unreadable_rooms(), list[Doc]()
         for key, label, _path in self.rooms():
             for entity in ops.entities(self.scene(key)) if key not in broken else ():
                 if "Dialogue" not in ops.entity_behaviours(entity) or self.is_shared_player(entity.get("id"), key):
                     continue
-                talk = ops.conversation(entity)
+                talk, view = ops.conversation(entity), with_prefab(entity)
                 for node in ops.line_order(talk["nodes"]):
                     for i, choice in enumerate(talk["nodes"][node].get("choices") or []):
                         if talk["odd"].get((node, i)) != ["Choice"]:
                             own = choice.get("id")
                             found.append({"room": key, "where": label, "entity_id": str(entity.get("id")),
-                                          "who": str(with_prefab(entity).get("name") or "somebody"), "node_id": node, "index": i,
+                                          "who": str(view.get("name") or "somebody"), "listed": ops.both_names(view, "somebody"),
+                                          "node_id": node, "index": i,
                                           "text": str(choice.get("text") or ""), "id": own if isinstance(own, str) else None})
         return found
 

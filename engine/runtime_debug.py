@@ -121,8 +121,14 @@ def plain(value: Any, depth: int = 0, items: int = ITEMS_MAX) -> Any:
         return out_list
     name = getattr(value, "mesh_name", None) or getattr(value, "mesh_id", None)
     if isinstance(name, str) and name:
-        return {"entity": scrub_paths(name)[:TEXT_MAX]}
+        return {"entity": scrub_paths(name)[:TEXT_MAX], **shown_too(value)}
     return f"<{type(value).__name__}>"
+
+
+def shown_too(sprite: Any) -> Doc:
+    """``{"shown_name"}`` of an object people see under another name than the game finds it by (``name``), else nothing."""
+    shown = getattr(sprite, "mesh_shown_name", None)
+    return {"shown_name": plain(shown)} if isinstance(shown, str) and shown and shown != getattr(sprite, "mesh_name", None) else {}
 
 
 def _unavailable(reason: str) -> Doc:
@@ -170,7 +176,7 @@ def _player(window: Any) -> Doc:
         return _unavailable("the running room has no player")
     x, y = getattr(sprite, "center_x", None), getattr(sprite, "center_y", None)
     return {"available": True, "id": plain(getattr(sprite, "mesh_id", None)),
-            "name": plain(getattr(sprite, "mesh_name", None)), "tag": plain(getattr(sprite, "mesh_tag", None)),
+            "name": plain(getattr(sprite, "mesh_name", None)), **shown_too(sprite), "tag": plain(getattr(sprite, "mesh_tag", None)),
             "x": plain(x), "y": plain(y), "units": "pixels"}
 
 
@@ -192,7 +198,7 @@ def _nearby(window: Any) -> Doc:
             found.append((round(distance, 1), str(getattr(sprite, "mesh_id", "") or ""), sprite, dx, dy))
     found.sort(key=lambda row: (row[0], row[1]))
     return {"available": True, "radius": NEARBY_RADIUS, "within": len(found),
-            "entities": [{"id": plain(getattr(s, "mesh_id", None)), "name": plain(getattr(s, "mesh_name", None)),
+            "entities": [{"id": plain(getattr(s, "mesh_id", None)), "name": plain(getattr(s, "mesh_name", None)), **shown_too(s),
                           "tag": plain(getattr(s, "mesh_tag", None)), "x": plain(float(s.center_x)),
                           "y": plain(float(s.center_y)), "dx": round(dx, 1), "dy": round(dy, 1), "distance": d}
                          for d, _, s, dx, dy in found[:NEARBY_MAX]]}

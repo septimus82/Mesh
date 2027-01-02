@@ -102,7 +102,7 @@ def test_every_box_of_studio_for_a_number_says_so() -> None:
     import ast
     from pathlib import Path
 
-    words = {"picker", "room_name", "tileset_path", "tileset_name", "name", "water_colour", "water_deep", "water_sound", "says",
+    words = {"picker", "room_name", "room_label", "tileset_path", "tileset_name", "name", "water_colour", "water_deep", "water_sound", "says",
              "dlg_speaker", "line_text", "line_speaker", "choice_text", "choice_counters", "preview_flags", "self.box", "item_name",
              "quest_title", "quest_first_step", "template_name", "template_new",
              "light_rgb", "model_search", "model_path", "reimport_path", "f'model_import_{key}'", "key",

@@ -266,13 +266,13 @@ class InspectorMixin:
         if self._edit(lambda s: ops.rename_entity(s, target, name, used), "Renamed."):
             said = " ".join(dict.fromkeys(self.project.take_notices()))
             if said:
-                self._say(f"Renamed. {said}")
+                self._say(said if said.startswith("Renamed.") else f"Renamed. {said}")
 
     def _set_typed(self, target: str, behaviour: str, name: str, value: Any) -> None:
         """A setting typed into its box; one that names somebody (follow, target, zone...) is written as the game finds them."""
         self.project.take_notices()
         value = self.project.found_by(name, value)
-        if self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, value)):
+        if self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, value), "Changed."):
             said = " ".join(dict.fromkeys(self.project.take_notices()))
             if said:
                 self._say(said)
@@ -283,6 +283,9 @@ class InspectorMixin:
         rows.add(self._label("Name", color=C_MUTED))
         rows.add(self._field(str(entity.get("name") or ""), lambda v: self._rename(target, v),
                              width=width, key="name"))
+        found = self.project.still_found_as(entity)
+        if found:
+            rows.add(self._label(found, color=C_MUTED, size=9, width=width))
         rows.add(self._label(f"Position  {entity.get('x', 0):.0f}, {entity.get('y', 0):.0f}", color=C_MUTED, size=10))
         self.template_forms.object_row(rows, entity, width)
         if self.project.is_shared_player(target):

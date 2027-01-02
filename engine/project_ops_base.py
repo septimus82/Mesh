@@ -39,6 +39,18 @@ def entities(scene: Doc) -> list[Doc]:
     return [e for e in scene.get("entities") or [] if isinstance(e, dict)]
 
 
+def both(shown: str, found: str) -> str:
+    """One name, or both where they differ: "Beast (found as Wolf)"."""
+    return shown if found == shown else f"{shown} (found as {found})"
+
+
+def both_names(data: Any, default: Any) -> str:
+    """How an object is listed for a creator or an AI: what it is called (``default``: where it has no name), and what the
+    game finds it by where that is another name (``engine.entity_naming``: the two names)."""
+    shown = str(data.get("name") or data.get("mesh_name") or default)
+    return both(shown, str(data.get("mesh_name") or shown))
+
+
 def way_out_of_a_shared_id(places: list[int]) -> str:
     """What to do about objects that share an id (``places``: where each is in the room's list of objects, first is 0)."""
     return (f"Nothing is changed, because a change by that id would reach all {len(places)} of them (or the wrong one). "

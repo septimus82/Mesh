@@ -57,6 +57,7 @@ _PROJECT_OPS: dict[str, Callable[..., Any]] = {
     "add_room": Project.add_room,
     "add_map": Project.add_map,
     "link_rooms": Project.link_rooms,
+    "rename_room": Project.rename_room,
     "set_start_room": Project.set_start_room,
     "share_player": Project.share_player,
     "add_item": Project.add_item,
