@@ -502,20 +502,23 @@ class Lighting:
     def render_shadows(self, statics: list[tuple[Any, Any, tuple[float, ...]]], sprites: Any | None,
                        sprite_ranges: list[tuple[Any, int, int]],
                        extra: Callable[[tuple[float, ...]], int] | None = None, spans: Any = None,
-                       boxes: Callable[[], dict[Any, Box]] | None = None) -> None:
+                       boxes: Callable[[], dict[Any, Box]] | None = None,
+                       standing: tuple[Any, Any, tuple[float, ...]] | None = None) -> None:
         """The sun's map (structures and billboards: every frame) and, once, the lamps' maps (structures).
         ``extra(sun_vp)``: draws more into the sun's map (swaying canopies: Milestone 20E), returns how many.
         ``spans``: id(draw) -> its structures' index spans (structure id, first, count), so a lamp's map can leave
         out its own fixture (the renderer's ``static_spans``); a draw without them is drawn whole.
         ``boxes()``: structure id, or id(draw) for a draw without spans -> its box (m), asked for when a lamp's map is
-        drawn, so what can't show in it isn't; without a box: always drawn."""
+        drawn, so what can't show in it isn't; without a box: always drawn.
+        ``standing``: all the draws with ``spans`` in one, drawn into the sun's map instead of them (its map holds the whole
+        room in every frame: a draw a batch cost a street of 180 structures 3.5 ms)."""
         self.shadow_draws = 0
         if not self.enabled:
             return
         ctx = self.ctx
         previous = ctx.active_framebuffer
         try:
-            self._render_shadows(statics, sprites, sprite_ranges, extra, spans or {}, boxes)
+            self._render_shadows(statics, sprites, sprite_ranges, extra, spans or {}, boxes, standing)
         finally:
             ctx.disable(GL_DEPTH_CLAMP)
             previous.use()  # whatever was being drawn into before
@@ -523,7 +526,8 @@ class Lighting:
     def _render_shadows(self, statics: list[tuple[Any, Any, tuple[float, ...]]], sprites: Any | None,
                         sprite_ranges: list[tuple[Any, int, int]],
                         extra: Callable[[tuple[float, ...]], int] | None, spans: Any,
-                        boxes: Callable[[], dict[Any, Box]] | None) -> None:
+                        boxes: Callable[[], dict[Any, Box]] | None,
+                        standing: tuple[Any, Any, tuple[float, ...]] | None) -> None:
         ctx = self.ctx
         self._maps()
         if spans is not self._standing_of:  # (the static batches were made again)
@@ -536,7 +540,8 @@ class Lighting:
         ctx.enable(GL_DEPTH_CLAMP)  # (what stands above the room's box, a tall scattered tree say, still casts: #392)
         vp = _column_major(self.sun_vp)
         self.caster["u_vp"] = vp
-        for geometry, _texture, matrix in statics:
+        sun = statics if standing is None else [standing] + [draw for draw in statics if id(draw) not in spans]
+        for geometry, _texture, matrix in sun:
             self.caster["u_model"] = matrix
             geometry.render(self.caster)
             self.shadow_draws += 1

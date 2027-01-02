@@ -232,6 +232,25 @@ def test_a_dragged_structure_and_an_unbatched_renderer_are_never_kept(monkeypatc
     assert unbatched != before(BASE, MODELS) and list(R._baked_rooms) == kept and len(made) == 2
 
 
+@pytest.mark.parametrize("seed", range(4))
+def test_the_one_draw_for_the_suns_shadow_is_every_batch_one_after_the_other(seed: int) -> None:
+    stub = Stub(*_room(seed))
+    RENDERER._build_batches(stub, None)
+    points, order = array("f"), array("I")
+    points.frombytes(stub.standing[0].data)
+    order.frombytes(stub.standing[0].indices)
+    joined: list[Any] = []
+    for geometry, _texture, _matrix in stub.static:
+        vertices, indices = array("f"), array("I")
+        vertices.frombytes(geometry.data)
+        indices.frombytes(geometry.indices)
+        joined.extend(tuple(vertices[8 * i:8 * i + 3]) for i in indices)
+    assert [tuple(points[3 * i:3 * i + 3]) for i in order] == joined and stub.standing[2] == R.IDENTITY
+    stub.batched = False
+    RENDERER._build_batches(stub, None)
+    assert stub.standing is None
+
+
 def test_what_is_kept_cannot_be_changed_and_callers_get_their_own_spans() -> None:
     stub = Stub(BASE, MODELS)
     RENDERER._build_batches(stub, None)
@@ -275,13 +294,25 @@ def test_what_the_models_hold_counts_and_is_let_go(monkeypatch: pytest.MonkeyPat
     assert list(R._baked_rooms) == kept
 
 
+def test_a_room_as_large_as_the_largest_known_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """563 structures, 40.2 MB with the sun's joined buffer: baked at its first visit only."""
+    part = Part("n", Material("m", None), array("f", bytes(32 * 1480)), array("I", bytes(4 * 1308)))
+    room = Hd2dSettings(structures=tuple(Structure("big", 40.0 * i, 0.0, id=f"s{i}") for i in range(563)))
+    made, models = _count(monkeypatch), {"big": Model(Path("big"), [part])}
+    for _ in range(3):
+        RENDERER._build_batches(Stub(room, models), None)
+    (_models, _baked, size), = R._baked_rooms.values()
+    assert len(made) == 1 and 40.2 * 1024 ** 2 < size < 42 * 1024 ** 2
+
+
 def test_a_rooms_size_is_its_key_its_batches_and_its_models() -> None:
     model = _floor(7)
     build(Hd2dSettings(structures=(*_floor_room(1.0).structures, Structure("floor", 3.0, 2.0, id="t"))), {"floor": model})
     (key, (models, baked, size)), = R._baked_rooms.items()
     assert len(models) == 1 and models[0] is model
     assert sum(len(b.vertices) + len(b.indices) for b in baked.batches) == 2 * (96 + 12)
-    assert size == len(key) + 2 * (96 + 12) + 512 + 2 * 160 + (96 + 12 + 512 * (2 + 1 + 1 + 7))  # (a batch, two spans; a part...)
+    assert sum(map(len, baked.standing)) == 2 * (36 + 12)  # (the points alone, for the sun's shadow)
+    assert size == len(key) + 2 * (96 + 12) + 2 * (36 + 12) + 512 + 2 * 160 + (96 + 12 + 512 * (2 + 1 + 1 + 7))  # (a batch, two spans; a part...)
 
 
 def test_two_materials_with_one_name_draw_with_the_first() -> None:
