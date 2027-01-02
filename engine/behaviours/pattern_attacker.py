@@ -5,7 +5,8 @@ seconds, turned into TICK_HZ ticks once). The enemy:
 
 - **is hostile** once ``require_flag`` is set (empty: always), or once something hurts it, or once its pack alerts it;
 - **engages** a ``target_tag`` entity within ``aggro_range`` that is on its level and in sight, and never leaves
-  ``leash_range`` of where it started: a target beyond that is let go and it walks home (no chasing across the room);
+  ``leash_range`` of where it started: a target beyond that is let go and it walks home (no chasing across the room); one it
+  merely loses sight of (a pillar's corner) it goes on after for a second, beginning no blow, then lets go as well;
 - **approaches** at ``speed`` until a pattern's ``start_range`` reaches the target, through the room's collision (in an
   HD-2D room on its floors, as the player moves: World.move);
 - **attacks**: the windup tells (its clip, and its area on the ground when the pattern has ``telegraph``: the entity's
@@ -59,6 +60,8 @@ from .base import Behaviour, ParamDef
 from .registry import register_behaviour
 from .utils import play_blocked
 from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, plan, poll
+
+REMEMBER_S = 1.0  # when only the sight of its target is lost it goes on after them this long, beginning no blow, before it lets go
 
 if TYPE_CHECKING:
     from arcade import Sprite
@@ -137,6 +140,7 @@ class PatternAttacker(Behaviour):
         self._after_clip = False  # (a travel clip after the blow was really asked for: the recovery's waits for it)
         self._lunge: _Lunge | None = None  # (a pattern with ``travel``: from its commit to its impact)
         self.provoked = False
+        self._unseen = 0  # (ticks it has gone on after a target it cannot see; REMEMBER_S)
         self._side: tuple[Any, int] = (None, 1)  # (_apart: its target, and which way round it the body steps)
         self._stepping = False
         self._scanned = -1
@@ -213,7 +217,7 @@ class PatternAttacker(Behaviour):
         if not (self._valid(target) and self._within_leash(centre_m(target))):
             return False
         self.provoked = True
-        self.target = target
+        self.target, self._unseen = target, 0
         self._emit("enemy_engaged", pack=self.pack)
         return True
 
@@ -365,7 +369,10 @@ class PatternAttacker(Behaviour):
                     vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
                     # the step the leash check passed, capped at the goal: a long frame never carries it past
                     # its leash or beyond home
+                    before = (self.entity.center_x, self.entity.center_y)
                     self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
+                    if self._unseen and math.hypot(self.entity.center_x - before[0], self.entity.center_y - before[1]) < 0.02 * step * PX:
+                        vx = vy = 0.0  # (held against a pillar while it looks for them: no walk picture on the spot)
         if not (vx or vy) and self.run is None and self.target is not None:
             self.body.mesh_velocity_x, self.body.mesh_velocity_y = self._apart(dt)  # (it keeps facing its target)
             return
@@ -509,9 +516,15 @@ class PatternAttacker(Behaviour):
         if not self.hostile():
             return
         if self.target is not None and not (self._valid(self.target) and self._within_leash(centre_m(self.target))):
+            if alive(self.target) and self._within_leash(centre_m(self.target)) and self._unseen < ticks(REMEMBER_S):
+                self._unseen += 1  # (only its sight is lost: it goes on after them, beginning no blow)
+                return
             self._emit("enemy_disengaged")
             self.target = None
+        elif self.target is not None:
+            self._unseen = 0
         if self.target is None:
+            self._unseen = 0
             self.target = self._find_target()
             if self.target is not None:
                 self._emit("enemy_engaged")

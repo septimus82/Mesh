@@ -191,6 +191,8 @@ class AIOps:
         payload = _load_json(path)
         if not isinstance(payload, dict):
             raise ValueError(f"World root must be an object: {path}")
+        if payload and "scenes" not in payload:
+            raise ValueError(f"{path} isn't a world file (it holds no 'scenes'); it was left as it is.")
         payload.setdefault("scenes", {})
         payload.setdefault("links", [])
         return path, payload
@@ -243,6 +245,14 @@ class AIOps:
         if not isinstance(payload["cutscenes"], list):
             raise ValueError(f"Cutscene file 'cutscenes' must be an array: {path}")
         return path, payload
+
+    @staticmethod
+    def _twin_cutscenes(payload: dict[str, Any], cutscene_id: str) -> AIOpsResult | None:
+        """The refusal when two cutscenes have the id (which one is meant can't be told; as the quests say it)."""
+        twins = sum(1 for e in payload.get("cutscenes") or [] if isinstance(e, dict) and e.get("id") == cutscene_id)
+        if twins > 1:
+            return AIOpsResult(False, f"{twins} cutscenes are called '{cutscene_id}'; use an id. Nothing was written.")
+        return None
 
     def _save_cutscene_store(self, path: Path, payload: dict[str, Any]) -> None:
         _write_json(path, payload)
@@ -410,28 +420,31 @@ class AIOps:
         """Why the quests file can't have the quest ``quest_id`` edited or removed (None: it can): not an object holding quests,
         a list with an entry that has no id or two with one, or no such quest. The shared operations
         (``engine.project_ops_quests``) do the editing; these are the old tools' own refusals, kept as they were."""
+        from . import project_ops as ops  # noqa: PLC0415
+
         quests = payload.get("quests") if isinstance(payload, dict) else None
         if isinstance(quests, list):
             index, why = AIOps._quest_index(quests)
             if index is None:
                 return AIOpsResult(False, why)
-            return None if quest_id in index else AIOpsResult(False, f"Quest '{quest_id}' not found")
-        if not isinstance(quests, dict):
+        elif not isinstance(quests, dict):
             return AIOpsResult(False, "quests.json missing quests object")
-        found = isinstance(quests.get(quest_id), dict) or any(i == quest_id for i, _k, _e in AIOps._members(payload))
-        return None if found else AIOpsResult(False, f"Quest '{quest_id}' not found")
-
-    @staticmethod
-    def _members(payload: Any) -> list[tuple[str, str | None, dict[str, Any]]]:
-        from . import project_ops as ops  # noqa: PLC0415
-
-        return list(ops.quests_of(payload))
+        try:
+            ops.find_quest(payload, quest_id, by_key=True)
+        except ops.OpError as err:
+            return AIOpsResult(False, str(err) if not str(quest_id or "").strip() else f"Quest '{quest_id}' not found")
+        return None
 
     @staticmethod
     def _quest_ref(payload: Any, quest_id: str) -> str:
-        """The id of the quest an object holding them by id has under the name ``quest_id`` (as the old tools found it: by
-        its name), else ``quest_id``."""
-        return next((i for i, key, _e in AIOps._members(payload) if key == quest_id), quest_id)
+        """The id of the quest ``quest_id`` names, found by ``ops.find_quest`` (the id decides; the name an object holding
+        quests by id gives it only when no quest has that id; never a title), else ``quest_id``."""
+        from . import project_ops as ops  # noqa: PLC0415
+
+        try:
+            return ops.find_quest(payload, quest_id, by_key=True)[0]
+        except ops.OpError:
+            return quest_id
 
     def edit_quest(self, quest_id: str, patch: dict[str, Any], quests_path: str = "assets/data/quests.json") -> AIOpsResult:
         from . import project_ops as ops  # noqa: PLC0415
@@ -461,6 +474,10 @@ class AIOps:
         payload = _load_json(path) if os.path.lexists(path) else {"quests": []}
         if not isinstance(payload, dict):
             return AIOpsResult(False, "quests root must be an object")
+        if not str(quest_id or "").strip():
+            return AIOpsResult(False, "A quest is named by its id: none was given.")
+        if payload and "quests" not in payload:
+            return AIOpsResult(False, f"{quests_path} isn't a quests file (it holds no 'quests'); it was left as it is.")
         payload.setdefault("quests", {})
         quests = payload["quests"]
         if isinstance(quests, list):  # the runtime loads a list of {"id": ...} too: keep it a list
@@ -483,8 +500,15 @@ class AIOps:
     def _quest_uses(self, payload: Any, quests_path: str) -> list[dict[str, Any]]:
         """Where the project's rooms and templates name a quest (what ``Studio`` checks before it removes one); none for
         another quests file or a folder that isn't a project."""
-        if quests_path != "assets/data/quests.json":
-            return []
+        root = (self.owner.root if self.owner is not None else self.base_dir).resolve()  # (a root inside a project: the project)
+        given, own = self._scene_path(quests_path), root / "assets" / "data" / "quests.json"
+        if given != own.resolve() and not (given.exists() and own.exists() and os.path.samefile(given, own)):
+            try:  # (a pack's own quests file is read by the game as the project's is: its quests are looked for too)
+                parts = given.relative_to(root).parts
+            except ValueError:
+                parts = ()
+            if not (len(parts) == 5 and parts[0] == "packs" and parts[2:] == ("assets", "data", "quests.json")):
+                return []  # (another file: the resolved files are compared, not how the path was written)
         return self.quest_uses_of(payload) if self.quest_uses_of is not None else []
 
     def delete_quest_definition(self, quest_id: str, quests_path: str = "assets/data/quests.json") -> AIOpsResult:
@@ -516,6 +540,11 @@ class AIOps:
     ) -> AIOpsResult:
         world_file, world = self._load_world_json(world_path)
         scenes = world.setdefault("scenes", {})
+        held = scenes.get(scene_key)
+        if isinstance(held, dict) and held.get("path") != path:
+            return AIOpsResult(False, f"The world already has a scene '{scene_key}' (path {held.get('path')}); it was left as it is.")
+        if isinstance(held, dict):
+            return AIOpsResult(True, f"World scene '{scene_key}' is already there", {"scene_key": scene_key, "world_path": str(world_file)})
         scenes[scene_key] = {
             "path": path,
             "label": label or scene_key,
@@ -546,7 +575,9 @@ class AIOps:
         if bidirectional:
             _append(to_key, from_key, via)
         self._save_world_json(world_file, world)
-        return AIOpsResult(True, f"Linked {from_key}->{to_key}", {"world_path": str(world_file)})
+        unknown = [k for k in (from_key, to_key) if k not in (world.get("scenes") or {})]
+        warning = "".join(f" Warning: the world has no scene '{k}'." for k in unknown)
+        return AIOpsResult(True, f"Linked {from_key}->{to_key}{warning}", {"world_path": str(world_file)})
 
     def set_world_start(
         self,
@@ -685,6 +716,8 @@ class AIOps:
         cutscenes_path: str | None = None,
     ) -> AIOpsResult:
         path, payload = self._load_cutscene_store(cutscenes_path)
+        if (twins := self._twin_cutscenes(payload, cutscene_id)) is not None:
+            return twins
         steps = steps or []
         cutscene_list = payload.setdefault("cutscenes", [])
         verb = "Added"
@@ -703,6 +736,8 @@ class AIOps:
 
     def delete_cutscene(self, cutscene_id: str, *, cutscenes_path: str | None = None) -> AIOpsResult:
         path, payload = self._load_cutscene_store(cutscenes_path)
+        if (twins := self._twin_cutscenes(payload, cutscene_id)) is not None:
+            return twins
         cutscene_list = payload.get("cutscenes") or []
         for idx, entry in enumerate(cutscene_list):
             if isinstance(entry, dict) and entry.get("id") == cutscene_id:
@@ -824,6 +859,12 @@ class AIOps:
                 report = SceneLoader().validate_scene_file(str(path))
             errors += [where + e for e in report.errors]
             warnings += [where + w for w in report.warnings]
+            try:  # (a quest nobody has: said, as an item nobody has is)
+                from .project_ops_quests import missing_quest_warnings  # noqa: PLC0415
+
+                warnings += [where + w for w in missing_quest_warnings(self.base_dir.resolve(), json.loads(path.read_text(encoding="utf-8")), path.stem)]
+            except (OSError, ValueError, AttributeError):
+                pass  # (a room that can't be read, or isn't an object: the loader's report above says so)
         ok = not errors
         message = (f"ok ({len(rooms)} room(s) checked)" if scene_path is None else "ok") if ok else f"{len(errors)} error(s)"
         return AIOpsResult(ok, message, {"errors": errors, "warnings": warnings, "checked": rooms})
