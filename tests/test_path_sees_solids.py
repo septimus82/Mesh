@@ -471,6 +471,68 @@ def test_a_walker_taken_to_another_room_or_a_game_loaded_in_mid_search_leaves_no
     assert loaded_route.path and loaded.planner().queue == [], "a fresh one: nothing of the old search"
 
 
+def _wolves(count: int) -> tuple[Any, World, list[Any]]:
+    """A 64 x 48 m room with a long wall, and ``count`` enemies west of it whose homes are east: each is held up by the wall."""
+    from engine.hd2d.world import Wall
+    from tests.test_pattern_attacker_pack import Room
+    from tests.test_pattern_attacker_way_home import PATTERN
+
+    world = World(parse_hd2d({"ground": {"to": [64 * PX, 48 * PX]}}), {})
+    world.walls = world.walls + [Wall("long", (20.0, 4.0, 0.0), (21.0, 24.0, 3.0)), Wall("cap", (12.0, 23.0, 0.0), (21.0, 24.0, 3.0))]
+    world._nav = None
+    room = Room()
+    room.window.hd2d_world = world
+    room.hero.center_x = room.hero.center_y = 9e5
+    wolves = []
+    for k in range(count):
+        rat = room.enemy(f"Rat{k}", 18.0 * PX, patterns=[PATTERN], speed=96.0, aggro_range=1.0, leash_range=20000.0)
+        entity: Any = rat.entity
+        entity.center_y = (8.0 + 1.2 * k) * PX
+        entity.mesh_entity_data.setdefault("elevation", 0.0)
+        rat.home = (24.0, 8.0 + 1.2 * k)
+        wolves.append(rat)
+    return room, world, wolves
+
+
+def test_an_enemy_going_home_and_a_patrol_with_no_way_search_in_one_room_without_dropping_each_others_search(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The way home and FloorRoute share the room's planner: both must name the room the same way (``plan_sig``), or each one's
+    poll throws the other's search away, no route is found and the patrol never says it has no way."""
+    from engine.behaviours.auto_attack import centre_m
+
+    room, world, wolves = _wolves(1)
+    solids = _ringed(50.0, 10.0)
+    room.window.scene_controller.solid_sprites = solids
+    body = SimpleNamespace(center_x=2.0 * PX, center_y=40.0 * PX, mesh_behaviours=["FloorRoute"],
+                           mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "w": 19, "h": 12}}})
+    said: list[int] = []
+    patrol = FloorRoute([(50.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0, on_stuck=lambda *_: said.append(1))
+    import engine.physics_runtime as pr
+
+    monkeypatch.setattr(pr, "move_entity_with_physics", move)  # (stand-in sprites: the authority's Arcade-free twin of the same move)
+    for _ in range(20 * 60):
+        patrol.update(world, body, 1 / 60, solids + [body], sweep=move)
+        wolves[0].update(1 / 60)
+    assert math.dist(centre_m(wolves[0].entity), (24.0, 8.0)) < 0.3, "the enemy held up by the wall walked home"
+    assert said == [1], "the patrol shut in by crates said once that it has no way"
+
+
+def test_ten_enemies_going_home_are_served_one_after_the_other_as_before_the_planner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ten enemies held up by a wall ask for a way home at once: the way home spends 80 checks a frame, the searches one after the
+    other (the recorded order of trunk), not in turns of 500: the ones that have a way have it by 3.8 s at 60 Hz (trunk: 3.6 s)."""
+    import engine.physics_runtime as pr
+
+    room, _world, wolves = _wolves(10)
+    found: list[tuple[int, float]] = []
+    monkeypatch.setattr(pr, "move_entity_with_physics", move)
+    for i in range(8 * 60):
+        for k, rat in enumerate(wolves):
+            rat.update(1 / 60)
+            if rat._way.route and k not in [f[0] for f in found]:
+                found.append((k, i / 60))
+    assert len(found) >= 4 and max(t for _k, t in found) <= 3.8, found
+
+
 def test_a_search_works_out_only_the_cells_it_meets_and_finds_the_way_a_whole_grid_does() -> None:
     """The routes' grid is filled as a search asks for cells (paid from the search's own checks), not all at once at the first."""
     lazy, whole = (World(parse_hd2d({"ground": {"to": [2048, 1536]}}), {}) for _ in range(2))  # (64 x 48 m)
@@ -482,41 +544,3 @@ def test_a_search_works_out_only_the_cells_it_meets_and_finds_the_way_a_whole_gr
     whole._nav_grid()
     assert whole.path((2.0, 2.0, 0.0), (22.0, 2.0, 0.0), []) == route
     assert whole._nav_all and len(whole._nav or {}) == 12288
-
-
-def test_an_enemy_going_home_and_a_patrol_with_no_way_search_in_one_room_without_dropping_each_others_search() -> None:
-    """The way home and FloorRoute share the room's planner: both must name the room the same way (``plan_sig``), or each one's
-    poll throws the other's search away, no route is found and the patrol never says it has no way."""
-    from engine.behaviours.auto_attack import centre_m
-    from engine.hd2d.world import Wall
-    from tests.test_pattern_attacker_pack import Room
-    from tests.test_pattern_attacker_way_home import PATTERN
-
-    world = World(parse_hd2d({"ground": {"to": [64 * PX, 48 * PX]}}), {})
-    world.walls = world.walls + [Wall("long", (20.0, 4.0, 0.0), (21.0, 24.0, 3.0)), Wall("cap", (12.0, 23.0, 0.0), (21.0, 24.0, 3.0))]
-    world._nav = None
-    room = Room()
-    room.window.hd2d_world = world
-    room.hero.center_x = room.hero.center_y = 9e5
-    solids = _ringed(50.0, 10.0)
-    room.window.scene_controller.solid_sprites = solids
-    rat = room.enemy("Rat", 18.0 * PX, patterns=[PATTERN], speed=96.0, aggro_range=1.0, leash_range=20000.0)
-    rat.entity.center_y = 8.0 * PX
-    rat.entity.mesh_entity_data.setdefault("elevation", 0.0)
-    rat.home = (24.0, 8.0)
-    body = SimpleNamespace(center_x=2.0 * PX, center_y=40.0 * PX, mesh_behaviours=["FloorRoute"],
-                           mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "w": 19, "h": 12}}})
-    said: list[int] = []
-    patrol = FloorRoute([(50.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0, on_stuck=lambda *_: said.append(1))
-    import engine.physics_runtime as pr
-
-    real = pr.move_entity_with_physics
-    pr.move_entity_with_physics = move  # (stand-in sprites: the authority's Arcade-free twin of the same move)
-    try:
-        for _ in range(20 * 60):
-            patrol.update(world, body, 1 / 60, solids + [body], sweep=move)
-            rat.update(1 / 60)
-    finally:
-        pr.move_entity_with_physics = real
-    assert math.dist(centre_m(rat.entity), (24.0, 8.0)) < 0.3, "the enemy held up by the wall walked home"
-    assert said == [1], "the patrol shut in by crates said once that it has no way"
