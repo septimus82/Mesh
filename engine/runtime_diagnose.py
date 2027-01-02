@@ -45,11 +45,12 @@ from engine.behaviours.dialogue import Dialogue
 from engine.behaviours.registry import get_behaviour_info, normalize_config
 from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
 from engine.behaviours.utils import build_behaviour_config_map, merge_entity_data, prepare_behaviour_configs
+from engine.entity_naming import shown_of
 from engine.hd2d.world import World as Hd2dWorld
 from engine.hd2d.world import elevation_of, same_level
 from engine.prefabs import with_prefab
-from engine.project_ops_base import OpError, find_by_ref
-from engine.runtime_debug import _ROOTS, plain, playtest_view
+from engine.project_ops_base import OpError, both, both_names, find_by_ref
+from engine.runtime_debug import _ROOTS, plain, playtest_view, shown_too
 from engine.scene_entity_gating import _normalize_flag_list, activator_flags, gate_flags, is_player_entity_payload
 from engine.scene_runtime import room_memory
 
@@ -128,7 +129,7 @@ def _flag_sources(project: Any, window: Any, flags: set[str]) -> dict[str, list[
         for entity in (project.scene(key) or {}).get("entities", []) or []:
             if not isinstance(entity, dict):
                 continue
-            who = {"room": key, "room_label": label, "entity_id": entity.get("id"), "entity": entity.get("name")}
+            who = {"room": key, "room_label": label, "entity_id": entity.get("id"), "entity": both_names(entity, "") or None}
             for kind, settings in _behaviour_settings(entity):
                 if kind == "Dialogue":
                     for node_id, node in Dialogue.lines_of(settings, str(entity.get("name"))).items():
@@ -380,7 +381,7 @@ def _diagnose_playing(out: Doc, studio: Any, window: Any, project: Any, entity_i
         observed, causes, flags = _not_in_room(project, window, entity_id, flag)
     else:
         data = sprite.mesh_entity_data or {}
-        out["entity"] = {"name": plain(getattr(sprite, "mesh_name", None)), "x": plain(float(sprite.center_x)),
+        out["entity"] = {"name": plain(getattr(sprite, "mesh_name", None)), **shown_too(sprite), "x": plain(float(sprite.center_x)),
                          "y": plain(float(sprite.center_y)),
                          "behaviours": [_behaviour_name(b) for b in interaction._behaviour_list(sprite)]}
         observed.append(_cond("in_room", True, "It is in the running room."))
@@ -490,16 +491,18 @@ def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
                                                        max_dist=interaction.reach(world, asked),
                                                        get_flag=getter if callable(getter) else None, world=world)
         if candidate is not None:
-            ranked.append({"entity_id": candidate.entity_id, "name": getattr(entity, "mesh_name", None),
+            ranked.append({"entity_id": candidate.entity_id, "name": getattr(entity, "mesh_name", None), **shown_too(entity),
                            "priority": candidate.priority, "facing_alignment": round(candidate.facing_alignment, 3),
                            "distance": round(candidate.distance, 1)})
     ranked.sort(key=lambda c: (-int(c["priority"]), -float(c["facing_alignment"]), float(c["distance"]),
                                str(c["entity_id"])))  # (the engine's own order: select_interaction_candidate)
     target = interaction._entity_id(sprite)
     wins = winner is not None and winner.entity is sprite
+    called = getattr(winner.entity, "mesh_name", None) if winner is not None else None
+    other = (both(shown_of(winner.entity), called) if called else winner.entity_id) if winner is not None else ""
     found.append(_cond("selection", wins, (
         "Pressing interact now uses it." if wins else
-        f"Pressing interact now uses {plain(getattr(winner.entity, 'mesh_name', None) or winner.entity_id)!r} instead: "
+        f"Pressing interact now uses {plain(other)!r} instead: "
         "candidates are ranked by priority, then how directly the player faces them, then distance."
         if winner is not None else "No candidate would be chosen."),
         chosen=getattr(winner, "entity_id", None), this=target, candidates=ranked[:CANDIDATES_MAX]))

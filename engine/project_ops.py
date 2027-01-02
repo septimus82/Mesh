@@ -54,6 +54,8 @@ from engine.project_ops_base import _put_show_when as _put_show_when
 from engine.project_ops_base import _retired_here as _retired_here
 from engine.project_ops_base import _sanitize_entity_id_token as _sanitize_entity_id_token
 from engine.project_ops_base import _schema_problem as _schema_problem
+from engine.project_ops_base import both as both
+from engine.project_ops_base import both_names as both_names
 from engine.project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition
 from engine.project_ops_base import entities as entities
 from engine.project_ops_base import entity_behaviours as entity_behaviours
@@ -724,6 +726,23 @@ def set_start_room(world: Doc, key: Any) -> Doc:
         raise OpError(f"There's no room {key!r} in this world (its rooms: {rooms}).")
     out = copy.deepcopy(world)
     out["start_scene"] = key
+    return out
+
+
+def relabel_room(world: Doc, key: Any, label: Any) -> Doc:
+    """The world with room ``key`` called ``label``: one line of at most ``NAME_LIMIT`` letters that no other room has
+    (capitals don't tell two apart). The key, the file and what points at either never change."""
+    listed = world.get("scenes")
+    if not isinstance(key, str) or not isinstance(listed, dict) or not isinstance(listed.get(key), dict):
+        raise OpError(f"There's no room {key!r} in this world (its rooms: {', '.join(k for k, _l, _p in world_rooms(world))}).")
+    text = str(label).strip()
+    if not text or "\n" in text or "\r" in text or len(text) > NAME_LIMIT:
+        raise OpError(f"A room's name is one line of 1 to {NAME_LIMIT} letters.")
+    same = next((lab for k, lab, _p in world_rooms(world) if k != key and lab.casefold() == text.casefold()), None)
+    if same is not None:
+        raise OpError(f"Another room is already called '{same}'. Choose another name.")
+    out = copy.deepcopy(world)
+    out["scenes"][key]["label"] = text
     return out
 
 
@@ -2398,7 +2417,7 @@ def flag_uses(rooms: dict[str, tuple[str, Doc]]) -> dict[str, list[str]]:
 
     for _key, (label, scene) in rooms.items():
         for entity in entities(scene):
-            walk({k: v for k, v in entity.items() if k not in ("x", "y")}, f"{label}: {entity.get('name') or 'object'}")
+            walk({k: v for k, v in entity.items() if k not in ("x", "y")}, f"{label}: {both_names(entity, 'object')}")
     return dict(sorted(found.items()))
 
 

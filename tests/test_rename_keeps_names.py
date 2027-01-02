@@ -81,7 +81,7 @@ def test_a_file_that_cannot_be_read_pins_on_the_safe_side_and_says_why(root: Pat
     pid, old = _placed(root)
     (root / "packs" / "extra.json").write_text("{not json " + old, encoding="utf-8")
     done = _rename(root, pid, "Mira")
-    assert _entity(root, pid)["mesh_name"] == old and "extra.json could not be read" in " ".join(done["warnings"]), done
+    assert _entity(root, pid)["mesh_name"] == old and "extra.json could not be read" in " ".join(done["warnings"]).lower(), done
 
 
 def test_shown_words_and_the_objects_own_names_are_not_uses_and_the_rest_is_read_as_the_game_reads_it() -> None:

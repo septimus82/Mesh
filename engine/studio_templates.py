@@ -577,9 +577,7 @@ class TemplateForms(SearchList):
             self._refuse("Tick what they should all have.")
             return
         if len(plan.rooms()) >= MANY:  # (seconds: said before, on the screen)
-            self.studio._say("One moment...")
-            self.studio.window.dispatch_event("on_draw")
-            self.studio.window.flip()
+            self.studio._one_moment()
         why = self._run(lambda: self.studio.project.update_template(self.template, entity_id, room, ticked))
         if why:
             self._refuse(why)

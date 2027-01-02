@@ -253,6 +253,13 @@ class TextField(_InputText):
     field and typing would put the new text in front of the old.
     """
 
+    def __init__(self, **how: Any) -> None:
+        if hasattr(_InputText, "DEFAULT_STYLE"):  # (arcade before 3.3 has no styles here; from 3.3 on the border settings warn)
+            edge = _InputText.UIStyle(border=C_FIELD_EDGE, border_width=1)
+            super().__init__(style={**_InputText.DEFAULT_STYLE, "normal": edge}, **how)
+        else:
+            super().__init__(border_color=C_FIELD_EDGE, border_width=1, **how)
+
     def on_event(self, event: Any) -> bool | None:
         if isinstance(event, gui.UITextInputEvent) and any(ord(ch) < 32 for ch in event.text):
             return True  # Enter, Tab and Ctrl+letter arrive as control characters; never type them
