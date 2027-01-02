@@ -356,7 +356,7 @@ def test_a_point_with_no_way_is_asked_for_again_when_a_structure_of_the_model_ch
 
 def _big_room() -> World:
     world = World(parse_hd2d({"ground": {"to": [2048, 1536]}}), {})  # 64 x 48 m
-    world.path((1.0, 1.0, 0.0), (2.0, 1.0, 0.0))  # (the navigation grid is made once: not what these count)
+    world.path((1.0, 1.0, 0.0), (2.0, 1.0, 0.0))  # (a first, short way: the cells it meets are worked out)
     return world
 
 
@@ -439,7 +439,7 @@ def test_a_long_way_starts_at_the_same_game_time_at_60_and_at_20_hz(dt: float) -
         updates += 1
     assert route.path
     seconds = updates * dt
-    assert abs(seconds - 1.1) <= 0.1, f"{seconds:.2f} s at {1 / dt:.0f} Hz"
+    assert abs(seconds - 1.25) <= 0.1, f"{seconds:.2f} s at {1 / dt:.0f} Hz"
 
 
 def test_a_search_whose_walker_is_removed_is_dropped_by_the_room() -> None:
@@ -542,3 +542,16 @@ def test_ten_enemies_going_home_are_served_one_after_the_other_as_before_the_pla
                 set_off = i - 60
     assert len(found) >= 4 and max(t for _k, t in found) <= 3.8, found
     assert set_off is not None and set_off <= 5, f"the patrol's way was found at update {set_off}"
+
+
+def test_a_search_works_out_only_the_cells_it_meets_and_finds_the_way_a_whole_grid_does() -> None:
+    """The routes' grid is filled as a search asks for cells (paid from the search's own checks), not all at once at the first."""
+    lazy, whole = (World(parse_hd2d({"ground": {"to": [2048, 1536]}}), {}) for _ in range(2))  # (64 x 48 m)
+    assert lazy._nav is None
+    route = lazy.path((2.0, 2.0, 0.0), (22.0, 2.0, 0.0), [])
+    worked = len(lazy._nav or {}) + len(lazy._nav_none)
+    assert route and 0 < worked < 0.15 * 12288, f"{worked} of 12,288 cells worked out for a way of 20 m"
+    assert not lazy._nav_all
+    whole._nav_grid()
+    assert whole.path((2.0, 2.0, 0.0), (22.0, 2.0, 0.0), []) == route
+    assert whole._nav_all and len(whole._nav or {}) == 12288

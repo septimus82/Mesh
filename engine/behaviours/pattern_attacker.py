@@ -49,7 +49,8 @@ from typing import TYPE_CHECKING, Any
 from engine.combat_constants import EVENT_COMBAT_DEATH, EVENT_COMBAT_HIT
 from engine.combat_phases import FACING_VECTORS, TICK_HZ, AttackPattern, AttackRun, Cooldown, cardinal, in_reach, ticks
 from engine.event_emit import emit_gameplay_event
-from engine.hd2d.world import World, awaits_floor, elevation_of, same_level
+from engine.hd2d.search import Search
+from engine.hd2d.world import NAV_CELL, World, awaits_floor, elevation_of, same_level
 from engine.hud_model import find_player
 from engine.physics_model import entity_aabb
 from engine.swallowed_exceptions import _log_swallow
@@ -61,6 +62,10 @@ from .registry import register_behaviour
 from .utils import play_blocked
 from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, plan, poll
 
+ROUND_MOVED = 2.0  # m: the target has moved this far from where a way round was made for it: it is asked for again
+ROUND_REPLAN_S = 1.5  # s: ... at most this often
+ROUND_IDLE_S = 2.0  # s: with no way round a chaser stands facing its target this long (or until it has moved ROUND_MOVED), then tries again
+HELD_BY = 0.02  # a straight chase step that moved under this share of what it asked is held (against a bank or a wall)
 REMEMBER_S = 1.0  # when only the sight of its target is lost it goes on after them this long, beginning no blow, before it lets go
 
 if TYPE_CHECKING:
@@ -90,6 +95,8 @@ _FIELDS = [
     ("rest", "float", 0.6, "Seconds between one attack's end and choosing the next"),
     ("require_flag", "string", "", "Hostile only once this game flag is set (or once hurt, or alerted by its pack); empty: always"),
     ("hurt_clip", "string", "hurt", "Animator clip stem played briefly when hurt (empty: none)"),
+    ("goes_round", "bool", True, "A chase held up by water or an obstacle looks for a way round it; off: it stands at the bank "
+                                 "facing its target, and goes on when the straight way is free"),
     ("pack", "string", "", "Pack name: when one member engages a target or is hurt by one, the others in the room with "
                            "this pack engage it too (each within its own leash, level and sight); empty: alone"),
 ]
@@ -105,7 +112,7 @@ _FIELDS = [
 class PatternAttacker(Behaviour):
     """An enemy's telegraphed attacks (see the module docstring)."""
 
-    PARAM_DEFS = {**{n: ParamDef({"string": str, "float": float}[t], default=d, description=desc)
+    PARAM_DEFS = {**{n: ParamDef({"string": str, "float": float, "bool": bool}[t], default=d, description=desc)
                      for n, t, d, desc in _FIELDS},
                   "patterns": ParamDef(list, default=[], description="Attack patterns, first ready one in range")}
 
@@ -119,6 +126,7 @@ class PatternAttacker(Behaviour):
         self.require_flag = str(c.get("require_flag", "") or "")
         self.hurt_clip = str(c.get("hurt_clip", "hurt") or "")
         self.pack = str(c.get("pack", "") or "").strip()
+        self.goes_round = bool(c.get("goes_round", True))
         self._hit_by: str | None = None  # (pack only: the attacker's name from a combat_hit naming this entity)
         self._hit_mate = ""  # (with _hit_by: the id of the beaten packmate it came from; empty: it was hit itself)
         self._mate_ids: frozenset[str] | None = None  # (pack only: its packmates' ids, read on its first update)
@@ -132,6 +140,8 @@ class PatternAttacker(Behaviour):
         self.resting = Cooldown()
         self.home = centre_m(entity)
         self._way = WayHome()  # (the way home when its straight walk is blocked)
+        self._round = WayHome()  # (the chase's way round, and whom it is for)
+        self._round_for: Any | None = None
         self._home_z = elevation_of(entity)  # (the level its home is on, and the home it is for)
         self._home_z_of: tuple[float, float] | None = self.home
         self.target: Any | None = None
@@ -349,6 +359,9 @@ class PatternAttacker(Behaviour):
         self._home_level()
         if self.target is not None and self._way.home is not None:
             self._way.clear()  # (a new chase: nothing of the last walk home may spoil the next)
+        if self.target is not self._round_for or self.run is not None or not self.resting.ready:
+            self._round.clear()  # (another target, an attack, a rest: a way round was for the chase as it was)
+            self._round_for = self.target
         if self.run is None and self.resting.ready:
             me = centre_m(self.entity)
             goal, short = None, 0.0
@@ -362,23 +375,100 @@ class PatternAttacker(Behaviour):
             else:
                 self._way.clear()  # (it is home: the next walk home starts afresh)
             if goal is not None:
-                d = math.hypot(goal[0] - me[0], goal[1] - me[1])
-                step = min(d - short, self.speed / PX * dt)
-                nx, ny = me[0] + (goal[0] - me[0]) / d * step, me[1] + (goal[1] - me[1]) / d * step
-                if self._within_leash((nx, ny)):
-                    vx, vy = (goal[0] - me[0]) / d * self.speed, (goal[1] - me[1]) / d * self.speed
+                aim, cut = self._round_aim(me, goal, short, dt)  # (the target, or the next point of the way round it)
+                d = math.hypot(aim[0] - me[0], aim[1] - me[1]) if aim is not None else 0.0
+                step = min(d - cut, self.speed / PX * dt)
+                nx, ny = (me[0] + (aim[0] - me[0]) / d * step, me[1] + (aim[1] - me[1]) / d * step) if aim is not None and d else me
+                if aim is not None and d and self._within_leash((nx, ny)):
+                    vx, vy = (aim[0] - me[0]) / d * self.speed, (aim[1] - me[1]) / d * self.speed
                     # the step the leash check passed, capped at the goal: a long frame never carries it past
                     # its leash or beyond home
                     before = (self.entity.center_x, self.entity.center_y)
                     self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
-                    if self._unseen and math.hypot(self.entity.center_x - before[0], self.entity.center_y - before[1]) < 0.02 * step * PX:
+                    moved = math.hypot(self.entity.center_x - before[0], self.entity.center_y - before[1])
+                    if self._unseen and moved < HELD_BY * step * PX:
                         vx = vy = 0.0  # (held against a pillar while it looks for them: no walk picture on the spot)
+                    if self._round_held(moved, step * PX, goal, short, dt):
+                        vx = vy = 0.0  # (held: it stands facing them, or its way round is looked for)
         if not (vx or vy) and self.run is None and self.target is not None:
             self.body.mesh_velocity_x, self.body.mesh_velocity_y = self._apart(dt)  # (it keeps facing its target)
             return
         self.body.mesh_velocity_x, self.body.mesh_velocity_y = vx, vy
         if vx or vy:
             self.facing = cardinal(vx, vy)
+
+    def _face_target(self) -> None:
+        me, there = centre_m(self.entity), centre_m(self.target) if self.target is not None else (0.0, 0.0)
+        if self.target is not None:
+            self._face(cardinal(there[0] - me[0], there[1] - me[1]))
+
+    def _plan_home(self, here: tuple[float, float]) -> Search | None:
+        """Ask the room for the way home from ``here``, round the room's solid things too (not itself)."""
+        solids = getattr(self.window.scene_controller, "solid_sprites", None)
+        return plan(self, self.window, here, elevation_of(self.entity), self.home, self._home_z, solids=solids, skip=(self.entity,))
+
+    def _plan_round(self, me: tuple[float, float], goal: tuple[float, float], stop: float) -> Search | None:
+        """Ask the room for a way to within ``stop`` of ``goal`` (the target), round what is in the way: the room's own solid things too
+        (the target and itself, and anyone who walks, are not in it), and inside its leash."""
+        way = self._round
+        way.made, way.age = goal, 0.0
+        solids = getattr(self.window.scene_controller, "solid_sprites", None)
+        return plan(self, self.window, me, elevation_of(self.entity), goal, elevation_of(self.target), tol=max(stop, NAV_CELL),
+                    around=self.home, solids=solids, skip=(self.entity,), shut=way.shut)
+
+    def _round_aim(self, me: tuple[float, float], goal: tuple[float, float], stop: float,
+                   dt: float) -> tuple[tuple[float, float] | None, float]:
+        """Where a chaser walks this frame and how short of it it stops: the target itself, or (after it was held up) the next point of
+        a way round; None: it stands, facing the target (its way is being looked for, or there is none and it waits)."""
+        way = self._round
+        way.age += dt
+        if way.search is not None:
+            state = poll(self.window, way.search, dt, None)
+            if state == "found":
+                way.route, way.search, way.held, way.age = way.search.route, None, 0.0, 0.0
+            elif state == "stale":  # (the room changed under it: ask again)
+                way.search = self._plan_round(me, goal, stop)
+            elif state != "searching":  # none, or cancelled: no way
+                way.search, way.route, way.standing, way.made = None, [], 0.0, goal
+        if way.standing is not None:  # (no way: it stands facing them, and tries again after a while or when they have moved)
+            way.standing += dt
+            if way.standing < ROUND_IDLE_S and way.made is not None and math.dist(goal, way.made) < ROUND_MOVED:
+                self._face_target()
+                return None, 0.0
+            way.standing, way.tries, way.shut = None, 0, ()
+        while way.route and math.hypot(way.route[0][0] - me[0], way.route[0][1] - me[1]) <= REACHED:
+            way.route, way.tries, way.shut = way.route[1:], 0, ()
+        if way.search is not None and not way.route:
+            self._face_target()
+            return None, 0.0  # (it stands while its way is looked for)
+        if (way.route and way.search is None and not self._unseen and way.age >= ROUND_REPLAN_S and way.made is not None
+                and math.dist(goal, way.made) > ROUND_MOVED):
+            way.search = self._plan_round(me, goal, stop)  # (they have moved: a new way is asked for, this one followed meanwhile)
+        return (way.route[0], 0.0) if way.route else (goal, stop)
+
+    def _round_held(self, moved: float, step: float, goal: tuple[float, float], stop: float, dt: float) -> bool:
+        """After a step: whether the chaser has been held up (it moved under HELD_BY of what it asked, or under a quarter on a way
+        round) for BLOCKED_S. Then it stands facing the target; ``goes_round``, it asks the room for a way round (a few times in a
+        row, then it waits)."""
+        way = self._round
+        if step <= 0 or moved >= 0.25 * step:
+            way.held = 0.0
+            return False
+        way.held += dt
+        if way.held < BLOCKED_S:
+            return False
+        self._face_target()
+        if not self.goes_round or way.search is not None:
+            return True
+        way.held = 0.0
+        way.tries += 1
+        way.shut = (*way.shut, *way.route[:1])
+        way.route = []
+        me = centre_m(self.entity)
+        way.search = self._plan_round(me, goal, stop) if way.tries <= TRIES else None
+        if way.search is None:
+            way.standing, way.made = 0.0, goal
+        return True
 
     def _apart(self, dt: float) -> tuple[float, float]:
         """``_step_round`` and, during and after a step, facing the target (the picture follows the step otherwise)."""
@@ -458,7 +548,7 @@ class PatternAttacker(Behaviour):
             if state == "found":
                 way.route, way.search = way.search.route, None
             elif state == "stale":  # (the room changed under it: ask again)
-                way.search = plan(self, self.window, me, elevation_of(self.entity), self.home, self._home_z)
+                way.search = self._plan_home(me)
                 return 0.0, 0.0
             elif state != "searching":  # none, or cancelled: no way home
                 way.search, way.standing = None, 0.0
@@ -482,7 +572,7 @@ class PatternAttacker(Behaviour):
                 way.held = 0.0
                 way.tries += 1
                 way.route = []
-                way.search = plan(self, self.window, now, elevation_of(self.entity), self.home, self._home_z) if way.tries <= TRIES else None
+                way.search = self._plan_home(now) if way.tries <= TRIES else None
                 if way.search is None:
                     way.standing = 0.0  # (no way: it stands, and its home is here after a while)
                 return 0.0, 0.0
@@ -516,7 +606,8 @@ class PatternAttacker(Behaviour):
         if not self.hostile():
             return
         if self.target is not None and not (self._valid(self.target) and self._within_leash(centre_m(self.target))):
-            if alive(self.target) and self._within_leash(centre_m(self.target)) and self._unseen < ticks(REMEMBER_S):
+            on_a_way = self._round.route or self._round.search is not None  # (a way round: not let go for lost sight alone)
+            if alive(self.target) and self._within_leash(centre_m(self.target)) and (self._unseen < ticks(REMEMBER_S) or on_a_way):
                 self._unseen += 1  # (only its sight is lost: it goes on after them, beginning no blow)
                 return
             self._emit("enemy_disengaged")

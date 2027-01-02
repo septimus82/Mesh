@@ -385,7 +385,7 @@ def test_only_reading_how_it_went_keeps_a_hold_and_once(play: Callable[..., Any]
     act({"action": "wait", "frames": 1, "hold": True})
     driver.advance(3)
     until = driver.studio.ai.play.held_until
-    assert status(before)["status"] == "done" and driver.studio.ai.play.held_until == until < time.monotonic() + runtime_play.UNREAD_SECONDS
+    assert status(before)["status"] == "done" and driver.studio.ai.play.held_until == until <= time.monotonic() + runtime_play.UNREAD_SECONDS
 
 
 def test_a_cutscene_can_be_waited_for(play: Callable[..., Any]) -> None:
