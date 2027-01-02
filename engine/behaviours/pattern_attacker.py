@@ -371,7 +371,7 @@ class PatternAttacker(Behaviour):
                     # its leash or beyond home
                     before = (self.entity.center_x, self.entity.center_y)
                     self._move((nx - me[0]) * PX, (ny - me[1]) * PX)
-                    if self._unseen and math.hypot(self.entity.center_x - before[0], self.entity.center_y - before[1]) < 0.25 * step * PX:
+                    if self._unseen and math.hypot(self.entity.center_x - before[0], self.entity.center_y - before[1]) < 0.02 * step * PX:
                         vx = vy = 0.0  # (held against a pillar while it looks for them: no walk picture on the spot)
         if not (vx or vy) and self.run is None and self.target is not None:
             self.body.mesh_velocity_x, self.body.mesh_velocity_y = self._apart(dt)  # (it keeps facing its target)

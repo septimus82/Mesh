@@ -106,3 +106,16 @@ def test_held_against_the_pillar_it_reports_no_speed_but_in_sight_it_does() -> N
     _pillar(room)
     room.update(5)
     assert e._unseen > 0 and not (e.body.mesh_velocity_x or e.body.mesh_velocity_y), "held and looking: no walk on the spot"
+
+
+def test_one_that_slides_along_the_pillar_keeps_its_speed() -> None:
+    room, e = _scene(speed=96.0)
+
+    def slide(entity: Any, dx: float, dy: float) -> None:
+        entity.center_x += dx * 0.1  # (a tenth of its step: it slides along, it is not held)
+
+    room.window.scene_controller.move_entity_with_collision = slide
+    e.rest = 0
+    _pillar(room)
+    room.update(5)
+    assert e._unseen > 0 and (e.body.mesh_velocity_x or e.body.mesh_velocity_y), "moving, even slowly: the walk picture shows"
