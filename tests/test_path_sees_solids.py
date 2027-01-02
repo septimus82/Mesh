@@ -469,3 +469,41 @@ def test_a_walker_taken_to_another_room_or_a_game_loaded_in_mid_search_leaves_no
     loaded, loaded_route = _big_room(), FloorRoute([(30.0 * PX, 30.0 * PX, 0.0)], speed=60.0, wait=0.0)  # (the loaded game's walker)
     loaded_route.update(loaded, _walker(10.0, 30.0), 1 / 60, [], sweep=move)
     assert loaded_route.path and loaded.planner().queue == [], "a fresh one: nothing of the old search"
+
+
+def test_an_enemy_going_home_and_a_patrol_with_no_way_search_in_one_room_without_dropping_each_others_search() -> None:
+    """The way home and FloorRoute share the room's planner: both must name the room the same way (``plan_sig``), or each one's
+    poll throws the other's search away, no route is found and the patrol never says it has no way."""
+    from engine.behaviours.auto_attack import centre_m
+    from engine.hd2d.world import Wall
+    from tests.test_pattern_attacker_pack import Room
+    from tests.test_pattern_attacker_way_home import PATTERN
+
+    world = World(parse_hd2d({"ground": {"to": [64 * PX, 48 * PX]}}), {})
+    world.walls = world.walls + [Wall("long", (20.0, 4.0, 0.0), (21.0, 24.0, 3.0)), Wall("cap", (12.0, 23.0, 0.0), (21.0, 24.0, 3.0))]
+    world._nav = None
+    room = Room()
+    room.window.hd2d_world = world
+    room.hero.center_x = room.hero.center_y = 9e5
+    solids = _ringed(50.0, 10.0)
+    room.window.scene_controller.solid_sprites = solids
+    rat = room.enemy("Rat", 18.0 * PX, patterns=[PATTERN], speed=96.0, aggro_range=1.0, leash_range=20000.0)
+    rat.entity.center_y = 8.0 * PX
+    rat.entity.mesh_entity_data.setdefault("elevation", 0.0)
+    rat.home = (24.0, 8.0)
+    body = SimpleNamespace(center_x=2.0 * PX, center_y=40.0 * PX, mesh_behaviours=["FloorRoute"],
+                           mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "w": 19, "h": 12}}})
+    said: list[int] = []
+    patrol = FloorRoute([(50.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0, on_stuck=lambda *_: said.append(1))
+    import engine.physics_runtime as pr
+
+    real = pr.move_entity_with_physics
+    pr.move_entity_with_physics = move  # (stand-in sprites: the authority's Arcade-free twin of the same move)
+    try:
+        for _ in range(20 * 60):
+            patrol.update(world, body, 1 / 60, solids + [body], sweep=move)
+            rat.update(1 / 60)
+    finally:
+        pr.move_entity_with_physics = real
+    assert math.dist(centre_m(rat.entity), (24.0, 8.0)) < 0.3, "the enemy held up by the wall walked home"
+    assert said == [1], "the patrol shut in by crates said once that it has no way"
