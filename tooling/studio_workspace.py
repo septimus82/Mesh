@@ -217,9 +217,9 @@ def creator(out: Path) -> dict[str, Any]:
 
 def _type_and_leave(d: Any, key: str, text: str) -> None:
     """Type into a box, then click the blank margin of its panel: the box loses focus, its text not committed."""
-    from engine.studio import LEFT_W, RIGHT_W
-
     from studio_workflow_polish import _type_only
+
+    from engine.studio import LEFT_W, RIGHT_W
 
     _type_only(d, key, text)
     field = d.studio._focusable[key]
