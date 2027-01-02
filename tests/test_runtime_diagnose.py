@@ -350,6 +350,18 @@ def test_answers_are_bounded(made: Any) -> None:
 
 # --------------------------------------------------------------------- the way in
 
+def test_one_gone_from_its_room_just_now_may_have_been_beaten_or_collected(made: Any) -> None:
+    from engine import runtime_inspect
+
+    studio = made(HERO, GUIDE)
+    guide = next(s for s in studio.window.scene_controller.all_sprites if s.mesh_id == "guide")
+    guide.remove_from_sprite_lists()  # (as a beaten enemy's Health and a pickup do)
+    for playing in (None, runtime_inspect.inspect):
+        out = runtime_diagnose.diagnose(studio, "guide", playing)
+        assert [c["code"] for c in out["possible_causes"]] == ["removed_while_playing", "not_analysed"], out
+        assert "beaten or collected" in out["possible_causes"][0]["message"]
+
+
 def test_over_mcp_editing_playing_no_studio_and_no_token(made: Any, tmp_path: Path) -> None:
     studio = made(HERO, dict(DOOR, require_flags=["has_key"]))
     studio.on_ai_proposal = studio.on_ai_decided = lambda *_: None

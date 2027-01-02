@@ -1,15 +1,15 @@
 """What one character of the running game is doing, and why, for an AI finding out (``debug_inspect``).
 
-Each behaviour of the object tells its own state (``Behaviour.explain``); one that tells nothing, a game's own say, is shown by its
-plain fields (``runtime_debug.plain``), so nothing has to be written for it to appear. Asked between two updates and only when
-somebody asks; it only reads. One behaviour that fails says so and the others are still told. An answer is at most ``BYTES_MAX``
-bytes of JSON: beyond that the largest behaviours are left out, and say so.
+Each behaviour tells its own state (``Behaviour.explain``); one that tells nothing, a game's own say, is shown by its plain fields.
+Asked between two updates; it only reads. One that fails says so and the others are still told. Beyond ``BYTES_MAX`` bytes of JSON
+the largest behaviours are left out, and say so.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from engine.behaviours.auto_attack import away_m
@@ -35,7 +35,8 @@ def inspect(out: Doc, studio: Any, window: GameWindow, project: Any, entity_id: 
         observed, causes, _flags = _not_in_room(project, window, entity_id, window.get_flag)
         return {**out, "in_room": False, "why": observed[0]["message"], "observed": observed, "possible_causes": causes}
     player = window.scene_controller._find_player_sprite()
-    waits = ("it is hidden" if not getattr(sprite, "visible", True) else
+    waits = ("the game is over: nothing in the room moves" if window.game_over else "the game is paused: nothing in the room moves" if window.paused else
+             "it is hidden" if not getattr(sprite, "visible", True) else
              "it is frozen: none of its behaviours runs" if getattr(sprite, "frozen", False) else "")
     rows = [_told(behaviour) for behaviour in list(getattr(sprite, "mesh_behaviours_runtime", None) or ())[:BEHAVIOURS_MAX]]
     out.update(in_room=True, now_s=game_clock(window), waits=waits, behaviours=rows, player_m=None if player is None else away_m(player, sprite), entity={
@@ -50,19 +51,32 @@ def inspect(out: Doc, studio: Any, window: GameWindow, project: Any, entity_id: 
 
 def _told(behaviour: Any) -> Doc:
     """One behaviour, as JSON data whatever a game's own ``explain`` returns or its fields hold."""
-    name: Doc = {"type": plain(_behaviour_name(behaviour))}
+    row, failed = _read(_row, behaviour)
+    return {**({"failed": failed} if failed else row), "type": plain(_behaviour_name(behaviour))}
+
+
+def _row(behaviour: Any) -> Doc:
+    told = behaviour.explain() if callable(getattr(behaviour, "explain", None)) else None
+    if isinstance(told, dict) and told:
+        return dict(plain(told, 1, ENTRIES_MAX))
+    # Its attributes as they are. No method is called and no property of its own; an object it holds is asked its ``mesh_name``.
+    names = sorted(name for name in vars(behaviour) if name not in NOT_TOLD and not name.startswith("_mesh"))
+    fields = {name: _read(_field, vars(behaviour)[name]) for name in names[:ENTRIES_MAX]}
+    return {"fields": {name: f"<not readable: {failed}>" if failed else value for name, (value, failed) in fields.items()},
+            **({"more_fields": len(names) - ENTRIES_MAX} if len(names) > ENTRIES_MAX else {})}
+
+
+def _field(value: Any) -> Any:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):  # (a small record, a cooldown say: written out)
+        value = {f.name: getattr(value, f.name, None) for f in dataclasses.fields(value)}
+    return plain(value, 2)
+
+
+def _read(ask: Callable[[Any], Any], about: Any) -> tuple[Any, str]:
+    """What ``ask`` gives, as JSON data, and ""; or None and its error's name (a game's own code may fail in any way, or exit)."""
     try:
-        told = behaviour.explain() if callable(getattr(behaviour, "explain", None)) else None
-        row = plain(told, 1, ENTRIES_MAX) if isinstance(told, dict) and told else {"fields": plain(_fields(behaviour), 1, ENTRIES_MAX)}
-        json.dumps(row)
-        return {**row, **name}
-    except Exception as exc:  # (a game's own behaviour may fail in any way: the others are still told)
-        _log_swallow("RINSP-001", "a behaviour could not be told")
-        return {**name, "failed": type(exc).__name__}
-
-
-def _fields(behaviour: Any) -> Doc:
-    """Its attributes as they are (no property or method is called); a small record (a cooldown) is written out."""
-    return {name: {f.name: getattr(value, f.name, None) for f in dataclasses.fields(value)}
-            if dataclasses.is_dataclass(value) and not isinstance(value, type) else value
-            for name, value in vars(behaviour).items() if name not in NOT_TOLD and not name.startswith("_mesh")}
+        json.dumps(told := ask(about))
+        return told, ""
+    except (Exception, SystemExit) as exc:
+        _log_swallow("RINSP-001", "a behaviour, or a field of it, could not be told")
+        return None, type(exc).__name__

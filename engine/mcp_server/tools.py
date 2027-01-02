@@ -1157,12 +1157,12 @@ def debug_inspect(entity_id: str, root: str = ".") -> dict[str, Any]:
     did nothing, what an attack is about to do. The player can be asked about too.
 
     ``entity_id``: the object's id (a snapshot's ``nearby`` lists them) or its unique name. Returns ``entity``, ``player_m`` (how far
-    the player is, metres), ``waits`` (what stops all of it: hidden, frozen, or "") and ``behaviours``, each with ``doing`` in words
-    and its numbers: PatternAttacker and AutoAttack (target, whether it is seen, the blow under way and its time left, rests and
-    cooldowns, route, the last blow and who it missed and why), Health (protections, the last 5 blows taken: ``came``,
-    ``after_defence``, ``guard``, ``took``; ``at_s`` against the answer's ``now_s``, the game's own clock) and FloorRoute. Any
-    other, a game's own too, shows its plain ``fields``. Not in the room: ``in_room`` false, ``why`` and what was ``observed``. At most 20 KB. Reading
-    changes nothing and needs no permission.
+    the player is, metres), ``waits`` (what stops all of it: paused, game over, hidden, frozen, or "") and ``behaviours``, each with
+    ``doing`` in words and its numbers: PatternAttacker and AutoAttack (target, whether it is seen, the blow under way and its time
+    left, rests, cooldowns, route, the last blow: whom it ``missed`` and why, why it did ``no_damage``), Health (protections, the last
+    5 blows taken: ``came``, ``after_defence``, ``guard``, ``took``; ``at_s`` against the answer's ``now_s``, the game's own clock) and
+    FloorRoute. Any other, a game's own too, shows its plain ``fields``. Not in the room: ``in_room`` false, ``why``, what was
+    ``observed`` and ``possible_causes``. At most 20 KB. Reading changes nothing and needs no permission.
     """
     from engine import runtime_diagnose
 

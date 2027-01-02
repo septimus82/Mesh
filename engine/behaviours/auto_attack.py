@@ -184,6 +184,14 @@ def named(target: Any) -> dict[str, str]:
     return {"target": called(target), "target_id": str(getattr(target, "mesh_id", "") or "")}
 
 
+def no_damage(health: Any, before: Any) -> str:
+    """Why a blow took nothing from ``health``, which had ``before``, as far as it noted that (Health.explain); "" otherwise."""
+    blow = (getattr(health, "_blows", None) or [None])[-1]
+    return ("it has no Health" if health is None else "" if blow is None or health.hp != before else
+            "it is invulnerable" if blow["invulnerable"] else "the blow has no damage" if blow["came"] <= 0 else
+            "its defence took all of it" if blow["after_defence"] <= 0 else "")  # (a guard never takes all of it)
+
+
 def line_clear(window: BehaviourWindow, a: Any, b: Any) -> bool:
     """No wall, solid or floor edge between ``a`` and ``b``: in an HD-2D room the World's line (World.line_clear); in
     any room, no solid sprite other than the two of them on the line between their centres (8 px apart)."""
@@ -248,10 +256,10 @@ class AutoAttack(Behaviour):
         self.tick_count = 0
         self._last_swing: dict[str, Any] | None = None  # (for ``explain``: names and numbers, never saved)
 
-    # ------------------------------------------------------------------ told in words
     def explain(self) -> dict[str, Any]:
         window, me, swing = self.window, self.entity, self.swing
-        target = self.target if self.target is not None else nearest_tagged(window, me, self.target_tag)
+        target = self.target if self.target is not None else self.pick()
+        target = target if target is not None else nearest_tagged(window, me, self.target_tag)
         why = why_not(window, me, target, self.engage_range if self.target is None else self.reach)
         doing = (f"waits: {why_blocked(window)}" if why_blocked(window) else
                  f"{'a Heavy Strike' if swing['heavy'] else 'a swing'} at {called(swing['target'])} lands in "
@@ -267,8 +275,8 @@ class AutoAttack(Behaviour):
                 "swing_ready_s": self.swing_ready.remaining / TICK_HZ, "heavy_ready_s": self.heavy_ready.remaining / TICK_HZ,
                 "last_swing": self._last_swing}
 
-    def _note(self, target: Any, heavy: bool, missed: str, took: float = 0.0) -> None:
-        self._last_swing = {"at_s": game_clock(self.window), "heavy": heavy, "missed": missed, "took": took, **named(target)}
+    def _note(self, target: Any, heavy: bool, missed: str, **told: Any) -> None:
+        self._last_swing = {"at_s": game_clock(self.window), "heavy": heavy, "missed": missed, "took": 0.0, **told, **named(target)}
 
     # ------------------------------------------------------------------ input (per frame)
     def blocked(self) -> bool:
@@ -374,8 +382,9 @@ class AutoAttack(Behaviour):
         if self.follow:  # (a Heavy Strike walking in was for this target: never another)
             self._heavy_wanted = False
         if reason == "player":  # a deliberate stop: nothing queued or under way lands after it
-            self.swing, self._heavy_wanted = None, False
-        elif self.swing is not None and not self.swing["heavy"]:
+            self._heavy_wanted = False
+        if self.swing is not None and (reason == "player" or not self.swing["heavy"]):
+            self._note(self.swing["target"], self.swing["heavy"], f"broken off: {'let go by the player' if reason == 'player' else 'target ' + reason}")
             self.swing = None
 
     # ------------------------------------------------------------------ guard
@@ -554,14 +563,14 @@ class AutoAttack(Behaviour):
         health = behaviour_named(target, "Health")
         x, y = target.center_x, getattr(target, "bottom", target.center_y)
         z = (getattr(target, "mesh_entity_data", None) or {}).get("elevation", 0.0)
-        applied = 0.0
+        applied = before = 0.0
         if health is not None:
             before = float(health.hp)
             health.apply_damage(self.heavy_damage if heavy else self.damage,
                                 source_entity=str(getattr(self.entity, "mesh_name", "") or "player"),
                                 source_behaviour="AutoAttack", attack_tags=("melee", "heavy" if heavy else "auto"))
             applied = round(before - float(health.hp), 6)
-        self._note(target, heavy, "", applied)
+        self._note(target, heavy, "", took=applied, no_damage=no_damage(health, before))
         self._emit("auto_attack_hit", target, heavy=heavy, amount=applied, x=x, y=y, elevation=z,
                    defeated=not alive(target))
 

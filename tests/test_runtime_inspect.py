@@ -57,7 +57,7 @@ def _room(distance: float = 40.0, **config: Any) -> tuple[Room, PatternAttacker]
     flags: set[str] = set()
     room.window.flags, room.window.get_flag = flags, lambda name, default=False: name in flags
     room.window.game_state_controller = SimpleNamespace(state=SimpleNamespace(playtime_seconds=0.0), get_player_stats=lambda: {"defense": 0})
-    return room, room.enemy("Wolf", distance, patterns=[BITE], rest=0.0, **config)
+    return room, room.enemy("Wolf", distance, **{"patterns": [BITE], "rest": 0.0, **config})
 
 
 def _wound_up(room: Room) -> bool:
