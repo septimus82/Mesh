@@ -57,19 +57,30 @@ def found_in(node: Any, names: frozenset[str], *, own: bool = False, mesh_keys: 
     return hits
 
 
-def _in_python(text: str, names: frozenset[str], exact: frozenset[str]) -> set[str]:
-    """Which ``names``, or every word of them, stand in the quoted strings of ``text`` (in any case), and which of ``exact``
-    are a whole quoted string."""
+def names_target(node: Any, fresh: str) -> bool:
+    """Whether ``node`` has a defeat of somebody called ``fresh`` (a quest's ``died`` step) or one of the settings that name
+    somebody (``NAME_SETTINGS``) set to it: the only places where a new name makes something count another object."""
+    if isinstance(node, list):
+        return any(names_target(item, fresh) for item in node)
+    if not isinstance(node, dict):
+        return False
+    payload = node.get("payload")
+    if node.get("type") == "died" and isinstance(payload, dict) and norm(payload.get("name", "")) == fresh:
+        return True
+    return any((key in NAME_SETTINGS and isinstance(value, str) and norm(value) == fresh) or names_target(value, fresh)
+               for key, value in node.items())
+
+
+def _in_python(text: str, names: frozenset[str]) -> set[str]:
+    """Which ``names``, or every word of them, stand in the quoted strings of ``text`` (in any case)."""
     strings = [next(part for part in found if part) if any(found) else "" for found in _STRINGS.findall(text)]
     quoted = "\n".join(strings).casefold()
-    whole = {norm(s) for s in strings}
-    return {n for n in names if n in quoted or all(word in quoted for word in n.split())} | (exact & whole)
+    return {n for n in names if n in quoted or all(word in quoted for word in n.split())}
 
 
-def in_files(root: Path, names: frozenset[str], skip: set[str], exact: frozenset[str] = frozenset(),
+def in_files(root: Path, names: frozenset[str], skip: set[str],
              mesh_keys: frozenset[str] = frozenset()) -> tuple[dict[str, list[str]], list[str]]:
-    """``(name -> files using it, files that could not be read)`` under ``root``, except ``skip`` (relative, ``/``). ``exact``:
-    names that only count as a whole quoted string in Python (and as a whole string in JSON)."""
+    """``(name -> files using it, files that could not be read)`` under ``root``, except ``skip`` (relative, ``/``)."""
     used: dict[str, list[str]] = {}
     unread: list[str] = []
     for folder, dirs, files in os.walk(root):
@@ -79,13 +90,13 @@ def in_files(root: Path, names: frozenset[str], skip: set[str], exact: frozenset
             path = Path(folder, file)
             rel = path.relative_to(root).as_posix()
             suffix = path.suffix.lower()
-            if suffix not in (".json", ".py", ".tmj") or rel in skip:
+            if suffix not in (".json", ".py", ".tmj") or rel in skip or rel.startswith("assets/tilesets/"):
                 continue
             try:
                 if path.stat().st_size > MAX_BYTES:
                     raise OSError("too large")
                 text = path.read_text(encoding="utf-8")
-                hits = _in_python(text, names, exact) if suffix == ".py" else found_in(json.loads(text), names | exact, mesh_keys=mesh_keys)
+                hits = _in_python(text, names) if suffix == ".py" else found_in(json.loads(text), names, mesh_keys=mesh_keys)
             except (OSError, ValueError):  # (unreadable, or a .json that isn't JSON)
                 unread.append(rel)
                 continue
@@ -102,7 +113,7 @@ def said(new: str, old: str, used: list[str], unread: list[str]) -> str:
         shown = f"{', '.join(used[:-1])} and {used[-1]}" if 1 < len(used) <= 3 else f"{', '.join(used[:3])}{more}"
         parts.append(f"Your {shown} {'goes' if len(used) == 1 else 'go'} on finding it as '{old}', so nothing breaks.")
     if unread:
-        parts.append(f"{', '.join(unread[:3])} could not be read, so it may be used there: it is still found as '{old}'.")
+        parts.append(f"{_capital(', '.join(unread[:3]))} could not be read, so it may be used there: it is still found as '{old}'.")
     return " ".join([f"Renamed. Players see '{new}'.", *parts])
 
 
@@ -110,4 +121,9 @@ def counts(places: list[str]) -> str:
     """What is said when the new name is one that something names already: it counts this object too."""
     more = f" and {len(places) - 3} more" if len(places) > 3 else ""
     shown = f"{', '.join(places[:-1])} and {places[-1]}" if 1 < len(places) <= 3 else f"{', '.join(places[:3])}{more}"
-    return f"{shown[0].upper()}{shown[1:]} now counts this one too."
+    return f"{_capital(shown)} now counts this one too."
+
+
+def _capital(text: str) -> str:
+    """``text`` as the start of a sentence: a quest or a room starts with a capital, a file's name keeps its own letters."""
+    return text[0].upper() + text[1:] if text.startswith(("quest", "room")) else text

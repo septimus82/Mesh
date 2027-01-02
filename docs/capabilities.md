@@ -271,7 +271,7 @@ without a line here.
   called "Wolf" are all wolves to a quest) and the answer says "Quest 'Wolf Hunt' now counts this one too." What writes a name
   somebody is found by ("Who has to be defeated?", `set_step_done`, a follow/target/zone setting typed or set by an AI) writes the
   game's name when given the visible name of exactly one object, said. The player is renamed like anybody. A renamed one stays kept;
-  its old name again drops it. A copy is found by its own name; a cut and paste keeps it (nobody else has it). Limits: a name the
+  its old name again drops it. A copy is found by its own name; a cut and paste keeps it (nobody in the room pasted into has it: paste first and delete later loses it). Limits: a name the
   game's code builds or reads from elsewhere can't be seen (both names change); a save from before ids, taken by name, of an object
   nothing uses, is not found after a rename; a cutscene step typed with the visible name is not translated.
 - **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
