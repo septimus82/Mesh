@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import engine.optional_arcade as optional_arcade
@@ -79,12 +80,11 @@ class Projectile(Behaviour):
         self.lifetime = float(self.config.get("lifetime", 2.0))
         self.direction = float(self.config.get("direction", 0.0))
 
-        import math
         rad = math.radians(self.direction)
         # The scene moves sprites by change_x/y once per frame (arcade's unit: pixels per 1/60 s), and
         # speed is pixels per second: unconverted, a 300 px/s shot jumped 300 px a frame, through anything.
-        self.entity.change_x = math.cos(rad) * self.speed / 60.0
-        self.entity.change_y = math.sin(rad) * self.speed / 60.0
+        self.entity.change_x = self._step_x = math.cos(rad) * self.speed / 60.0  # (per 1/60 s: update scales it to the frame)
+        self.entity.change_y = self._step_y = math.sin(rad) * self.speed / 60.0
         self.entity.angle = self.direction
 
     def update(self, dt: float) -> None:
@@ -99,10 +99,27 @@ class Projectile(Behaviour):
             self.entity.remove_from_sprite_lists()
             return
 
-        # Check collisions
+        # Speed is per second whatever the frame rate: the scene moves the sprite by change_x/y once a frame, so that
+        # is scaled to the frame (exactly as it was at 60 a second); a slower frame is flown in 1/60 s steps, each
+        # checked, so that a fast shot doesn't jump through a thin wall or a player.
+        frames = dt * 60.0
+        steps = max(1, math.ceil(frames - 1e-9))
+        share = frames / steps  # (1.0 at 60 a second)
+        if self._collides():
+            return
+        for _ in range(steps - 1):
+            self.entity.center_x += self._step_x * share
+            self.entity.center_y += self._step_y * share
+            if self._collides():
+                return
+        self.entity.change_x = self._step_x * share
+        self.entity.change_y = self._step_y * share
+
+    def _collides(self) -> bool:
+        """Checks what the shot touches now; True when it is gone (hit a wall, or hurt the target)."""
         scene_controller = self.window.scene_controller
         if not scene_controller:
-            return
+            return False
 
         # Find candidates
         candidates = []
@@ -115,7 +132,7 @@ class Projectile(Behaviour):
                  candidates.append(sprite)
 
         if not candidates:
-            return
+            return False
 
         # Check collision
 
@@ -129,7 +146,7 @@ class Projectile(Behaviour):
             if tag == "terrain":
                 # Hit wall, destroy
                 self.entity.remove_from_sprite_lists()
-                return
+                return True
 
             if tag == self.target_tag:
                 shooter = getattr(self.entity, "mesh_attacker", self.entity)  # (Shooter says who fired it)
@@ -137,7 +154,8 @@ class Projectile(Behaviour):
                     continue  # (an HD-2D room: on another floor than the shooter, engine.hd2d.world.same_level)
                 self._apply_damage(hit)
                 self.entity.remove_from_sprite_lists()
-                return
+                return True
+        return False
 
     def _apply_damage(self, target: Sprite) -> None:
         source_name = str(getattr(self.entity, "mesh_name", "") or "").strip() or "projectile"
