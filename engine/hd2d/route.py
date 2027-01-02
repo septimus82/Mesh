@@ -125,8 +125,9 @@ class FloorRoute:
                 return
             self._ways, sprite.mesh_hd2d_stranded, self._low = None, None, math.inf  # out: on with its route
         if not self.path:
-            things = hash(tuple((id(s), s.center_x, s.center_y) for s in solids or () if s is not body and not _character(s)))
-            if things != self._things:  # (a door opened, a crate was moved: what had no way may have one now)
+            things = hash((tuple((id(s), s.center_x, s.center_y) for s in solids or () if s is not body and not _character(s)),
+                           world.layout, tuple(sorted(world.pose.items()))))  # (and the model's structures: a gate that moves)
+            if things != self._things:  # (a door opened, a crate or a gate was moved: what had no way may have one now)
                 self._things, self._unreachable = things, {}
             if self._clock < self._unreachable.get(self.index, (0.0, 0))[0]:  # (no way last time: not asked again yet)
                 self._arrive()

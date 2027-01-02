@@ -306,3 +306,46 @@ def test_a_point_behind_a_door_that_opens_is_asked_for_again_at_once() -> None:
         if math.dist(_feet(who), (10.0, 10.0)) < 0.1:
             break
     assert tick < 20 * 9, f"arrived after {tick / 20:.1f} s"
+
+
+def test_a_goal_or_start_touching_a_crate_off_the_grid_has_a_route_from_every_offset() -> None:
+    """A crate at (10.1, 10.2), off the 0.5 m grid: seven places along each side, flush to 20 cm clear, as start and as goal, a
+    route is given (the last cell's middle, or the places beside it, may lie in the crate grown by the feet; the goal is then
+    walked to straight)."""
+    box = entity_aabb(_walker(0.0, 0.0))
+    hw, hh = box.w / 2 / PX, box.h / 2 / PX
+    cx, cy, crate, world, missing = 10.1, 10.2, _crate(10.1, 10.2), _room(), []
+    for g in (1e-4, 0.05, 0.1, 0.2):
+        for k in range(7):
+            t = -0.45 + 0.15 * k
+            for x, y in ((cx - 0.5 - hw - g, cy + t), (cx + 0.5 + hw + g, cy + t), (cx + t, cy - 0.5 - hh - g), (cx + t, cy + 0.5 + hh + g)):
+                far = (x + (x - cx) * 8, y + (y - cy) * 8)
+                for a, b in (((x, y), far), (far, (x, y))):
+                    if not world.path((*a, 0.0), (*b, 0.0), [crate], half=(hw, hh)):
+                        missing.append((round(a[0], 2), round(a[1], 2), round(b[0], 2), round(b[1], 2)))
+    assert not missing, (len(missing), missing[:5])
+
+
+@pytest.mark.parametrize("change", ["a structure of the model moved", "the floors and walls were settled again"])
+def test_a_point_with_no_way_is_asked_for_again_when_a_structure_of_the_model_changes(monkeypatch: pytest.MonkeyPatch, change: str) -> None:
+    """A gate of the model opens or moves (its pose, ``World.layout``): not only solid sprites change what has a way."""
+    world = _room()
+    ring = [_crate(10.0 + dx, 10.0 + dy) for dx in (-1.0, 0.0, 1.0) for dy in (-1.0, 0.0, 1.0) if dx or dy]
+    who, asked, plan = _walker(4.0, 4.0), [], World.path
+
+    def counted(self: World, *args: Any, **kwargs: Any) -> Any:
+        asked.append(1)
+        return plan(self, *args, **kwargs)
+
+    monkeypatch.setattr(World, "path", counted)
+    route = FloorRoute([(10.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    for _ in range(20 * 20):
+        route.update(world, who, 1 / 20, [*ring, who], sweep=move)
+    before = len(asked)
+    if "moved" in change:
+        world.pose["gate"] = (0.0, 1.0, 0.0)
+    else:
+        world.layout += 1
+    for _ in range(20 * 2):
+        route.update(world, who, 1 / 20, [*ring, who], sweep=move)
+    assert len(asked) > before, "asked for again within two seconds, not when the wait of seconds was over"
