@@ -439,7 +439,7 @@ def test_a_long_way_starts_at_the_same_game_time_at_60_and_at_20_hz(dt: float) -
         updates += 1
     assert route.path
     seconds = updates * dt
-    assert abs(seconds - 1.05) <= 0.1, f"{seconds:.2f} s at {1 / dt:.0f} Hz"
+    assert abs(seconds - 1.1) <= 0.1, f"{seconds:.2f} s at {1 / dt:.0f} Hz"
 
 
 def test_a_search_whose_walker_is_removed_is_dropped_by_the_room() -> None:

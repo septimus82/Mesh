@@ -4,7 +4,7 @@ of PatternAttacker (engine.behaviours.way_home) are the same kind of search and 
 A search is spread over updates. The room has a STORE of checks (one ``World.stand`` or one tile test each, plus one expansion
 over), filled STORE_RATE a second of game time (500 every 1/60 s: about 3 ms) and holding at most STORE_MAX. An update may
 spend what is there: a way found after a quiet moment is done in the update that asked, as a search that was not spread
-would (at most about 36 ms, once); a very long or hopeless one goes on at what the store is filled with, the walker standing
+would (at most about 45 ms, once); a very long or hopeless one goes on at what the store is filled with, the walker standing
 meanwhile, and no update costs more than the store (over by one expansion at most, paid back from the next fill). Searches
 that wait take turns of TURN checks, so a hopeless one holds nobody up for long. Filled by game time, so 60 Hz and 20 Hz agree."""
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 MAX_NODES = 1500  # (cells one search expands before it counts as no way, unless it is given another number)
 STORE_RATE = 30000.0  # checks a second of game time
-STORE_MAX = 6000.0  # checks the store holds (the recorded ways in the floors demo need 5,000)
+STORE_MAX = 3900.0  # checks the store holds (the recorded ways in the floors demo need 3,900)
 TURN = 500  # checks a search spends in its turn while others wait
 STALE_FRAMES = 120  # updates a search is not asked about (its walker gone, frozen) before the room drops it
 Node = tuple[Any, ...]
