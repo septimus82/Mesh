@@ -199,6 +199,7 @@ class InspectorMixin:
         def delete_selected(self) -> None: ...
         def accept_ai(self, proposal: Proposal) -> None: ...
         def reject_ai(self, proposal: Proposal) -> None: ...
+        def toggle_ai_pictures(self) -> None: ...
         def toggle_ai_playtest_control(self) -> None: ...
         def toggle_ai_gameplay_control(self) -> None: ...
         def share_player(self, key: str) -> None: ...
@@ -1481,13 +1482,18 @@ class InspectorMixin:
         rows.add(self._label("Changes proposed from outside", bold=True, size=12))
         rows.add(self._label("An AI (or a script) connected to this project can propose changes. Nothing changes "
                              "until you accept; accepted changes are one Undo away.", color=C_MUTED, size=9, width=width))
+        seen = self.ai.pictures_allowed()
+        rows.add(self._button("AI helpers may see pictures of this game: " + ("On" if seen else "Off"), self.toggle_ai_pictures,
+                              width=width, style=S_ACTIVE if seen else S_BUTTON))
+        rows.add(self._label("Kept with the project. A picture shows the game alone, a play-test or a room being edited, never "
+                             "your desktop; you see a note each time. Off: an AI reads what is there in words."
+                             + (f" Pictures it has looked at: {self.ai.looks}." if self.ai.looks else ""),
+                             color=C_MUTED, size=9, width=width))
         allowed = self.ai.playtest_control
         rows.add(self._button("Let an AI start and stop play-tests: " + ("On" if allowed else "Off"),
                               self.toggle_ai_playtest_control, width=width, style=S_ACTIVE if allowed else S_BUTTON))
-        rows.add(self._label("Off until you turn it on, and only until Mesh Studio closes. It can look at a running "
-                             "play-test either way; it never saves or changes your project."
-                             + (f" Pictures of your running game it has looked at: {self.ai.looks}." if self.ai.looks else ""),
-                             color=C_MUTED, size=9, width=width))
+        rows.add(self._label("Off until you turn it on, and only until Mesh Studio closes. It can read a running "
+                             "play-test in words either way; it never saves or changes your project.", color=C_MUTED, size=9, width=width))
         playing = self.ai.gameplay_control
         rows.add(self._button("Let an AI play: " + ("On" if playing else "Off"), self.toggle_ai_gameplay_control,
                               width=width, style=S_ACTIVE if playing else S_BUTTON))

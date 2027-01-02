@@ -38,6 +38,8 @@ class EngineConfig:
     # Read raw by the game's main.py before the engine loads (engine.dpi_bootstrap.set_game_dpi_mode); kept here so
     # the loader knows the key.
     native_pixels: bool = False
+    # Whether AI helpers may have pictures of this game (Mesh Studio's AI panel, a person's click: engine.studio_ai)
+    ai_pictures: bool = True
 
     start_scene: str = "scenes/cellar.json"
     main_menu_scene: str | None = None

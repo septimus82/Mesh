@@ -12,6 +12,7 @@ How to turn things on:
   or HD-2D, with each object's id and box in it ([mcp_server.md](mcp_server.md)).
 - **Look at a room being built:** `look_at_room` shows a room as it is being edited in Studio, unsaved changes included,
   through the game's camera at the player's start, an object, a structure or a spot; the same room gives the same picture.
+  The person can turn both off for a project (Studio's AI panel, `ai_pictures` in `config.json`); the words still work.
 - **Room edit:** a checked edit an AI or a script makes with `mesh author apply` (JSON in and out; `mesh author ops`
   lists every edit and its settings) or the MCP tool `apply_changes` (`propose_changes` to propose)
   ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types.

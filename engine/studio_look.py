@@ -1,10 +1,11 @@
 """A picture of a room as it is being edited, for an AI that builds it (``look_at_room``): through the game's own camera, as a
 player arriving there sees it, without the game's HUD, Studio's panels, grid or marks, and with the same things in words.
 
-The room is entered as a new game would (what its flags hide is hidden), its unsaved changes included, drawn once into the
-back buffer and read back (``engine.runtime_look``); then Studio shows the person's room again, as after every edit. All of it
-between two frames: nothing flickers, nothing of the project, the selection or the history changes, and no update of the
-game runs, so the same room gives the same picture: before and after a change can be compared.
+The room is entered as a new game would (what its flags hide is hidden, its day begins at the game's start hour), its unsaved
+changes included, drawn once into the back buffer and read back (``engine.runtime_look``); then Studio shows the person's room
+again, as after every edit. All of it between two frames: nothing flickers, nothing of the project, the selection or the
+history changes. No update of the game runs and its clock stands at 0, so the same room gives the same picture: before and
+after a change can be compared.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from engine import runtime_look
+from engine import environment, runtime_look
 from engine.entity_naming import shown_of
 from engine.game_runtime.tick import draw_world
 from engine.hd2d.picking import box
@@ -42,17 +43,20 @@ def look_at_room(studio: Studio, room: str, at: str, *, picture: bool) -> Doc:
     key = project.current if not room else found[0] if len(found) == 1 else None
     if key is None:
         return _refused("unknown_room", f"There is no one room '{room}'. The rooms: {', '.join(key for key, _l, _p in rooms)}.")
-    studio._install_documents()
+    clock = environment.environment_of(window)
+    now, asks = clock.time, studio.hd2d.weather_asks
+    studio.mode, clock.time = "look", 0.0  # (not "edit": what its flags hide is hidden, as in the game)
     try:
-        window.scene_controller.load_scene(project.path(key))
-        missing = _aim(window, at or START)
-        answer = missing or runtime_look.look(window, picture=picture, draw=draw_world, said=False)
-        if answer["ok"] is True and picture:  # (a building's box needs the camera of the picture just drawn)
-            answer["structures"] = _structures(window)
+        with window.day_night.as_a_new_game():
+            window.scene_controller.load_scene(project.path(key))
+            window.lighting.update(0.0, 0.0)  # (its flicker at the clock's 0, as all else that moves)
+            answer = _aim(window, at or START) or runtime_look.look(window, picture=picture, draw=draw_world, parts=PARTS)
     except RoomEntryError as err:
         answer = _refused("room_refused", str(err))
     finally:
+        studio.mode, clock.time = "edit", now
         studio._reload()
+        studio.hd2d.weather_asks = asks  # (a question to the person: still asked)
     return {"room": {"key": key, "label": project.label(key)}, "at": at or START, **answer}
 
 
@@ -63,7 +67,9 @@ def _aim(window: GameWindow, at: str) -> Doc | None:
     spot: tuple[float, float, float] | None = None  # (None: the camera's own way, on the player)
     try:
         x, y = (float(v) for v in at.split(","))
-        spot = (x, y, 0.0) if math.isfinite(x) and math.isfinite(y) else None
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ValueError(at)
+        spot = (x, y, 0.0)
     except ValueError:
         named = [s for s in controller.all_sprites if at in (getattr(s, "mesh_id", None), shown_of(s), getattr(s, "mesh_name", None))]
         named = [s for s in named if getattr(s, "mesh_id", None) == at] or named
@@ -85,17 +91,15 @@ def _aim(window: GameWindow, at: str) -> Doc | None:
             z = floor(spot[0] / PIXELS_PER_METRE, spot[1] / PIXELS_PER_METRE, 0.0) * PIXELS_PER_METRE if floor is not None else spot[2]
             hd2d.look = (spot[0], spot[1], z, None)
         hd2d.update(0.0)
+        width, height = window.ctx.screen.size
+        hd2d._set_game_lens(height)
+        hd2d.last_vp = hd2d.camera.view_projection(width / max(1, height))  # (as drawing it will: the words need no picture)
         return None
-    camera = window.camera_controller
-    for _ in range(2):  # (once for the zoom it aims for, once more where that zoom puts it)
-        camera.arrival_at = camera.get_camera_center()  # (a room's first follow is on the spot, no glide)
-        for behaviour in getattr(player, "mesh_behaviours_runtime", None) or ():
-            if hasattr(behaviour, "settle_arrival"):
-                behaviour.settle_arrival(0.0)
-        if spot is not None:
-            camera.arrival_at = camera.get_camera_center()
-            window.update_camera_follow(target_x=spot[0], target_y=spot[1], dt=0.0, zoom=camera.zoom_state.target)
-        camera._set_camera_zoom_value(camera.zoom_state.target)
+    controller.settle_camera(0.0)
+    if spot is not None:
+        camera = window.camera_controller
+        camera.arrival_at = camera.get_camera_center()  # (on the spot, no glide, as a room's first follow)
+        window.update_camera_follow(target_x=spot[0], target_y=spot[1], dt=0.0, zoom=camera.zoom_state.target)
     return None
 
 
@@ -113,6 +117,9 @@ def _structures(window: GameWindow) -> list[Doc]:
         xs, ys = [c[0] for c in shown], [c[1] for c in shown]
         found.append((min(c[2] for c in shown), st.id, {"id": st.id, "model": st.model, "box": (min(xs), min(ys), max(xs), max(ys))}))
     return [row for _near, _id, row in sorted(found, key=lambda item: item[:2])]
+
+
+PARTS = (*runtime_look.SEEN, ("structures", _structures))
 
 
 def _middle(window: GameWindow, hd2d: Any) -> tuple[float, float, float]:

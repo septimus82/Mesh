@@ -169,6 +169,9 @@ class AIOps:
         resolved_path = path.resolve()
         if not resolved_path.is_relative_to(resolved_base):
             raise ValueError(f"path escapes workspace: {original or path}")
+        settings = resolved_base / "config.json"
+        if settings.exists() and resolved_path.exists() and resolved_path.samefile(settings):  # (ai_pictures among them)
+            raise ValueError("config.json holds the project's settings: a person changes them (in Mesh Studio, or in the file)")
         if self.owner is not None and not self.owner.owns(resolved_path):
             raise ValueError(f"path is in another Mesh project than the one held ({self.owner.root}): {original or path}")
         if self.bare:

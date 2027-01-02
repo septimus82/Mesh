@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import Iterator, List, Tuple
 
 from .lighting import LightManager
 
@@ -119,6 +120,18 @@ class DayNightCycle:
             self.set_hour(start_hour if room_hour is None else room_hour)
         elif room_hour is not None and not self.world_clock:
             self.set_hour(room_hour)
+
+    @contextmanager
+    def as_a_new_game(self) -> Iterator[None]:
+        """The next room is entered as a new game's first (``enter_room``); then the clock, its hold and the light are again
+        as they were (a room shown in between: engine.studio_look)."""
+        kept, ambient = dict(vars(self)), self.lighting.ambient_color
+        self._session, self._restored = object(), False
+        try:
+            yield
+        finally:
+            vars(self).update(kept)
+            self.lighting.ambient_color = ambient
 
     def update(self, delta_time: float) -> None:
         if self._held or not (self.enabled or self.world_clock):

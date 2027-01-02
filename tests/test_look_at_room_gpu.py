@@ -1,6 +1,7 @@
 """``look_at_room``: an AI sees the room it is building, in a real hidden Mesh Studio, 2D and HD-2D. What a player arriving there
 sees at the play-test's start is what the picture shows; the same room gives the same picture; unsaved changes are in it; the
-camera goes where it is told; and the person's Studio is exactly as it was. GL-gated: set MESH_GL_SMOKE=1."""
+camera goes where it is told; the person's Studio is exactly as it was; and the person decides, for each project, whether an
+AI gets pictures at all. GL-gated: set MESH_GL_SMOKE=1."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import pytest
 from engine import authoring, optional_arcade
 from engine.hd2d.placement import PIXELS_PER_METRE
 from engine.runtime_look import pack
-from tests.test_runtime_look_gpu import COLOURS, _picture, _where
+from tests.test_runtime_look_gpu import COLOURS, _ask, _picture, _where
 
 pytestmark = [
     pytest.mark.integration,
@@ -42,15 +43,19 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable
 
     monkeypatch.setenv("MESH_RUNTIME_SETTINGS_PATH", str(tmp_path / "user_settings.json"))
     monkeypatch.setenv("MESH_SAVE_DIR", str(tmp_path / "saves"))
+    monkeypatch.delenv("MESH_STUDIO_NO_AI_BRIDGE", raising=False)
     monkeypatch.setattr(studio_ai, "LOOK_EVERY", 0.0)
+    monkeypatch.setattr(studio_ai, "LOOK_REST", 0.0)
     opened: list[Any] = []
 
-    def open_(kind: str) -> Any:
+    def open_(kind: str, **config: Any) -> Any:
         project = tmp_path / f"game{len(opened)}"
         create_project(project, "Rooms", kind)
+        _configure(project, **config)
         for name, colour in COLOURS.items():
             Image.new("RGBA", (24, 32), (*colour, 255)).save(project / "assets" / f"{name}.png")
         driver = StudioDriver(project)
+        driver.project = project
         opened.append(driver)
         driver.window.audio.set_muted(True)
         doc = driver.studio.project.scene()
@@ -72,6 +77,18 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable
             driver.close()
 
 
+def _configure(project: Path, **config: Any) -> dict[str, Any]:
+    path = project / "config.json"
+    told = {**json.loads(path.read_text(encoding="utf-8")), **config}
+    path.write_text(json.dumps(told, indent=2), encoding="utf-8")
+    return told
+
+
+def _change(driver: Any, *changes: dict[str, Any]) -> None:
+    authoring.apply(driver.studio.project, list(changes))
+    driver.studio._reload()
+
+
 def _look(driver: Any, room: str = "", at: str = "", **how: Any) -> dict[str, Any]:
     return pack(driver.studio.ai.look_at_room(room, at, True), **how)
 
@@ -79,7 +96,7 @@ def _look(driver: Any, room: str = "", at: str = "", **how: Any) -> dict[str, An
 @pytest.mark.parametrize("kind", ["starter", "hd2d_rpg"])
 def test_it_is_what_the_play_test_begins_with_and_the_same_every_time(studio: Callable[[str], Any], kind: str) -> None:
     from engine.game_runtime.tick import draw_world
-    from engine.runtime_look import look
+    from engine.runtime_look import SEEN, look
 
     driver = studio(kind)
     first, again = _look(driver), _look(driver)
@@ -90,7 +107,7 @@ def test_it_is_what_the_play_test_begins_with_and_the_same_every_time(studio: Ca
     assert any(row.get("player") for row in first["on_screen"]) and "screen" not in first
     driver.studio.play()
     driver.advance()
-    played = pack(look(driver.window, draw=draw_world, said=False))
+    played = pack(look(driver.window, draw=draw_world, parts=SEEN))
     there = {row["id"]: row["box"] for row in played["on_screen"]}
     assert set(there) == set(rows)
     assert all(abs(a - b) <= 3 for name in ("cyan_1", "green_1", "blue_1") for a, b in zip(rows[name]["box"], there[name]))
@@ -189,3 +206,271 @@ def test_what_the_flags_hide_at_the_start_is_hidden_and_a_bad_room_says_why(stud
     driver.studio.modal = None
     driver.studio.play()
     assert _look(driver)["reason"] == "playing"
+
+@pytest.mark.parametrize("kind", ["starter", "hd2d_rpg"])
+def test_what_the_game_hides_at_its_start_is_in_neither_picture_nor_words(studio: Callable[[str], Any], kind: str) -> None:
+    """Rain (and an HD-2D room's shop) shown only once a flag is set: as the room without them, and as the play-test."""
+    driver = studio(kind)
+    late = {"require_flags": ["late"]}
+    _change(driver, {"op": "set_weather", "preset": "rain", "strength": "heavy"})
+    raining = _look(driver)["picture"]
+    _change(driver, {"op": "set_weather", "preset": "rain", "show_when": late})
+    dry = _look(driver)
+    _change(driver, {"op": "set_weather", "preset": "rain", "strength": "none"})
+    assert _look(driver)["picture"] == dry["picture"] != raining
+    if kind == "starter":
+        return
+    assert "shop" in {row["id"] for row in dry["structures"]}
+    _change(driver, {"op": "set_structure", "structure_id": "shop", "show_when": late})
+    without = _look(driver, at="shop")
+    assert "shop" not in {row["id"] for row in without["structures"]} and without["picture"] != _look(driver, at="0,0")["picture"]
+    assert driver.studio.mode == "edit" and "shop" not in driver.renderer.hidden, "still there to edit"
+    driver.studio.play()
+    assert "shop" in driver.window.hd2d_renderer.hidden
+
+
+@pytest.mark.parametrize("kind", ["starter", "hd2d_rpg"])
+def test_a_room_that_moves_gives_the_same_picture_too(studio: Callable[[str], Any], kind: str) -> None:
+    driver = studio(kind, lighting_enabled=True)
+    spot = driver.studio.project.scene()["entities"][-1]
+    _change(driver, {"op": "add_light", "x": spot["x"], "y": spot["y"]}, {"op": "set_light", "index": 0, "flicker": "torch"},
+            *([{"op": "set_campfire", "entity_id": "cyan_1"}] if kind == "hd2d_rpg" else []))
+    driver.advance(7)
+    first, time = _look(driver), driver.window.environment.time
+    assert driver.window.environment.time == time > 0, "the person's own clock goes on from where it was"
+    driver.advance(60)
+    assert _look(driver) == first
+
+
+def test_the_persons_day_and_night_is_not_moved(studio: Callable[[str], Any]) -> None:
+    """A room with an hour of its own is looked at from one that has none (the project's 21)."""
+    driver = studio("starter", lighting_enabled=True)
+    project, clock = driver.studio.project, driver.window.day_night
+    night = project.add_room("Night")
+    for key, hour in ((project.current, {}), (night, {"time_of_day_hour": 2})):
+        project._room(key).setdefault("settings", {}).update({"day_night_enabled": True, **hour})
+    project._views.clear()
+    driver.studio._reload()
+    clock.set_hour(20.0)  # (a play-test's, say, left standing)
+    clock.held = True
+    driver.advance()
+    rect = (0, 60, driver.window.width, driver.window.height - 40)  # (all but the status line)
+    mine, view = (clock.hour, clock.held, driver.window.lighting.ambient_color), driver.frame().convert("RGB").crop(rect).tobytes()
+    first = _look(driver)
+    assert _look(driver, night)["ok"] is True and (clock.hour, clock.held, driver.window.lighting.ambient_color) == mine
+    assert driver.frame().convert("RGB").crop(rect).tobytes() == view
+    clock.set_hour(3.0)
+    assert _look(driver) == first, "as a new game begins, whatever the hour is here"
+
+
+@pytest.mark.parametrize("kind", ["starter", "hd2d_rpg"])
+def test_the_words_alone_are_those_beside_the_picture(studio: Callable[[str], Any], kind: str) -> None:
+    driver = studio(kind)
+    both = _look(driver)
+    words = pack(driver.studio.ai.look_at_room("", "", False))
+    assert both.pop("picture") and "picture" not in words
+    assert words == both and words["on_screen"] and bool(words["structures"]) is (kind == "hd2d_rpg")
+    assert driver.studio.ai.looks == 1, "words alone are no look"
+
+
+def test_the_places_it_can_look_at(studio: Callable[[str], Any]) -> None:
+    driver = studio("hd2d_rpg")
+    window, project = driver.window, driver.studio.project
+    room, seen = project._room(project.current), []
+
+    def place(at: str) -> Any:
+        """The answer, and where the camera was told to look (px)."""
+        answer = _look(driver, at=at)
+        return answer, seen[-1] if answer["ok"] else None
+
+    from engine import studio_look
+
+    aim = studio_look._aim
+
+    def watched(window_: Any, at: str) -> Any:
+        refused = aim(window_, at)
+        seen.append(tuple(window_.hd2d_renderer.look) if window_.hd2d_renderer.look else None)
+        return refused
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(studio_look, "_aim", watched)
+        cyan, blue = room["entities"][-3], room["entities"][-1]
+        cyan["name"] = "blue_1"
+        project._views.clear()
+        answer, where = place("blue_1")
+        assert answer["ok"] is True and where[0] == blue["x"], "an id before a name"
+        cyan["name"] = "The blue one"
+        project._views.clear()
+        answer, _where_ = place("The blue one")
+        assert answer["reason"] == "unknown_place" and "2 objects are called 'The blue one'" in answer["message"]
+        for nowhere in ("nan,20", "20,inf"):
+            assert place(nowhere)[0]["reason"] == "unknown_place", nowhere
+        def floor(spot: tuple[int, int]) -> float:
+            return window.hd2d_renderer.floor_at(spot[0] / PIXELS_PER_METRE, spot[1] / PIXELS_PER_METRE, 0.0) * PIXELS_PER_METRE
+
+        high = max(((x, y) for x in range(100, 1200, 25) for y in range(100, 900, 25)), key=floor)
+        assert floor(high) > 1, "a template with something raised"
+        answer, where = place(f"{high[0]},{high[1]}")
+        assert where[:3] == pytest.approx((*high, floor(high)))
+        player = next(e for e in room["entities"] if e.get("prefab_id") == "player" or e.get("tag") == "player")
+        room["entities"].remove(player)
+        project._views.clear()
+        answer, where = place("player_start")
+        ground = window.hd2d_renderer.settings.ground
+        assert where[0] == pytest.approx((ground.lo[0] + ground.hi[0]) / 2) and where[1] == pytest.approx((ground.lo[1] + ground.hi[1]) / 2)
+    assert _look(driver, project.path(project.current))["room"]["key"] == project.current, "the room by its file"
+
+
+def test_the_structures_are_told_nearest_first(studio: Callable[[str], Any]) -> None:
+    driver = studio("hd2d_rpg")
+    answer = _look(driver, width=1280)
+    window, renderer = driver.window, driver.window.hd2d_renderer
+    rows = [row["id"] for row in answer["structures"]]
+    south = {st.id: st.y for st in renderer.settings.structures}
+    assert len(rows) > 5 and window is not None
+    assert south[rows[0]] < south[rows[-1]], "the camera looks north: the nearest stand south"
+    half = len(rows) // 2
+    assert sum(south[i] for i in rows[:half]) / half < sum(south[i] for i in rows[half:]) / (len(rows) - half)
+
+
+def test_a_camera_that_zooms_has_arrived(studio: Callable[[str], Any]) -> None:
+    """The player at the room's edge, its camera's zoom 2: as the play-test has it once it came to rest."""
+    from engine.game_runtime.tick import draw_world
+    from engine.runtime_look import SEEN, look
+
+    driver = studio("starter")
+    project = driver.studio.project
+    if project.player is not None:
+        project.player["behaviour_config"]["CameraFollow"]["zoom"] = 2.0
+    for entity in project._room(project.current)["entities"]:
+        if entity.get("prefab_id") == "player" or entity.get("tag") == "player":
+            entity["x"], entity["y"] = 40.0, 60.0
+            (entity.get("behaviour_config") or {}).get("CameraFollow", {})["zoom"] = 2.0
+    project._views.clear()
+    driver.studio._reload()
+    told = {row["id"]: row["box"] for row in _look(driver)["on_screen"]}
+    assert driver.studio.window is driver.window
+    driver.studio.play()
+    driver.advance(400)
+    assert driver.window.camera_controller.zoom_state.target == 2.0
+    there = {row["id"]: row["box"] for row in pack(look(driver.window, draw=draw_world, parts=SEEN))["on_screen"]}
+    mine = next(key for key in told if key in there)
+    assert set(told) == set(there) and all(abs(a - b) <= 3 for a, b in zip(told[mine], there[mine])), (told, there)
+
+
+def test_a_broken_model_and_a_broken_drawing_say_so(studio: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import studio_look
+
+    driver = studio("hd2d_rpg")
+    whole = _look(driver)
+
+    def broken(_window: Any) -> None:
+        raise RuntimeError("the picture broke")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(studio_look, "draw_world", broken)
+        answer = _look(driver)
+    assert "the picture broke" in answer["picture_failed"] and "picture" not in answer and "hd2d_error" not in answer
+    assert answer["on_screen"] == whole["on_screen"] and answer["structures"] == whole["structures"], "the words are kept"
+    model = next(s for s in driver.studio.project.scene()["settings"]["hd2d"]["structures"] if s["id"] == "shop")["model"]
+    (driver.project / model).write_bytes(b"not a model")
+    _change(driver, {"op": "set_structure", "structure_id": "shop", "rotation": 90.0})
+    flat = _look(driver)
+    assert flat["ok"] is True and flat["structures"] == [] and "glb" in flat["hd2d_error"].lower()
+    assert str(driver.project) not in json.dumps(flat) and driver.project.as_posix() not in json.dumps(flat)
+
+
+def test_a_look_waits_ten_times_what_the_last_one_took_also_after_an_error(studio: Callable[[str], Any],
+                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import studio_ai
+
+    driver = studio("starter")
+    host, now = driver.studio.ai, [100.0]
+    monkeypatch.setattr(studio_ai, "LOOK_REST", 10.0)
+    monkeypatch.setattr(studio_ai.time, "monotonic", lambda: now[0])
+
+    def slow(*_a: Any, **_k: Any) -> dict[str, Any]:
+        now[0] += 0.4
+        return {"ok": True}
+
+    def failing(*_a: Any, **_k: Any) -> dict[str, Any]:
+        slow()
+        raise RuntimeError("the room broke")
+
+    for look in (slow, failing):
+        monkeypatch.setattr(driver.studio, "look_at_room", look)
+        try:
+            assert host.look_at_room("", "", True)["ok"] is True
+        except RuntimeError:
+            assert look is failing
+        now[0] += 3.9
+        again = host.look_at_room("", "", False)
+        assert again["reason"] == "too_soon" and 0.1 <= again["wait_s"] <= 0.2 and f"{again['wait_s']} s" in again["message"]
+        now[0] += 0.2
+    monkeypatch.setattr(driver.studio, "look_at_room", slow)
+    driver.studio.keys.add(optional_arcade.arcade.key.RIGHT)
+    assert host.look_at_room("", "", True)["reason"] == "studio_busy", "the person is moving the view"
+    driver.studio.keys.clear()
+    assert host.look_at_room("", "", True)["ok"] is True
+
+
+def test_the_person_sees_a_note_and_still_reads_what_went_wrong(studio: Callable[[str], Any]) -> None:
+    driver = studio("starter")
+    own = driver.studio.project.label(driver.studio.project.current)
+    _look(driver)
+    assert driver.studio.message == f"An AI looked at {own}. Nothing was changed." and driver.studio.message_ok
+    driver.studio._say("That wasn't done: no such thing.", ok=False)
+    driver.studio.hd2d.weather_asks = "rain"
+    for _ in range(3):
+        _look(driver)
+    assert driver.studio.message == f"That wasn't done: no such thing. An AI looked at {own}. Nothing was changed."
+    assert not driver.studio.message_ok and driver.studio._status_label.text == driver.studio.message
+    assert driver.studio.hd2d.weather_asks == "rain", "the question is still asked"
+
+
+def test_the_whole_way_from_the_tool(studio: Callable[[str], Any]) -> None:
+    from engine.mcp_server import tools
+
+    driver = studio("starter")
+    key = driver.studio.project.add_room("Cellar")
+    driver.studio._reload()
+    spot = driver.studio.project.scene()["entities"][-1]
+    answer = _ask(driver, tools.look_at_room, at=[spot["x"], spot["y"]], width=640)
+    assert answer["at"] == f"{spot['x']:g},{spot['y']:g}" and answer["size"][0] == 640 and answer["unsaved_changes"] is True
+    here = pack(driver.studio.ai.look_at_room("", answer["at"], True), width=640)
+    assert here["picture"] == answer["picture"]
+    other = _ask(driver, tools.look_at_room, room="Cellar", picture=False)
+    assert other["room"]["key"] == key and "picture" not in other and driver.studio.ai.looks == 2
+
+
+def test_a_project_can_say_no_and_only_a_person_can_take_it_back(studio: Callable[[str], Any]) -> None:
+    from engine.mcp_server import tools
+
+    driver = studio("starter")
+    host, config = driver.studio.ai, driver.project / "config.json"
+    before = json.loads(config.read_text(encoding="utf-8"))
+    assert "ai_pictures" not in before and _look(driver)["ok"] is True, "on unless someone says otherwise"
+    driver.button("AI")
+    driver.button("AI helpers may see pictures of this game: On")
+    assert json.loads(config.read_text(encoding="utf-8")) == {**before, "ai_pictures": False}
+    refused = _look(driver)
+    assert refused["reason"] == "pictures_off" and "picture=False" in refused["message"]
+    assert pack(host.look_at_room("", "", False))["on_screen"], "the words still work"
+
+    _configure(driver.project, ai_pictures=True)  # (an agent with the files)
+    assert _look(driver)["reason"] == "pictures_off"
+    assert "ai_pictures" not in json.dumps(tools.authoring_operations(), default=str) + json.dumps(tools.list_op_types(), default=str)
+
+    driver.studio.play()
+    assert host.debug_look(True)["reason"] == "pictures_off" and host.debug_look(False)["ok"] is True
+    driver.studio.stop()
+    host._look_again = 0.0
+    driver.button("AI helpers may see pictures of this game: Off")
+    assert json.loads(config.read_text(encoding="utf-8"))["ai_pictures"] is True and _look(driver)["ok"] is True
+    _configure(driver.project, ai_pictures=False)  # (the person, by hand)
+    assert _look(driver)["reason"] == "pictures_off"
+    config.unlink()
+    driver.studio.toggle_ai_pictures()
+    assert not driver.studio.message_ok
+    driver.close()
+    assert studio("starter", ai_pictures=False).studio.ai.may_look()["reason"] == "pictures_off", "kept with the project"

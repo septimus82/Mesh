@@ -1168,7 +1168,8 @@ def debug_look(width: int = 960, box: list[float] | None = None, picture: bool =
     ``frame_number`` (one more each frame). Only the game itself: nothing of Studio or the desktop. Looking
     changes nothing in the game; the person sees a note that an AI looked. Refused with
     ``not_playing``, ``too_soon`` (four pictures a second at most), ``not_drawn`` (the window isn't drawn, perhaps
-    minimised) and ``invalid_box``. ``picture_failed``: why there is no picture beside the words.
+    minimised), ``pictures_off`` (the person's choice for this project: the words still work, and only they can change it) and
+    ``invalid_box``. ``picture_failed``: why there is no picture beside the words.
     """
     from engine import runtime_debug
 
@@ -1186,9 +1187,11 @@ def look_at_room(room: str = "", at: str | list[float] = "player_start", width: 
     ``width``, ``box``, ``picture`` and the image, ``size`` and ``on_screen`` in the answer are as ``debug_look``'s. No HUD, no
     Studio panels, no grid; what the room's flags hide at the start of a game is hidden. ``structures``: an HD-2D room's
     buildings and props in the picture (``id``, ``model``, ``box`` round all of it, so its empty corners too). Also ``revision`` (the project's, as
-    ``read_project``) and ``unsaved_changes``. Nothing is changed, and the person sees that an AI looked. Refused with
-    ``playing`` (use ``debug_look``), ``studio_busy`` (the person is typing or dragging), ``too_soon``, ``unknown_room``,
-    ``unknown_place``, ``room_refused`` (the room can't be entered: why) and ``not_drawn``.
+    ``read_project``) and ``unsaved_changes``; ``hd2d_error``: why an HD-2D room was drawn flat. Nothing is changed, and the
+    person sees that an AI looked. Each look halts their Studio for a moment, also with ``picture=False``, so the next one waits
+    ten times as long (``too_soon``, ``wait_s``). Refused too with ``playing`` (use ``debug_look``), ``studio_busy`` (the person
+    is typing, dragging or moving the view), ``pictures_off`` (as ``debug_look``), ``unknown_room``, ``unknown_place``,
+    ``room_refused`` (the room can't be entered: why) and ``not_drawn``.
     """
     from engine import runtime_debug
 

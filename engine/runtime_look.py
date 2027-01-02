@@ -18,7 +18,7 @@ from __future__ import annotations
 import base64
 import io
 import math
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 from engine.entity_naming import shown_of
 from engine.runtime_debug import plain
@@ -42,9 +42,10 @@ class NotDrawn(Exception):
     """The window's buffer doesn't take what is drawn into it."""
 
 
-def look(window: GameWindow, *, picture: bool = True, draw: Callable[[Any], None] | None = None, said: bool = True) -> Doc:
+def look(window: GameWindow, *, picture: bool = True, draw: Callable[[Any], None] | None = None,
+         parts: Sequence[tuple[str, Callable[[Any], Any]]] | None = None) -> Doc:
     """The moment as it is: ``frame`` (width, height, RGB bytes from the bottom up) unless ``picture`` is False, and the words.
-    ``draw``: what draws it, the game's ``on_draw`` unless given; ``said`` False: only the objects in words, not the game's state.
+    ``draw``: what draws it, the game's ``on_draw`` unless given; ``parts``: what is told in words (``WORDS`` unless given).
     Boxes are still the window's pixels (``pack``). A part that fails says so (``FAILURES``)."""
     out: Doc = {"ok": True}
     if picture:
@@ -57,8 +58,10 @@ def look(window: GameWindow, *, picture: bool = True, draw: Callable[[Any], None
         except FAILURES as exc:
             _log_swallow("RLOOK-001", "a picture of the running game failed")
             out["picture_failed"] = plain(f"{type(exc).__name__}: {exc}")
-    parts: list[tuple[str, Callable[[Any], Any]]] = [("window", _size), ("on_screen", _objects), ("game", _game), ("screen", _screen)]
-    for name, part in parts if said else parts[:2]:
+    flat = vars(window).get("hd2d_error")
+    if flat:
+        out["hd2d_error"] = plain(flat)  # (an HD-2D room drawn flat, and why)
+    for name, part in WORDS if parts is None else parts:
         try:
             out[name] = part(window)
         except FAILURES as exc:
@@ -132,6 +135,10 @@ def _screen(window: GameWindow) -> Doc:
 
     return {"dialogue": dialogue_view(window), "messages": plain(list(window.player_hud.active_toasts())),
             "panels": open_panels(window)}
+
+
+SEEN: tuple[tuple[str, Callable[[Any], Any]], ...] = (("window", _size), ("on_screen", _objects))
+WORDS = (*SEEN, ("game", _game), ("screen", _screen))
 
 
 # --------------------------------------------------------------------- on the thread that answers

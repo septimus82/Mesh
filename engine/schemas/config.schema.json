@@ -258,6 +258,11 @@
     "respawn_spawn": {
       "type": ["string", "null"]
     },
+    "ai_pictures": {
+      "description": "Whether AI helpers may have pictures of this game (Mesh Studio's AI panel: a person's choice, not an AI's).",
+      "type": "boolean",
+      "default": true
+    },
     "resizable": {
       "type": "boolean",
       "default": true
