@@ -10,6 +10,9 @@ How to turn things on:
 - **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
 - **Look at the running game:** the MCP tool `debug_look` gives an AI a picture of Studio's play-test as the player sees it, 2D
   or HD-2D, with each object's id and box in it ([mcp_server.md](mcp_server.md)).
+- **Let an AI play-test:** the MCP tool `debug_play_action` plays Studio's play-test with the player's controls. With `hold` a
+  play-test the AI started stands still while it thinks, `until` ends an action when someone is hit, a conversation opens or a
+  room changes, and `look` adds the picture. Any key of the person's lets the game run on ([ai_playtesting.md](ai_playtesting.md)).
 - **Look at a room being built:** `look_at_room` shows a room as it is being edited in Studio, unsaved changes included,
   through the game's camera at the player's start, an object, a structure or a spot; the same room gives the same picture.
   The person can turn both off for a project (Studio's AI panel, `ai_pictures` in `config.json`); the words still work.

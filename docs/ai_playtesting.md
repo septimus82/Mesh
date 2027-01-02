@@ -4,7 +4,7 @@ D1 ([runtime_debugger.md](runtime_debugger.md)) lets an AI look at the game runn
 lets it play that game: walk the player, talk to people and choose in conversations, with **the player's own
 controls**. After each action it sees what happened.
 
-There is one MCP tool, `debug_play_action(action, direction, frames, choice)`, with five bounded actions:
+There is one MCP tool, `debug_play_action(action, direction, frames, choice, until, hold, look)`, with six bounded actions:
 
 | `action` | What it presses | Refused when |
 | --- | --- | --- |
@@ -13,8 +13,9 @@ There is one MCP tool, `debug_play_action(action, direction, frames, choice)`, w
 | `advance` | Taps `interact` during a conversation, for the next line. | No conversation (`no_dialogue`); the line waits for a choice (`choice_needed`). |
 | `choose` | Moves the choice cursor with `move_up` / `move_down`, then confirms with `interact`. `choice` is a choice's `index` or its exact words; when several choices have those words, the one that can be made is taken. | No choices on screen (`no_choices`); not one of them, or one that can't be made now (`choice_not_available`); the words of several that can all be made (`choice_ambiguous`, naming their numbers: choose by number). |
 | `attack` | Taps the key bound to `attack`, as a player's attack. Combat's cooldown applies (a second attack inside it hits nothing), and so does its aim: it follows the player's movement when the attack lands, else the entity's angle, so a player standing still attacks the same way every time (right, by default). The snapshot shows the result: a defeated enemy is gone from `nearby`, and quest progress is in `game_state`. (`nearby` does not show health, so a hit that doesn't kill is not visible there.) | A conversation is on screen (`dialogue_open`). |
+| `wait` | Nothing: the game runs on for `frames` (1 to 600, 60 a second), also during a conversation, a cutscene, a door's fade or with the bag open. | Invalid frames (`invalid_action`). |
 
-Every action is also refused while a **panel has the player's keys** (`panel_open`): the bag, a shop, the quest log, the
+Every other action is also refused while a **panel has the player's keys** (`panel_open`): the bag, a shop, the quest log, the
 character panel or a menu takes the same key for its own use (interact in the bag equips an item), so nothing is
 pressed, and the refusal names what is open (`panels`). The snapshot lists them too (`panels`, empty when none is
 open). A person's own keys are unchanged: the panel still takes them as it always did. While a door's fade runs the
@@ -27,6 +28,27 @@ It answers `{ok, action, snapshot}`:
 - `snapshot` is D1's snapshot of the running game, taken afterwards. It now also lists what is around the player:
   `nearby` holds the nearest entities within 320 px, nearest first, with their offsets `dx` / `dy`. `dialogue` holds
   who is speaking, the line, the choices and which one is selected.
+
+## Step mode: the game waits while the AI thinks
+
+An AI needs seconds to think, and a fight doesn't wait. Three options of `debug_play_action` change that:
+
+- **`hold=True`** (any action): when the action is over, the game stands still until the AI's next action. An action without
+  it lets the game run on. The game itself doesn't notice: no update is left out or longer, and for the same keys it plays as
+  if it had never stopped. Its frames are 1/60 s each while such an action runs. Music goes on.
+- **`until=["hit", "talk", "room"]`** (`move` and `wait`): the action ends in the frame in which anyone is hit, a conversation
+  opens, or another room is there with its fade over. The result says which in `stopped_by` (`time`: none of them), and for a
+  hit its `event`. Not noticed: the same room loaded again, and a conversation that opens in the frame the last one closes.
+- **`look=True`** (any action): the answer has the picture and the words of `debug_look` (`look`) in place of `snapshot`. Where
+  there can't be a picture, because the person turned them off or the window isn't drawn, or none within a second, as
+  after `look_at_room`, it has the words and why (`no_picture`).
+
+**The person is never locked out.** Only a play-test an AI started is held still, never one the person started. Any key, a
+click in the game or the gamepad (a stick that isn't at rest counts) lets it run on at once, and it is then theirs: `hold` is refused (`person_playing`) until they
+click **Let the AI go on** on the play bar. In a play-test they started themselves the same button allows it. A held game also runs
+on when they open the menu or take the permission back, when the AI stops asking (after 10 seconds if nobody reads the
+result, else after five minutes), and when Studio closes its session. F4 stops the play-test as always. While the game stands still, Studio
+says so on the screen. A paused game is never held: it stands still by itself, and its menu answers.
 
 The code is in `engine/runtime_play.py` (`PlayDriver`, `request_action`). Studio's side is `StudioAIHost.debug_act*`
 in `engine/studio_ai.py`, and `Studio.on_update` / `stop` / `toggle_ai_gameplay_control` in `engine/studio.py`.
@@ -565,8 +587,8 @@ Studio then is editing the same room, with the person's unsaved Sign still there
 
 ## Limitations
 
-- **Four actions, each a bounded run of key presses.** No pathfinding: the AI steers by `nearby` and the positions
-  each action returns. No other keys (attack, menus, inventory) and no mouse.
+- **Six actions, each a bounded run of key presses** (or, for `wait`, of frames). No pathfinding: the AI steers by `nearby` and the positions
+  each action returns. No other keys (menus, inventory) and no mouse.
 - **Inputs are frames, not distances:** how far a move goes depends on the player's speed and what is in the way. The
   action reports where the player ended up.
 - **Studio play-tests only:** a game running on its own has no session to ask.

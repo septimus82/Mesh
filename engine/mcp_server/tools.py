@@ -1227,7 +1227,8 @@ def debug_stop_playtest(root: str = ".", request_id: str = "") -> dict[str, Any]
 
 
 def debug_play_action(action: str, direction: str = "", frames: int = 30, choice: int | str | None = None,
-                      root: str = ".", request_id: str = "") -> dict[str, Any]:
+                      root: str = ".", request_id: str = "", until: list[str] | None = None, hold: bool = False,
+                      look: bool = False) -> dict[str, Any]:
     """Play the running Mesh Studio play-test with the player's own controls, one bounded action at a time.
 
     ``action``: ``"move"`` (hold ``direction`` up/down/left/right for ``frames``, 1 to 120), ``"interact"``
@@ -1235,7 +1236,20 @@ def debug_play_action(action: str, direction: str = "", frames: int = 30, choice
     conversation), ``"attack"`` (press the attack key once; the game's Combat cooldown and aim apply, so standing
     still it aims as the game aims it, and a defeated enemy is gone from the snapshot's ``nearby``) or
     ``"choose"`` (a conversation's choice: its ``index`` or its exact words, as listed in a
-    snapshot's ``dialogue.choices``). The game's rules apply, as for a player.
+    snapshot's ``dialogue.choices``). The game's rules apply, as for a player. ``"wait"`` presses nothing and lets the game run
+    for ``frames`` (1 to 600, 60 a second), also during a conversation, a cutscene or a door's fade.
+
+    ``hold=True`` (any action): the game stands still afterwards, until your next action, so you can look and think as long as
+    you need and it is still the same moment; an action without it lets the game run on. ``until`` (``move``, ``wait``): end in
+    the frame in which one of these happens: ``"hit"`` (anyone is hit), ``"talk"`` (a conversation opens), ``"room"`` (another
+    room is there, its fade over). ``action`` then also has ``stopped_by`` (one of them, or ``time``), the hit's ``event``, and
+    ``held``. Only a play-test you started is held (``debug_start_playtest``): once the person plays in it, a running action with
+    ``hold`` is cancelled and ``hold`` is refused with ``person_playing`` until they click "Let the AI go on". A hold ends
+    after five minutes without an action.
+
+    ``look=True``: what ``debug_look`` shows after the action, in one call: the image, and its words as ``look`` instead of
+    ``snapshot`` (``no_picture``: why there is none, for example because the person turned pictures off). With ``hold`` the
+    picture is the moment the game stands still in.
 
     Returns ``{ok, action{status, before, after, dialogue}, snapshot}``: where the player was and is, the
     conversation now, and a snapshot of the game (``nearby`` lists what's around the player). Refused with
@@ -1254,9 +1268,12 @@ def debug_play_action(action: str, direction: str = "", frames: int = 30, choice
     request: dict[str, Any] = {"action": action}
     if action == "move":
         request.update(direction=direction, frames=frames)
+    if action == "wait":
+        request["frames"] = frames
     if action == "choose":
         request["choice"] = choice
-    return runtime_play.request_action(root, request, request_id=request_id)
+    request.update({"until": until} if until else {}, **({"hold": True} if hold else {}))
+    return runtime_play.request_action(root, request, request_id=request_id, look=look)
 
 
 # The everyday apply_ops operations, on a Mesh Studio project, run through the same validated

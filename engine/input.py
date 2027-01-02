@@ -107,6 +107,10 @@ class InputManager:
         if source_active:
             self._input_source = "gamepad"
 
+    def gamepad_in_use(self) -> bool:
+        """Whether a button or a stick (past its dead zone) of the gamepad was used when it was last read."""
+        return bool(self._gamepad_actions_down)
+
     def set_rumble_backend(self, backend: object | None) -> None:
         """Set the best-effort backend object used for controller rumble."""
         self._rumble_backend = backend
