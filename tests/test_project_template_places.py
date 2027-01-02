@@ -83,7 +83,7 @@ TRAVELS: dict[str, str] = {
         "chase_speed acquire_radius_tiles leash_radius_tiles stop_range_tiles give_up_ticks cooldown_ticks "
         "target_tag los_required return_to_patrol resume_waypoint_mode"),
     "PatrolPath": "speed mode arrive_radius wait_time start_on_create enabled",
-    "PatternAttacker": "target_tag aggro_range leash_range speed rest hurt_clip pack patterns",
+    "PatternAttacker": "target_tag aggro_range leash_range speed rest hurt_clip goes_round pack patterns",
     "PickupCollectible": "collector_tag remove_on_collect once item_id item_amount",
     "PictureByFlags": "pictures",
     "PlayerController": "speed",

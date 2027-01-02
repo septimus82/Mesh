@@ -563,7 +563,9 @@ class World:
                           (t.origin[0] + t.size[0]) / PIXELS_PER_METRE, (t.origin[1] + t.size[1]) / PIXELS_PER_METRE))
         self.bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
                        max(b[3] for b in boxes)) if boxes else (0.0, 0.0, 0.0, 0.0)
-        self._nav: dict[tuple[int, int], list[float]] | None = None
+        self._nav: dict[tuple[int, int], list[float]] | None = None  # (the walkable cells worked out so far)
+        self._nav_none: set[tuple[int, int]] = set()  # (the unwalkable ones)
+        self._nav_all = False  # (every cell of the room is worked out)
 
     def set_hidden(self, ids: frozenset[str]) -> None:
         """Structures the flags hide (``show_when``) have no floors and no walls until shown again; the ground, the
@@ -776,6 +778,8 @@ class World:
     def _walls_in(self, x0: float, y0: float, x1: float, y1: float) -> list[Wall]:
         """The walls whose box may touch this one (m), from an index made when first asked (for the searches, which ask
         about many spots)."""
+        if not self.walls:
+            return []
         found = self._walls_index
         if found is None or found[0] is not self.walls or found[1] != len(self.walls):
             index: dict[tuple[int, int], list[Wall]] = {}
@@ -819,7 +823,7 @@ class World:
                                for cy in (col.lo[1], col.hi[1]) for cz in (col.lo[2], col.hi[2])]
                     xs, ys, zs = [c[0] for c in corners], [c[1] for c in corners], [c[2] for c in corners]
                     self.walls.append(Wall(f"scatter:{name}", (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))))
-        self._nav = None
+        self._nav, self._nav_none, self._nav_all = None, set(), False
 
     def heights_at(self, x: float, y: float) -> list[tuple[float, Surface]]:
         out = []
@@ -842,23 +846,28 @@ class World:
         (``_step``, for one in or at the edge of blocking water): the blocking water is held to this instead, and
         ``allow`` is for the water it may wade only."""
         best: tuple[float, Surface] | None = None
-        for h, surface in self.heights_at(x, y):
+        here = self.heights_at(x, y)
+        for h, surface in here:
             if abs(h - z) <= self.step and (best is None or h > best[0]):
                 best = (h, surface)
         if best is None:
             return None  # nothing to stand on within a step: a ledge, or the edge of the world
         h = best[0]
-        for px, py in ((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
-                       (x + half_w, y + half_h)):
-            for top, surface in self.heights_at(px, py):
+        tops = [here]  # (what is under each of its five points: the water asks again below)
+        for i, (px, py) in enumerate(((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
+                                      (x + half_w, y + half_h))):
+            if i:
+                tops.append(self.heights_at(px, py))
+            for top, surface in tops[i]:
                 if top > h + self.step and (surface.solid or top < h + self.body):
                     return None  # inside a solid, or a floor too low to fit under
         for wall in self.walls if walls is None else walls:  # (``walls``: the ones near, for a search over many spots)
             if wall.lo[2] < h + self.body and wall.hi[2] > h + self.over and wall.overlaps(x, y, half_w, half_h):
                 return None
-        if self._wet and (self.excess(x, y, h, half_w, half_h) > allow if block is None else
-                          self.excess(x, y, h, half_w, half_h, "wading") > allow
-                          or self.excess(x, y, h, half_w, half_h, "blocking") > block):
+        asks_water = self._wet and (allow < 1e9 or (block is not None and block < 1e9))  # (``line_clear``: 1e9, no water is that deep)
+        if asks_water and (self.excess(x, y, h, half_w, half_h, "all", tops) > allow if block is None else
+                           self.excess(x, y, h, half_w, half_h, "wading", tops) > allow
+                           or self.excess(x, y, h, half_w, half_h, "blocking", tops) > block):
             return None  # water too deep for it (or blocking) somewhere under its feet: it can't stand there
         return h, best[1].floor
 
@@ -917,7 +926,8 @@ class World:
             rise, near = max(rise, (floor - z) / far), far
         return rise, reach
 
-    def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:
+    def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all",
+               tops: list[list[tuple[float, Surface]]] | None = None) -> float:
         """How far the water under a feet box centred at (x, y) on a floor at ``h`` m is over the depth it may be
         waded to (m; at its middle and corners, the most; negative within it, -1e9 where no water with a limit is).
         A river's by its ``passable``: "auto" DEEP (as R3), "wade" its ``wade_depth``, "block" any (its depth,
@@ -926,11 +936,12 @@ class World:
         (its shore the sculpted ground: water over it; else a floor from POND_DRY over its level, so a deck above it
         is dry, to a character's height under it, so a floor under a raised pond isn't its bed), the same way (a
         blocking pond's by how far in from its edge too). Depth is measured to the floor under each point. ``part``:
-        "all", "blocking" (the blocking water's alone) or "wading" (the rest's)."""
+        "all", "blocking" (the blocking water's alone) or "wading" (the rest's). ``tops``: ``heights_at`` of those five points
+        in that order, when the caller has them."""
         most = -1e9
-        for px, py in ((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
-                       (x + half_w, y + half_h)):
-            most = max(most, self._point_excess(px, py, h, part))
+        for i, (px, py) in enumerate(((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
+                                      (x + half_w, y + half_h))):
+            most = max(most, self._point_excess(px, py, h, part, None if tops is None else tops[i]))
         return most
 
     def blocked(self, x: float, y: float, h: float) -> float:
@@ -939,17 +950,16 @@ class World:
         that make it fall take a character in it out (``_step``)."""
         return self._point_excess(x, y, h, "blocking")
 
-    def _point_excess(self, px: float, py: float, h: float, part: str) -> float:
-        from engine.water import inset, inside  # noqa: PLC0415
-
+    def _point_excess(self, px: float, py: float, h: float, part: str, tops: list[tuple[float, Surface]] | None = None) -> float:
         most = -1e9
         floor: float | None = None
-        water = self.rivers.level_at(px, py) if self.rivers else None
-        falling = self.rivers.falling_at(px, py) if self.rivers else None
+        rivers = self.rivers or None
+        water = rivers.level_at(px, py) if rivers else None
+        falling = rivers.falling_at(px, py) if rivers else None
         if falling is not None and (water is None or falling[0] >= water[0]):
             water = falling  # (M17-W1: under a curtain, in the pond it falls into too: its falling water governs)
         if water is not None:
-            floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= self.step]
+            floors = [top for top, _s in (self.heights_at(px, py) if tops is None else tops) if abs(top - h) <= self.step]
             floor = max(floors) if floors else h
             depth = water[0] - floor
             if depth > 0.0:
@@ -962,11 +972,14 @@ class World:
                 elif part != "blocking":
                     most = max(most, depth - (self.deep if kind == "auto" else wade))
         for pond, box in self.ponds:
-            if not (box[0] <= px <= box[2] and box[1] <= py <= box[3]) or not inside(
-                    pond.water, pond.centre, (px * PIXELS_PER_METRE, py * PIXELS_PER_METRE)):
+            if not (box[0] <= px <= box[2] and box[1] <= py <= box[3]):
+                continue
+            from engine.water import inset, inside  # noqa: PLC0415
+
+            if not inside(pond.water, pond.centre, (px * PIXELS_PER_METRE, py * PIXELS_PER_METRE)):
                 continue
             if floor is None:
-                floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= self.step]
+                floors = [top for top, _s in (self.heights_at(px, py) if tops is None else tops) if abs(top - h) <= self.step]
                 floor = max(floors) if floors else h
             depth = pond.level / PIXELS_PER_METRE - floor
             # (the sculpted ground its shore: water wherever its level is over that ground, as drawn, however deep;
@@ -1171,18 +1184,36 @@ class World:
 
     # ------------------------------------------------------------------ navigation (NPCs)
     def _nav_grid(self) -> dict[tuple[int, int], list[float]]:
-        """Every cell centre's standing heights (several where floors overlap: under and on a bridge)."""
-        if self._nav is None:
-            self._nav = {}
+        """Every cell centre's standing heights (several where floors overlap: under and on a bridge), worked out for the whole
+        room now: what ``ways_out`` and ``walkable`` read. A search works out the cells it meets (``_nav_cell``)."""
+        if not self._nav_all or self._nav is None:  # (a grid dropped from outside, ``_nav = None``, is made again)
             x0, y0, x1, y1 = self.bounds
             for i in range(int((x1 - x0) / NAV_CELL)):
                 for j in range(int((y1 - y0) / NAV_CELL)):
-                    x, y = x0 + (i + 0.5) * NAV_CELL, y0 + (j + 0.5) * NAV_CELL
-                    heights = sorted({round(stood[0], 3) for h, _ in self.heights_at(x, y)
-                                      if (stood := self.stand(x, y, h, *NAV_HALF)) is not None})
-                    if heights:
-                        self._nav[(i, j)] = heights
+                    self._nav_cell(i, j)
+            self._nav_all = True
+        assert self._nav is not None
         return self._nav
+
+    def _nav_cell(self, i: int, j: int) -> tuple[list[float], int]:
+        """A cell's standing heights, and how many ``stand`` checks working them out took (none when it is remembered)."""
+        if self._nav is None:
+            self._nav, self._nav_none = {}, set()
+        if (i, j) in self._nav:
+            return self._nav[(i, j)], 0
+        if (i, j) in self._nav_none:
+            return [], 0
+        x0, y0, x1, y1 = self.bounds
+        if not (0 <= i < int((x1 - x0) / NAV_CELL) and 0 <= j < int((y1 - y0) / NAV_CELL)):
+            return [], 0
+        x, y = self._centre(i, j)
+        here = self.heights_at(x, y)
+        heights = sorted({round(stood[0], 3) for h, _ in here if (stood := self.stand(x, y, h, *NAV_HALF)) is not None})
+        if heights:
+            self._nav[(i, j)] = heights
+        else:
+            self._nav_none.add((i, j))
+        return heights, len(here)
 
     def walkable_hit(self, origin: tuple[float, float, float],
                      direction: tuple[float, float, float]) -> tuple[tuple[float, float, float], str] | None:
@@ -1217,13 +1248,12 @@ class World:
         nearest navigation cell (m) within ``radius`` it could stand on in each of eight directions, each at the height
         nearest its own (a bank rising from the water), the closest first and the same every time (ties by cell); at
         most ``limit``."""
-        grid = self._nav_grid()
         i0, j0 = self._cell(x, y)
         reach = math.ceil(radius / NAV_CELL)
         found = []
         for i in range(i0 - reach, i0 + reach + 1):
             for j in range(j0 - reach, j0 + reach + 1):
-                heights = grid.get((i, j))
+                heights = self._nav_cell(i, j)[0]  # (only the cells within reach are worked out)
                 if not heights:
                     continue
                 cx, cy = self._centre(i, j)
@@ -1318,11 +1348,18 @@ class World:
         """The search for ``path``'s route, not yet advanced (``Search.step``; the room's planner spreads it: ``planner_of``
         the World). ``solids``: the scene's 2D solids (``solid_blocker``: as they stand now, except ``skip`` and characters),
         which a route never goes through, for a walker with feet ``half``; none given, the room's floors and walls alone."""
-        grid = self._nav_grid()
+        counted = [0]
+
+        def cell(i: int, j: int) -> list[float]:
+            """A cell's heights, worked out when first asked (its checks are the search's, like any)."""
+            heights, work = self._nav_cell(i, j)
+            counted[0] += work
+            return heights
+
         blocked = self.solid_blocker(solids, skip, half) if solids is not None else None
 
         def node(p: tuple[float, float, float]) -> tuple[int, int, float] | None:
-            heights = grid.get(self._cell(p[0], p[1]))
+            heights = cell(*self._cell(p[0], p[1]))
             if not heights:
                 return None
             h = min(heights, key=lambda v: abs(v - p[2]))
@@ -1335,7 +1372,7 @@ class World:
             around = sorted((math.hypot(self._centre(i, j)[0] - p[0], self._centre(i, j)[1] - p[1]), i, j)
                             for i in (i0 - 1, i0, i0 + 1) for j in (j0 - 1, j0, j0 + 1) if (i, j) != (i0, j0))
             for _d, i, j in around:
-                heights = [v for v in grid.get((i, j), ()) if abs(v - p[2]) <= self.step]
+                heights = [v for v in cell(i, j) if abs(v - p[2]) <= self.step]
                 if heights:
                     return i, j, min(heights, key=lambda v: abs(v - p[2]))
             return None
@@ -1357,8 +1394,6 @@ class World:
         here = start[:2] if blocked is not None and own is not None else None
         if blocked is not None and a == b:
             return answer([] if blocked(*start[:2], *goal[:2], start[2], start[:2]) else [goal])
-        counted = [0]
-
         def stand(x: float, y: float, z: float) -> tuple[float, str] | None:
             counted[0] += 1
             return self.stand(x, y, z, *NAV_HALF)
@@ -1394,10 +1429,10 @@ class World:
             i, j, h, cx, cy = n[:5]
             out: list[tuple[tuple[Any, ...], float]] = []
             for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-                for h2 in grid.get((i + di, j + dj), ()):
+                for h2 in cell(i + di, j + dj):
                     if abs(h2 - h) > self.step:
                         continue
-                    if di and dj and not all(any(abs(v - h) <= self.step for v in grid.get(c, ())) for c in ((i + di, j), (i, j + dj))):
+                    if di and dj and not all(any(abs(v - h) <= self.step for v in cell(*c)) for c in ((i + di, j), (i, j + dj))):
                         continue  # no cutting corners past a wall or a ledge
                     hold = here if (i, j, h) == a and n[5] is None else None
                     found = reach(hold or (cx, cy), (cx, cy), hold, h, h2, self._centre(i + di, j + dj), (i + di, j + dj, h2) == b)
