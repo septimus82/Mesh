@@ -35,8 +35,7 @@ import re
 from typing import Any, Iterable, Iterator, Mapping
 
 from engine import project_data
-from engine.entity_naming import both_names
-from engine.project_ops_base import _UNSET, Doc, OpError, slug
+from engine.project_ops_base import _UNSET, Doc, OpError, both_names, slug
 from engine.project_ops_data import _settings, _text
 from engine.quest_runtime.normalize import normalize_event_trigger, normalize_stages
 from engine.quest_runtime.validation import validate_quest_definition

@@ -27,9 +27,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Collection, Iterable, Iterator
 
-from engine.entity_naming import both_names
 from engine.inventory import parse_item_specs
-from engine.project_ops_base import _UNSET, Doc, OpError, slug
+from engine.project_ops_base import _UNSET, Doc, OpError, both_names, slug
 
 USES = {"nothing": "just an item", "heal": "eat/drink", "weapon": "a weapon", "worn": "worn"}
 _ALIASES = {"item": "nothing", "just an item": "nothing", "none": "nothing", "eat/drink": "heal", "food": "heal",

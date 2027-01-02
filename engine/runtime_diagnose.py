@@ -45,11 +45,11 @@ from engine.behaviours.dialogue import Dialogue
 from engine.behaviours.registry import get_behaviour_info, normalize_config
 from engine.behaviours.set_game_state_on_event import SetGameStateOnEvent
 from engine.behaviours.utils import build_behaviour_config_map, merge_entity_data, prepare_behaviour_configs
-from engine.entity_naming import both, both_names, shown_of
+from engine.entity_naming import shown_of
 from engine.hd2d.world import World as Hd2dWorld
 from engine.hd2d.world import elevation_of, same_level
 from engine.prefabs import with_prefab
-from engine.project_ops_base import OpError, find_by_ref
+from engine.project_ops_base import OpError, both, both_names, find_by_ref
 from engine.runtime_debug import _ROOTS, plain, playtest_view, shown_too
 from engine.scene_entity_gating import _normalize_flag_list, activator_flags, gate_flags, is_player_entity_payload
 from engine.scene_runtime import room_memory
@@ -498,9 +498,11 @@ def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
                                str(c["entity_id"])))  # (the engine's own order: select_interaction_candidate)
     target = interaction._entity_id(sprite)
     wins = winner is not None and winner.entity is sprite
+    called = getattr(winner.entity, "mesh_name", None) if winner is not None else None
+    other = (both(shown_of(winner.entity), called) if called else winner.entity_id) if winner is not None else ""
     found.append(_cond("selection", wins, (
         "Pressing interact now uses it." if wins else
-        f"Pressing interact now uses {plain(both(shown_of(winner.entity), winner.entity.mesh_name) if getattr(winner.entity, 'mesh_name', None) else winner.entity_id)!r} instead: "
+        f"Pressing interact now uses {plain(other)!r} instead: "
         "candidates are ranked by priority, then how directly the player faces them, then distance."
         if winner is not None else "No candidate would be chosen."),
         chosen=getattr(winner, "entity_id", None), this=target, candidates=ranked[:CANDIDATES_MAX]))

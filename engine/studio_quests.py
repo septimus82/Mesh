@@ -22,7 +22,6 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from engine import project_ops as ops
-from engine.entity_naming import both, both_names
 from engine.prefabs import with_prefab
 from engine.project_data import ITEMS, QUESTS
 from engine.studio_inspector import _short
@@ -222,7 +221,7 @@ class QuestForms(SearchList):
                 view = with_prefab(entity)
                 if view.get("tag") == "npc" or "Dialogue" in ops.entity_behaviours(view):
                     found.append(Answer(key, label, str(entity.get("id")), str(view.get("name") or "somebody"), "", 0, "", None,
-                                        both_names(view, "somebody")))
+                                        ops.both_names(view, "somebody")))
         return found
 
     def _open_errand(self) -> None:
@@ -658,14 +657,15 @@ class QuestForms(SearchList):
         project = self.studio.project
         if self._shown_as is None or self._shown_as[0] != project.revision:
             self._shown_as = (project.revision, project.shown_as())
-        return both(self._shown_as[1].get(name, name), name) if isinstance(name, str) else str(name)
+        return ops.both(self._shown_as[1].get(name, name), name) if isinstance(name, str) else str(name)
 
     def _done_words(self, stage: Doc) -> str:
         kind, value = ops.done_of(stage)
         if kind == "answer":
             answer = self._answer(value)
             return f"{answer.who}'s answer" if answer is not None else "answer not found"
-        return {"defeated": f"{self._called(value)} defeated", "flags": f"flag {', '.join(value or [])}", "other": "made in the file"}.get(kind, "nothing finishes it")
+        return {"defeated": f"{self._called(value)} defeated", "flags": f"flag {', '.join(value or [])}", "other": "made in the file"}.get(
+            kind, "nothing finishes it")
 
     def _done_rows(self, rows: Rows, kind: str, value: Any, width: int) -> None:
         studio = self.studio

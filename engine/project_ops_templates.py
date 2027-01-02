@@ -37,8 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 from engine import project_data
-from engine.entity_naming import both_names
-from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug
+from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, both_names, entities, slug
 from engine.project_ops_quests import answers_of, free_id
 
 SPEC = project_data.DATA_FILES[project_data.PREFABS]

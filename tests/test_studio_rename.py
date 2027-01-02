@@ -12,7 +12,7 @@ import pytest
 
 from engine import project_name_uses, runtime_debug
 from engine import project_ops as ops
-from engine.entity_naming import both_names
+from engine.project_ops import both_names
 from tests import _studio_rows as rows
 from tests.test_studio_quests import needs_gui
 from tests.test_studio_templates import WOLF, _hp, _wolf
@@ -104,7 +104,9 @@ def test_two_who_are_found_by_one_name_are_both_named(panel: rows.Panel) -> None
 @pytest.mark.fast
 @needs_gui
 def test_under_the_name_box_stands_what_still_uses_the_old_name(panel: rows.Panel, monkeypatch: pytest.MonkeyPatch) -> None:
-    project, read = panel.project, []
+    project, read, looked = panel.project, [], []
+    found_in = project_name_uses.found_in
+    monkeypatch.setattr(project_name_uses, "found_in", lambda *a, **k: (looked.append(1), found_in(*a, **k))[1])
     real = project_name_uses.in_files
     monkeypatch.setattr(project_name_uses, "in_files", lambda *a, **k: (read.append(a[1]), real(*a, **k))[1])
     home = project.label(project.current)
@@ -112,7 +114,9 @@ def test_under_the_name_box_stands_what_still_uses_the_old_name(panel: rows.Pane
     assert not any("find" in w for w in panel.words) and not read, "nothing extra, and nothing read, for somebody with one name"
     panel.select("beast", "look")
     assert panel.words[1] == f"Your room {home} goes on finding it as 'Wolf', so nothing breaks."
+    times = len(looked)
     panel.build()
+    assert len(looked) == times, "a click that changes nothing looks through nothing"
     project.edit_scene(lambda s: ops.set_behaviour_param(s, "cat", "FollowTarget", "follow_target", "Miller"))
     panel.build()
     assert panel.words[1] == "The game finds it as 'Wolf'. Nothing uses that name any more."
@@ -182,3 +186,11 @@ def test_the_debugger_gives_both_names_of_a_renamed_one() -> None:
     assert runtime_debug.plain(beast) == {"entity": "Wolf", "shown_name": "Beast"}
     assert runtime_debug.plain(SimpleNamespace(mesh_name="Wolf", mesh_shown_name="Wolf")) == {"entity": "Wolf"}
     assert runtime_debug.plain(SimpleNamespace(mesh_name="Wolf")) == {"entity": "Wolf"}
+
+
+@pytest.mark.fast
+def test_an_ais_short_view_of_an_object_says_what_it_is_found_by() -> None:
+    from engine.mcp_server.tools import _entity_summary
+
+    assert {k: v for k, v in _entity_summary({"name": "Beast", "mesh_name": "Wolf"}).items() if "name" in k} == {"name": "Beast", "mesh_name": "Wolf"}
+    assert "mesh_name" not in _entity_summary({"name": "Beast"})

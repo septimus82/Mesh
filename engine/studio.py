@@ -27,7 +27,6 @@ from engine import behaviour_guide, environment, runtime_debug, scene_particles
 from engine import project_ops as ops
 from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
-from engine.entity_naming import both
 from engine.player_identity import find_player_sprite, is_player_payload
 from engine.prefabs import get_prefab_manager, with_prefab
 from engine.project_name_uses import NAME_SETTINGS
@@ -2269,9 +2268,9 @@ class Studio(InspectorMixin, SoundMixin):
         box.add(row)
         if note:
             box.add(self._label(note, color=C_MUTED, size=9, width=width))
-        seen = self.project.shown_as().get(value) if name in NAME_SETTINGS and isinstance(value, str) else None
-        if seen:  # (the box holds the name the game finds somebody by)
-            box.add(self._label(f"That is {both(seen, value)}.", color=C_MUTED, size=9, width=width))
+        seen = self.project.shown_as() if name in NAME_SETTINGS and isinstance(value, str) else {}
+        if value in seen:  # (the box holds the name the game finds somebody by)
+            box.add(self._label(f"That is {ops.both(seen[value], value)}.", color=C_MUTED, size=9, width=width))
 
     def _set_structured(self, target: str, behaviour: str, name: str, text: str) -> None:
         try:

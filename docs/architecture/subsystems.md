@@ -511,7 +511,7 @@ file still opens it, as does `MESH_LEGACY_EDITOR=1`.
 - **Do not:** test `tag == "player"`; ask `engine.player_identity`.
 - **Two names:** `engine.entity_naming`: `game_name` is what the game finds an object by (`mesh_name`: quests, saves, markers, event
   payloads), `shown_name` what a player or creator reads (`name` first; a sprite's `mesh_shown_name`). Text a player reads uses `shown_of`; a list
-  for a creator or an AI uses `both_names` ("Beast (found as Wolf)").
+  for a creator or an AI uses `project_ops.both_names` ("Beast (found as Wolf)").
 
 ## Behaviours & events (`behaviours_events`)
 

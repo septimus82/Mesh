@@ -123,6 +123,7 @@ def _entity_summary(entity: dict[str, Any]) -> dict[str, Any]:
     behaviours = entity.get("behaviours")
     return {
         "name": str(entity.get("name")) if entity.get("name") is not None else None,
+        **({"mesh_name": entity["mesh_name"]} if entity.get("mesh_name") else {}),  # (what the game finds it by, if another)
         "id": entity.get("id"),
         "tag": entity.get("tag"),
         "sprite": entity.get("sprite"),

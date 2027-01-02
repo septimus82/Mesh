@@ -20,7 +20,7 @@ from engine import project_context
 from engine.behaviours import load_builtin_behaviours
 from engine.behaviours.dialogue import Dialogue, parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
-from engine.entity_naming import both_names, game_name
+from engine.entity_naming import game_name
 from engine.inventory import parse_item_specs
 from engine.json_io import copy_json
 from engine.log_utils import get_logger
@@ -54,6 +54,8 @@ from engine.project_ops_base import _put_show_when as _put_show_when
 from engine.project_ops_base import _retired_here as _retired_here
 from engine.project_ops_base import _sanitize_entity_id_token as _sanitize_entity_id_token
 from engine.project_ops_base import _schema_problem as _schema_problem
+from engine.project_ops_base import both as both
+from engine.project_ops_base import both_names as both_names
 from engine.project_ops_base import build_prefab_entity_definition as build_prefab_entity_definition
 from engine.project_ops_base import entities as entities
 from engine.project_ops_base import entity_behaviours as entity_behaviours

@@ -28,7 +28,7 @@ from typing import Any, Callable, Iterable, Iterator
 
 from engine import project_data, project_name_uses
 from engine import project_ops as ops
-from engine.entity_naming import both_names, game_name, shown_name
+from engine.entity_naming import game_name, shown_name
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
 from engine.paths import project_content_roots
@@ -148,6 +148,7 @@ class Project:
         self.writes_files = True  # False for a dry run: nothing touches the disk
         self._tx_depth = 0
         self._files_read: tuple[str, list[str], list[str]] | None = None  # (``still_found_as``: a name, the files using it, the unread)
+        self._still: tuple[int, str, str] | None = None  # (and what it said of a name, at a revision)
         self.notices: list[str] = []  # what an operation says about what it did (``link_answer``), for ``authoring.apply`` to pass on
         self._views: dict[str, tuple[Doc, Doc | None, Doc]] = {}  # room -> (stored, player, expanded) cache
         self.player: Doc | None = self._read_player()  # the shared player's definition (None: rooms have their own)
@@ -512,14 +513,18 @@ class Project:
     def still_found_as(self, entity: Doc) -> str:
         """What still uses the name a renamed object (``entity``) keeps for the game, as the rename said it; "" for an object
         with one name. The files beside the rooms and the project's data (``main.py``...) are read once while it is asked about
-        the same name, and again after it was asked about another object."""
+        the same name, and again after it was asked about another object; the rest once for each change of the project."""
         view = with_prefab(entity)
         name = game_name(view)
         if name == shown_name(view):
-            self._files_read = None
+            self._files_read = self._still = None
             return ""
+        if self._still is not None and self._still[:2] == (self.revision, name):
+            return self._still[2]
         _docs, used, unread = self._uses_of_name(name, again=False)
-        return project_name_uses.still(name, used, unread) or f"The game finds it as '{name}'. Nothing uses that name any more."
+        said = project_name_uses.still(name, used, unread) or f"The game finds it as '{name}'. Nothing uses that name any more."
+        self._still = (self.revision, name, said)
+        return said
 
     def _uses_of_name(self, name: str, again: bool = True) -> tuple[list[tuple[str, Any]], list[str], list[str]]:
         """``(the documents looked through, where name is used, what could not be read)``. ``again``: the other files are read
@@ -834,7 +839,7 @@ class Project:
                         if talk["odd"].get((node, i)) != ["Choice"]:
                             own = choice.get("id")
                             found.append({"room": key, "where": label, "entity_id": str(entity.get("id")),
-                                          "who": str(view.get("name") or "somebody"), "listed": both_names(view, "somebody"),
+                                          "who": str(view.get("name") or "somebody"), "listed": ops.both_names(view, "somebody"),
                                           "node_id": node, "index": i,
                                           "text": str(choice.get("text") or ""), "id": own if isinstance(own, str) else None})
         return found
