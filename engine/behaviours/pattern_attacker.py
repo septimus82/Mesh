@@ -414,7 +414,7 @@ class PatternAttacker(Behaviour):
         way.made, way.age = goal, 0.0
         solids = getattr(self.window.scene_controller, "solid_sprites", None)
         return plan(self, self.window, me, elevation_of(self.entity), goal, elevation_of(self.target), tol=max(stop, NAV_CELL),
-                    around=self.home, solids=solids, skip=(self.entity,))
+                    around=self.home, solids=solids, skip=(self.entity,), shut=way.shut)
 
     def _round_aim(self, me: tuple[float, float], goal: tuple[float, float], stop: float,
                    dt: float) -> tuple[tuple[float, float] | None, float]:
@@ -435,13 +435,13 @@ class PatternAttacker(Behaviour):
             if way.standing < ROUND_IDLE_S and way.made is not None and math.dist(goal, way.made) < ROUND_MOVED:
                 self._face_target()
                 return None, 0.0
-            way.standing, way.tries = None, 0
+            way.standing, way.tries, way.shut = None, 0, ()
         while way.route and math.hypot(way.route[0][0] - me[0], way.route[0][1] - me[1]) <= REACHED:
-            way.route, way.tries = way.route[1:], 0
+            way.route, way.tries, way.shut = way.route[1:], 0, ()
         if way.search is not None and not way.route:
             self._face_target()
             return None, 0.0  # (it stands while its way is looked for)
-        if (way.route and way.search is None and way.age >= ROUND_REPLAN_S and way.made is not None
+        if (way.route and way.search is None and not self._unseen and way.age >= ROUND_REPLAN_S and way.made is not None
                 and math.dist(goal, way.made) > ROUND_MOVED):
             way.search = self._plan_round(me, goal, stop)  # (they have moved: a new way is asked for, this one followed meanwhile)
         return (way.route[0], 0.0) if way.route else (goal, stop)
@@ -451,7 +451,7 @@ class PatternAttacker(Behaviour):
         round) for BLOCKED_S. Then it stands facing the target; ``goes_round``, it asks the room for a way round (a few times in a
         row, then it waits)."""
         way = self._round
-        if step <= 0 or moved >= (0.25 if way.route else HELD_BY) * step:
+        if step <= 0 or moved >= 0.25 * step:
             way.held = 0.0
             return False
         way.held += dt
@@ -462,6 +462,7 @@ class PatternAttacker(Behaviour):
             return True
         way.held = 0.0
         way.tries += 1
+        way.shut = (*way.shut, *way.route[:1])
         way.route = []
         me = centre_m(self.entity)
         way.search = self._plan_round(me, goal, stop) if way.tries <= TRIES else None
@@ -605,7 +606,7 @@ class PatternAttacker(Behaviour):
         if not self.hostile():
             return
         if self.target is not None and not (self._valid(self.target) and self._within_leash(centre_m(self.target))):
-            if alive(self.target) and self._within_leash(centre_m(self.target)) and self._unseen < ticks(REMEMBER_S):
+            if alive(self.target) and self._within_leash(centre_m(self.target)) and (self._unseen < ticks(REMEMBER_S) or self._round.route or self._round.search is not None):
                 self._unseen += 1  # (only its sight is lost: it goes on after them, beginning no blow)
                 return
             self._emit("enemy_disengaged")

@@ -5,6 +5,7 @@ the room of tests/test_pattern_attacker_pack.py. The search is the room's (engin
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from engine.hd2d import river
 from engine.hd2d import search as search_module
 from engine.hd2d.settings import parse_hd2d
 from engine.hd2d.world import World
+from tests import test_pattern_attacker_pack as pack
 from tests.test_pattern_attacker_pack import Room
 from tests.test_pattern_attacker_way_home import PATTERN
 
@@ -174,3 +176,99 @@ def test_ten_chasers_held_at_one_bank_all_have_a_way_within_two_seconds_and_no_u
     waits = [found[k] - asked[k] for k in found]
     assert max(waits) <= 2.0, sorted(waits)
     assert worst[0] <= search_module.STORE_MAX + 20, worst[0]
+
+
+def _bridge_world(rails: bool) -> World:
+    """A river of blocking water right across a 32 x 24 m room, and one low bridge (6 x 2 m, at y 12) over it, with railings on
+    both sides or without."""
+    from pathlib import Path
+
+    from engine.hd2d.glb import Collider, Model
+
+    a, b, c, d = (-3.0, -1.0, 0.2), (3.0, -1.0, 0.2), (3.0, 1.0, 0.2), (-3.0, 1.0, 0.2)
+    colliders = [Collider("deck", "solid", [(a, b, c), (a, c, d)], (-3.0, -1.0, 0.0), (3.0, 1.0, 0.2))]
+    if rails:
+        colliders += [Collider("r", "wall", [], (-3.0, 0.9, 0.0), (3.0, 1.0, 1.0)), Collider("r2", "wall", [], (-3.0, -1.0, 0.0), (3.0, -0.9, 1.0))]
+    scene: dict[str, Any] = {"entities": [], "settings": {"world_width": 1024, "world_height": 768, "hd2d": {
+        "ground": {"texture": "assets/textures/grass.png", "from": [0, 0], "to": [1024, 768]},
+        "structures": [{"id": "b", "model": "bridge.glb", "x": 16 * 32, "y": 12 * 32}]}}}
+    scene = ops.add_river(scene, "r", [[512.0, 4.0, 128.0, 3.2], [512.0, 384.0, 128.0, 3.2], [512.0, 764.0, 128.0, 3.2]], passable="block")
+    return World(parse_hd2d(scene["settings"]["hd2d"]), {"bridge.glb": Model(Path("bridge.glb"), [], colliders)}, ())
+
+
+def _across(world: World, hero: tuple[float, float], monkeypatch: pytest.MonkeyPatch, **config: Any) -> tuple[Room, PatternAttacker]:
+    """A chaser on the west bank at (12, 3) m, its hero at ``hero`` (m)."""
+    real = pack._sprite
+    monkeypatch.setattr(pack, "_sprite", lambda *a, **k: _Sprite(**vars(real(*a, **k))))  # (sprites with edges)
+    room = Room()
+    room.window.hd2d_world = world
+    room.hero.width, room.hero.height, room.hero.scale_x = 32.0, 48.0, 1.0
+    room.hero.center_x, room.hero.center_y = hero[0] * PX, hero[1] * PX
+    room.hero.mesh_entity_data = {"elevation": 0.0}
+    wolf = room.enemy("Wolf", 12.0 * PX, patterns=[PATTERN], speed=96.0, aggro_range=3000.0, leash_range=20000.0, **config)
+    body: Any = wolf.entity
+    body.center_y, body.width, body.height, body.scale_x = 3.0 * PX, 32.0, 48.0, 1.0
+    body.mesh_entity_data = {"elevation": 0.0, "components": {"collider": {"kind": "box", "auto": True}}}
+    wolf.home, wolf._home_z, wolf._home_z_of = centre_m(body), 0.0, centre_m(body)
+    return room, wolf
+
+
+class _Sprite(SimpleNamespace):
+    """A stand-in sprite with the edges an arcade one has (the World's mover reads them)."""
+
+    left = property(lambda s: s.center_x - s.width / 2)
+    right = property(lambda s: s.center_x + s.width / 2)
+    bottom = property(lambda s: s.center_y - s.height / 2)
+    top = property(lambda s: s.center_y + s.height / 2)
+
+
+def _lets_go(room: Room) -> int:
+    return sum(e.type == "enemy_disengaged" for e in room.bus.events)
+
+
+def test_a_chaser_crosses_a_railed_bridge_to_a_player_on_the_other_bank_and_does_not_let_go_on_the_way(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    room, wolf = _across(_bridge_world(rails=True), (20.0, 3.0), monkeypatch)
+    arrived = None
+    for i in range(60 * 30):
+        wolf.update(1 / 30)
+        if math.dist(centre_m(wolf.entity), centre_m(room.hero)) < 1.7:
+            arrived = i / 30
+            break
+    assert arrived is not None, f"at {centre_m(wolf.entity)} after 60 s"
+    assert _lets_go(room) == 0, "the railings hid the player for a moment: it went on by its way, and did not let go"
+
+
+def test_a_target_that_leaves_while_unseen_is_gone_to_where_it_was_last_seen_and_then_let_go_and_the_chaser_goes_home(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.hd2d.world import Wall
+
+    world = _bridge_world(rails=True)
+    world.walls = world.walls + [Wall("screen", (24.0, 0.0, 0.0), (25.0, 24.0, 3.0))]  # (a wall across the east bank)
+    world._measure()
+    room, wolf = _across(world, (20.0, 3.0), monkeypatch)
+    most = 0.0
+    for i in range(90 * 30):
+        wolf.update(1 / 30)
+        if i == 4 * 30:
+            assert wolf._round.route, "by now it has its way round"
+            room.hero.center_x, room.hero.center_y = 28.0 * PX, 3.0 * PX  # (it goes, behind the wall: unseen)
+        most = max(most, centre_m(wolf.entity)[0])
+    assert most > 17.5, f"it went on to where it saw them last (x 20), not to {most:.1f}"
+    assert _lets_go(room) == 1 and wolf.target is None, "then it let go, once"
+    assert math.dist(centre_m(wolf.entity), wolf.home) < 1.0, "and went home"
+
+
+def test_a_first_step_that_could_not_be_walked_is_left_out_of_the_next_tries(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = _plans(monkeypatch)
+    room, (wolf,) = _chase(_lake(lake=False))
+    monkeypatch.setattr(wolf, "_move", lambda dx, dy: None)  # (every step is refused: as across a pond's corner)
+    firsts: list[tuple[float, float]] = []
+    had = False
+    for _ in range(12 * 30):
+        wolf.update(1 / 30)
+        if wolf._round.route and not had:
+            firsts.append(wolf._round.route[0])
+        had = bool(wolf._round.route)
+    assert [len(a.get("shut", ())) for a in asked[:3]] == [0, 1, 2], [len(a.get("shut", ())) for a in asked]
+    assert len(firsts) >= 3 and all(math.dist(a, b) > 0.1 for i, a in enumerate(firsts[:3]) for b in firsts[i + 1:3]), firsts

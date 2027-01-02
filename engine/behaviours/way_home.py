@@ -51,13 +51,14 @@ class WayHome:
         self.standing: float | None = None
         self.made: tuple[float, float] | None = None  # (a chase: where its target was when the route was asked for)
         self.age = 0.0  # (a chase: seconds since then)
+        self.shut: tuple[tuple[float, float], ...] = ()  # (first points that could not be walked to: the next tries leave them out)
 
     def clear(self) -> None:
         """Forget the walk (a new chase, a new home): nothing of it may spoil the next."""
         if self.search is not None:
             self.search.state = "cancelled"
         self.home, self.route, self.search, self.held, self.tries, self.standing = None, [], None, 0.0, 0, None
-        self.made, self.age = None, 0.0
+        self.made, self.age, self.shut = None, 0.0, ()
 
     def start(self, home: tuple[float, float]) -> None:
         self.clear()
@@ -74,7 +75,7 @@ def _sig(window: BehaviourWindow) -> Any:
 
 def plan(owner: Any, window: BehaviourWindow, here: tuple[float, float], z: float, home: tuple[float, float],
          home_z: float, *, tol: float | None = None, around: tuple[float, float] | None = None,
-         solids: Any = None, skip: tuple[Any, ...] = ()) -> Search | None:
+         solids: Any = None, skip: tuple[Any, ...] = (), shut: tuple[tuple[float, float], ...] = ()) -> Search | None:
     """Ask for a route from ``here`` (at elevation ``z``) to ``home`` (at ``home_z``), for ``owner``'s own body; None when the
     room has nothing to plan on (no World and no tile grid). Nothing is searched until the planner is polled. ``tol``: a
     chase's goal, the way to anywhere within that many metres of ``home`` (the route ends there, not on ``home``); ``around``
@@ -105,7 +106,7 @@ def plan(owner: Any, window: BehaviourWindow, here: tuple[float, float], z: floa
             work = 0
             for di, dj in _EIGHT:
                 nx, ny = pos((n[0] + di, n[1] + dj))
-                if not inside((nx, ny)):
+                if not inside((nx, ny)) or (shut and n[:2] == (0, 0) and any(math.dist((nx, ny), s) < 0.1 for s in shut)):
                     continue
                 work += 1
                 where = stand(nx, ny, n[2])
