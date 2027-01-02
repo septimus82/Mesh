@@ -191,6 +191,7 @@ def test_the_persons_key_ends_an_action_that_would_hold(play: Callable[..., Any]
     assert down == ({optional_arcade.arcade.key.RIGHT} if way == "key" else set())  # (the AI's key let go, theirs kept)
     assert _updates(driver) == before + 4
     _let_go(driver, pad)
+    driver.advance(2)  # (the pad is read at rest before it's gone)
 
 
 @pytest.mark.parametrize("way", ["esc", "menu button", "f4", "ai may play", "ai panel", "five minutes", "nobody reads", "studio closes",
