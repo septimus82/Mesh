@@ -223,7 +223,7 @@ def room_defs(root: Path, world_file: str = WORLD_FILE, **queue: Any) -> tuple[s
         arrivals: dict[str, tuple[float, float, float | None]] = {}
         for e in scene["entities"]:
             if str(e.get("tag") or "").strip().lower() == "spawn_point":  # engine.scene_runtime.spawn.find_spawn_marker
-                marker = str(e.get("spawn_id") or e.get("name") or "").strip().lower()
+                marker = str(e.get("spawn_id") or e.get("mesh_name") or e.get("name") or "").strip().lower()
                 if marker and marker not in arrivals:
                     arrivals[marker] = (float(e["x"]), float(e["y"]), _landing(proto, e))
             cfg = config(e, "SceneTransition")

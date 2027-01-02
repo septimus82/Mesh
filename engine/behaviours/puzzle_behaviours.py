@@ -350,4 +350,4 @@ class RewardChest(Behaviour):
         return bool(self.enabled and not self.looted)
 
     def get_interact_label(self, _actor: Sprite | None = None) -> str | None:
-        return str(getattr(self.entity, "mesh_name", "") or "Chest").strip() or "Chest"
+        return shown_of(self.entity, "Chest").strip() or "Chest"

@@ -380,9 +380,10 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     out = copy.deepcopy(scene)
     pasted = copy.deepcopy(entity)
     base = str(entity.get("name") or "Object")
-    names, n, name = {e.get("name") for e in entities(out)}, 2, base
+    names, n, name = {e.get(key) for e in entities(out) for key in ("name", "mesh_name")}, 2, base
     while name in names:
         name, n = f"{base} {n}", n + 1
+    pasted.pop("mesh_name", None)  # (a copy is found by its own name, not by the one the original was renamed from)
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
     heard = set(listened)
     for answer in answers_of(pasted):  # (the copy doesn't take an id a quest listens to: that quest stays with the original)
@@ -462,11 +463,10 @@ def game_name_of(scene: Doc, entity_id: str) -> str:
 
 
 def rename_entity(scene: Doc, entity_id: str, name: str, used_by: Collection[str] = ()) -> Doc:
-    """Rename an object: the name Studio and the game show. If anything uses the name the game finds it by (``used_by``: the
-    places that do, from ``Project.rename_users``; a quest, a settings, a file) the old name is kept as its ``mesh_name``, so
-    that goes on working; else both change, as they always did. One already kept stays kept, and is dropped when the
-    name is the same again. A speaker who used the old name follows. A name another object has (its id, its name, or the
-    name a renamed object is still found by) is refused: a quest for it would count both."""
+    """Rename an object: the name Studio and the game show. If anything uses the name the game finds it by, or the new name
+    already means something else (``used_by``: the places, from ``Project.rename_users``) the old name is kept as its
+    ``mesh_name``, so that goes on working; else both change, as they always did. One already kept stays kept, and is
+    dropped when the name is its own again. A speaker who used the old name follows."""
     name = str(name).strip()
     if not name:
         raise OpError("A name can't be empty.")
@@ -480,10 +480,6 @@ def rename_entity(scene: Doc, entity_id: str, name: str, used_by: Collection[str
     if taken is not None:  # (an id is always found first: a name that is another's id would point tools at it, not here)
         raise OpError(f"'{name}' is the id of another object (called '{taken.get('name')}'): a tool that is given "
                       f"'{name}' would reach that object, not this one. Choose another name.")
-    for other in entities(out):  # (one with this name as its game's name, kept by an earlier rename: the game would count both)
-        if other is not entity and _with_template(other).get("mesh_name") == name:
-            raise OpError(f"'{name}' is still what the game calls '{other.get('name')}' (its id is '{other.get('id')}', renamed "
-                          f"before): a quest for '{name}' would count both. Choose another name.")
     old = entity.get("name")
     was = game_name(_with_template(entity))  # (what the game finds it by now)
     entity["name"] = name
