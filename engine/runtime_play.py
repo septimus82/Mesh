@@ -27,6 +27,11 @@ choice, choosing where there are none). A running action is cancelled, its keys 
 back the permission, the play-test stops, the game pauses or Studio closes; it never outlasts its frames. A move also
 ends when Studio's window loses focus (the person clicked away: the game lets go of every key), and says so.
 
+**Step mode:** ``wait`` lets the game run on without a key; ``until`` ends a wait or a move in the frame in which something
+happens; ``hold`` keeps the game still after an action, until the next one. Studio holds it by not giving it the frame
+(``PlayDriver.frame``): the game doesn't know, so no update is left out or longer. Never at the person's cost: only a play-test
+an AI started is held, and ``person_plays`` (any key, a click in the game, the pad) lets it run on at once and keeps it theirs.
+
 ``request_action`` is the MCP side: start the action, wait for it, then read a snapshot (``runtime_debug``), so the
 AI sees what its action did.
 """
@@ -42,9 +47,14 @@ if TYPE_CHECKING:
 
 Doc = dict[str, Any]
 
-ACTIONS = ("move", "interact", "advance", "choose", "attack")
+ACTIONS = ("move", "interact", "advance", "choose", "attack", "wait")
 DIRECTIONS = {"up": "move_up", "down": "move_down", "left": "move_left", "right": "move_right"}
 MOVE_FRAMES_MAX = 120  # two seconds at 60 frames a second
+WAIT_FRAMES_MAX = 600
+UNTIL = ("hit", "talk", "room")
+HOLD_FRAME = 1 / 60  # s the game gets for each frame of an action with ``hold``, however long the frame took
+HOLD_SECONDS = 300.0  # a hold ends by itself after that long without an action,
+UNREAD_SECONDS = 10.0  # ... and after this when nobody asked how the action went: the AI's side is gone
 TAP_FRAMES = 2  # a key pressed and let go, as a quick tap
 SETTLE_FRAMES = 4  # frames after the last key, for the game to show what it did
 RESULTS_KEPT = 20
@@ -157,6 +167,10 @@ class PlayDriver:
         self.running: Doc | None = None  # {"id", "request", "steps", "step", "frames", "held", "before", ...}
         self.results: dict[str, Doc] = {}
         self._count = 0
+        self.held_until: float | None = None  # (time.monotonic()) the game stands still for the AI until then
+        self._unread = ""  # the action whose hold waits for somebody to read how it went
+        self.persons = True  # the person has the game: no hold (Studio says so at the start: who started the play-test)
+        self._pressing = False  # a key going down now is the AI's
 
     @property
     def window(self) -> Any:
@@ -171,7 +185,16 @@ class PlayDriver:
         if self.running is not None:
             return _refused("action_running", "Another action is still running; wait for it (its result says when "
                                               "it's done).", action_id=self.running["id"])
-        problem = self._game_problem() or self._panel_problem()
+        waits, until, hold = request.get("action") == "wait", request.get("until") or [], request.get("hold", False)
+        if not isinstance(until, list) or any(u not in UNTIL for u in until) or not isinstance(hold, bool) or (
+                until and request.get("action") not in ("move", "wait")):
+            return _refused("invalid_action", f"until is a list of {', '.join(UNTIL)}, for move and wait; hold is true or "
+                                              "false.")
+        if hold and self.persons:
+            return _refused("person_playing", "The person has this game (they started it, or pressed a key in it), so it isn't "
+                                              "held still and nothing was done. They can click \"Let the AI go on\" on the play "
+                                              "bar. Actions without hold work as always.")
+        problem = self._game_problem(waits) or (None if waits else self._panel_problem())
         if problem:
             return problem
         planned = self._plan(request)
@@ -182,12 +205,17 @@ class PlayDriver:
         if clash:
             return _refused("person_using_controls", "The person is holding a key this action needs; nothing was "
                                                      "pressed.")
+        planned["request"].update({"until": until} if until else {}, **({"hold": True} if hold else {}))
+        self.held_until = None
         self._count += 1
         action_id = f"a{self._count}"
         self.running = {"id": action_id, "request": planned["request"], "steps": planned["steps"], "step": 0,
                         "left": None, "held": None, "frames": 0, "before": _where(self.window),
                         "target": planned.get("target"), "target_text": planned.get("target_text"),
-                        "started_at": round(time.time(), 3)}
+                        "started_at": round(time.time(), 3), "hold": hold, "until": until, "stopped_by": "time",
+                        "talking": bool(dialogue_view(self.window).get("open")), "emitted": self.window.event_bus.emitted,
+                        # (a fade already running is a door gone through: its end is the other room)
+                        "room": None if room_is_changing(self.window) else _where(self.window)["scene"]}
         return {"ok": True, "mode": "live_studio", "action_id": action_id, "status": "running",
                 "action": planned["request"]}
 
@@ -197,6 +225,11 @@ class PlayDriver:
         action = request.get("action")
         if action not in ACTIONS:
             return _refused("invalid_action", f"action must be one of {', '.join(ACTIONS)}, not {action!r}.")
+        if action == "wait":
+            frames = request.get("frames", 30)
+            if isinstance(frames, bool) or not isinstance(frames, int) or not 1 <= frames <= WAIT_FRAMES_MAX:
+                return _refused("invalid_action", f"frames must be a whole number from 1 to {WAIT_FRAMES_MAX}, not {frames!r}.")
+            return {"request": {"action": "wait", "frames": frames}, "steps": [("wait", None, frames)]}
         dialogue = dialogue_view(self.window)
         talking = bool(dialogue.get("open"))
         choices = dialogue.get("choices") or []
@@ -272,6 +305,50 @@ class PlayDriver:
                 "steps": steps, "target": target["index"], "target_text": target["text"]}
 
     # ------------------------------------------------------------------ running it, a frame at a time
+    def frame(self, dt: float) -> bool:
+        """One frame of the play-test (Studio's on_update): the running action's keys. True when the window mustn't give the
+        game this frame too: it is held, or an action with ``hold`` runs, whose frames are all ``HOLD_FRAME`` long."""
+        if self.window.input_controller.gamepad_in_use(poll=self.held_until is not None):
+            self.person_plays()
+        self.tick()
+        if self.held_until is not None and time.monotonic() < self.held_until:
+            self.window.audio.update(dt)  # (a song's fade goes on, as in the pause menu)
+            return True
+        self.held_until = None
+        if self.running is None or not self.running["hold"]:
+            return False
+        self.window.on_update(HOLD_FRAME)
+        return True
+
+    def person_plays(self) -> None:
+        """The person pressed a key, clicked in the game or used the pad: it runs on, and is theirs until they give it back
+        (``Studio.let_ai_go_on``) or the next play-test. An action without ``hold`` goes on beside them, as always."""
+        if self._pressing:
+            return
+        if self.held_until is not None or (self.running is not None and self.running["hold"]):
+            self.cancel("the person plays on themselves")
+        if not self.persons:
+            self.persons = True
+            self.studio.person_has_the_game()
+
+    def _happened(self, run: Doc) -> bool:
+        """Whether the last update brought something of the action's ``until``, and what (``stopped_by``, ``event``)."""
+        from engine.runtime_debug import _events  # noqa: PLC0415
+
+        window, until = self.window, run["until"]
+        since, run["emitted"] = run["emitted"], window.event_bus.emitted
+        if "hit" in until and run["emitted"] > since:  # (the one event of every hit, by Health or a game's own)
+            run["event"] = next((e for e in _events(window, since, 50)["items"] if e["type"] == "damage_applied"), None)
+            if run["event"]:
+                run["stopped_by"] = "hit"
+                return True
+        talked, run["talking"] = run["talking"], "talk" in until and bool(dialogue_view(window).get("open"))
+        if run["talking"] and not talked:
+            run["stopped_by"] = "talk"
+        elif "room" in until and _where(window)["scene"] != run["room"] and not room_is_changing(window):
+            run["stopped_by"] = "room"
+        return run["stopped_by"] != "time"
+
     def tick(self) -> None:
         """One frame: Studio's on_update, before the game updates."""
         run = self.running
@@ -280,9 +357,13 @@ class PlayDriver:
         if self.studio.mode != "play":
             self.cancel("the play-test stopped")
             return
-        problem = self._game_problem()
+        if run["until"] and self._happened(run):
+            self._finish("done")
+            return
+        waits = run["request"]["action"] == "wait"
+        problem = self._game_problem(waits)
         if problem:
-            self.cancel(problem["message"])
+            self._finish("cancelled", problem["message"])
             return
         run["frames"] += 1
         steps = run["steps"]
@@ -295,6 +376,7 @@ class PlayDriver:
                     self._release()
                 run["step"], run["left"] = run["step"] + 1, None
             if run["step"] >= len(steps):
+                run["frames"] -= waits or run["hold"]  # (the updates it had: this frame's isn't one)
                 self._finish("done")
                 return
             kind, key, frames = steps[run["step"]]
@@ -311,19 +393,22 @@ class PlayDriver:
             return
 
     def cancel(self, why: str) -> None:
-        """Stop the running action, if any, and let go of its key."""
+        """Stop the running action, if any, and let go of its key; a game held still runs on."""
         if self.running is not None:
-            self._finish("cancelled", why)
+            self._finish("cancelled", why, hold=False)
+        self.held_until = None
 
     def focus_lost(self) -> None:
         """Studio's window lost focus, and with it every key held in the game: a move still under way ends here. (The
         other actions only tap: what the key did, it did as it went down.)"""
         run = self.running
         if run is not None and run["held"] is not None and run["request"]["action"] == "move":
-            self.cancel("Mesh Studio's window lost focus, which lets go of every key, so the player moved for "
+            self._finish("cancelled", "Mesh Studio's window lost focus, which lets go of every key, so the player moved for "
                         f"{run['frames']} of its {run['request']['frames']} frames")
 
     def status(self, action_id: str) -> Doc:
+        if self.held_until is not None and action_id == self._unread:
+            self.held_until, self._unread = time.monotonic() + HOLD_SECONDS, ""
         if self.running is not None and self.running["id"] == action_id:
             return {"ok": True, "mode": "live_studio", "action_id": action_id, "status": "running",
                     "frames": self.running["frames"]}
@@ -332,7 +417,7 @@ class PlayDriver:
             return _refused("action_not_found", f"No action {action_id!r} (Studio keeps the last {RESULTS_KEPT}).")
         return result
 
-    def _finish(self, status: str, why: str = "") -> None:
+    def _finish(self, status: str, why: str = "", *, hold: bool = True) -> None:
         run = self.running
         assert run is not None
         self._release()
@@ -340,6 +425,12 @@ class PlayDriver:
         result: Doc = {"ok": status == "done", "mode": "live_studio", "action_id": run["id"], "status": status,
                        "action": run["request"], "frames": run["frames"], "before": run["before"],
                        "after": _where(self.window), "dialogue": dialogue_view(self.window)}
+        if run["until"] and status == "done":
+            result.update({"stopped_by": run["stopped_by"]}, **({"event": run["event"]} if run["stopped_by"] == "hit" else {}))
+        if run["hold"]:  # (a game paused or over stands still by itself, and its menu has to answer)
+            if hold and not self.window.paused and not self.window.game_over:
+                self.held_until, self._unread = time.monotonic() + UNREAD_SECONDS, run["id"]
+            result["held"] = self.held_until is not None
         if why:
             result.update(reason="cancelled", message=f"Cancelled: {why}.")
         self.results[run["id"]] = result
@@ -365,8 +456,11 @@ class PlayDriver:
     def _press(self, key: int) -> None:
         run = self.running
         if run is not None:
-            run["held"] = key
-            self.window.dispatch_event("on_key_press", key, 0)
+            run["held"], self._pressing = key, True
+            try:
+                self.window.dispatch_event("on_key_press", key, 0)
+            finally:
+                self._pressing = False
 
     def _release(self) -> None:
         run = self.running
@@ -389,7 +483,7 @@ class PlayDriver:
                                       "action presses would go to it, not to the game world. Nothing was pressed. "
                                       "The person closes it (its own key, or Escape) first.", panels=panels)
 
-    def _game_problem(self) -> Doc | None:
+    def _game_problem(self, waits: bool = False) -> Doc | None:
         window = self.window
         if window.paused:
             return _refused("game_paused", "The game is paused (its menu is open): it takes no play until it's "
@@ -398,7 +492,7 @@ class PlayDriver:
             return _refused("game_over", "The game is over: stop and start a new play-test.")
         controller = window.input_controller
         locked = getattr(controller, "is_input_locked", None)
-        if callable(locked) and locked():
+        if not waits and callable(locked) and locked():
             return _refused("input_locked", "The game has taken the player's controls (a cutscene): wait for it.")
         return None
 

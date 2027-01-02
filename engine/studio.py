@@ -1375,6 +1375,7 @@ class Studio(InspectorMixin, SoundMixin):
 
         bus = getattr(self.window, "event_bus", None)
         self.playtests_run += 1
+        self.ai.play.persons = by != "ai"  # (only a play-test an AI started is held still for it)
         self.playtest = {"id": uuid.uuid4().hex[:12], "number": self.playtests_run, "started_at": round(time.time(), 3),
                          "started_by": by, "events_before": getattr(bus, "emitted", None),
                          "caught_before": swallowed_exceptions.read_counts(),
@@ -1473,6 +1474,16 @@ class Studio(InspectorMixin, SoundMixin):
                   "An AI can no longer play your play-tests.")
         self._build_play_ui() if self.mode == "play" else self._rebuild()
 
+    def person_has_the_game(self) -> None:
+        """The play bar offers "Let the AI go on" once the person has pressed a key in the AI's play-test."""
+        if self.ai.gameplay_control:
+            self._build_play_ui()
+
+    def let_ai_go_on(self) -> None:
+        """The person lets an AI hold this play-test still between its actions (``runtime_play``), until their next key."""
+        self.ai.play.persons = False
+        self._build_play_ui()
+
     def _editor_audio(self, editing: bool) -> None:
         """The editor is silent: a room's music plays in play-tests (F4) only, and stops when the play-test does."""
         audio = getattr(self.window, "audio", None)
@@ -1510,7 +1521,7 @@ class Studio(InspectorMixin, SoundMixin):
         flags.on_click = lambda _e: self._toggle_play_flags()
         bar.add(flags)
         menu = make_button("Menu (Esc)", width=110, height=30, style=S_BUTTON)  # save, load, exit
-        menu.on_click = lambda _e: dispatch_action(self.window, "pause_menu")
+        menu.on_click = lambda _e: (self.ai.play.person_plays(), dispatch_action(self.window, "pause_menu"))
         bar.add(menu)
         if self.ai.playtest_control:  # (allowed in the AI panel; click to stop allowing it)
             allowed = make_button("AI may stop this", width=150, height=30, style=S_ACTIVE)
@@ -1520,6 +1531,10 @@ class Studio(InspectorMixin, SoundMixin):
             playing = make_button("AI may play", width=110, height=30, style=S_ACTIVE)
             playing.on_click = lambda _e: self.toggle_ai_gameplay_control()
             bar.add(playing)
+            if self.ai.play.persons:
+                back = make_button("Let the AI go on", width=140, height=30, style=S_BUTTON)
+                back.on_click = lambda _e: self.let_ai_go_on()
+                bar.add(back)
         root.add(bar, anchor_x="center", anchor_y="top", align_y=-6)
         self._play_bar = bar
         if not self.play_flags_open:
@@ -2464,9 +2479,14 @@ class Studio(InspectorMixin, SoundMixin):
             self.window.camera_controller.use_gui_camera()
             self.play_ui.draw()
             ai = getattr(self, "ai", None)  # (a stand-in for Studio has none)
+            notes = []
+            if ai is not None and ai.play.held_until is not None:
+                notes.append("The AI is thinking: the game stands still. Press any key to play on yourself.")
             if ai is not None and ai.look_shown > 0:
                 ai.look_shown -= 1
-                optional_arcade.arcade.Text("An AI looked at the game", self.window.width // 2, self.window.height - 54, C_TEXT, 10,
+                notes.append("An AI looked at the game")
+            if notes:
+                optional_arcade.arcade.Text("   ".join(notes), self.window.width // 2, self.window.height - 54, C_TEXT, 10,
                                             font_name=FONT, anchor_x="center").draw()
             self._dump_layout()
             return True
@@ -3027,10 +3047,10 @@ class Studio(InspectorMixin, SoundMixin):
     def on_update(self, delta_time: float) -> bool:
         self.ai.drain()  # proposals arrive on the bridge's thread; they're handled here, on this one
         if self.mode == "play":
-            self.ai.play.tick()  # an AI's game action (D2): its keys for this frame, before the game updates
+            held = self.ai.play.frame(delta_time)  # an AI's game action (D2): its keys, before the game updates; or it's held still
             if self.play_flags_open and self._play_flags_changed():
                 self._build_play_ui()  # the game changed a flag: show it
-            return False
+            return held
         if not self._typing():
             if (self.window.width, self.window.height) != self._built_for:
                 self._rebuild_keeping_typed()  # the window was resized: the rows that fit it
@@ -3060,6 +3080,8 @@ class Studio(InspectorMixin, SoundMixin):
             if symbol == k.F4:
                 self.stop()
                 return True
+            if symbol not in (k.LALT, k.RALT, k.LCTRL, k.RCTRL, k.LWINDOWS, k.RWINDOWS, k.PRINT):  # (alone: to leave the window)
+                self.ai.play.person_plays()
             return False
         ctrl = bool(modifiers & k.MOD_CTRL)
         if self._typing():
@@ -3244,6 +3266,7 @@ class Studio(InspectorMixin, SoundMixin):
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> bool:
         if self.mode == "play":
+            self.ai.play.person_plays()
             return False
         if self.modal is not None:
             return True  # answer the question first
