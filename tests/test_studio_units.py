@@ -34,8 +34,6 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.fast
-
 ROOT = Path(__file__).resolve().parents[1]
 PARENTS = {"engine.studio", "engine.studio_hd2d"}
 # module -> (unit class, the editor class it moved out of (file, class), {reference: the members it uses})
@@ -196,6 +194,7 @@ def _stores(cls: ast.ClassDef) -> set[str]:
             and isinstance(n.value, ast.Name) and n.value.id == "self"}
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("module", sorted(UNITS))
 def test_a_unit_uses_exactly_its_pinned_members_of_the_editor(module: str) -> None:
     name, _parent, pinned = UNITS[module]
@@ -209,6 +208,7 @@ def test_a_unit_uses_exactly_its_pinned_members_of_the_editor(module: str) -> No
             "(take them off the list).")
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("module", sorted(UNITS))
 def test_a_unit_imports_its_editor_for_type_checking_only(module: str) -> None:
     imports = _runtime_imports(ast.parse((ROOT / module).read_text(encoding="utf-8")))
@@ -216,6 +216,7 @@ def test_a_unit_imports_its_editor_for_type_checking_only(module: str) -> None:
     assert not bad, f"{module} imports {sorted(bad)} at run time: a new import cycle (TYPE_CHECKING only)"
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("module", sorted(UNITS))
 def test_a_unit_owns_what_moved_out_of_its_editor(module: str) -> None:
     name, (parent_path, parent_name), _pinned = UNITS[module]
@@ -271,6 +272,7 @@ def _reach_findings_as_written(source: str, unit: str) -> list[str]:
     return _reach_findings(_tree(source), unit)
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("module", sorted(UNITS))
 def test_only_the_unit_s_own_self_reaches_its_editor(module: str) -> None:
     assert _reach_findings(ast.parse((ROOT / module).read_text(encoding="utf-8")), UNITS[module][0]) == []
@@ -298,8 +300,12 @@ _PLANTS = {
 }
 
 
+# (every way of reaching the editor is planted in the first unit in the fast lane; in the others it runs in CI's shards)
+_FIRST_FAST = [pytest.param(m, marks=pytest.mark.fast if i == 0 else pytest.mark.integration) for i, m in enumerate(sorted(UNITS))]
+
+
 @pytest.mark.parametrize("plant", sorted(_PLANTS))
-@pytest.mark.parametrize("module", sorted(UNITS))
+@pytest.mark.parametrize("module", _FIRST_FAST)
 def test_the_reach_rule_sees_every_other_way_to_the_editor(module: str, plant: str) -> None:
     where, code = _PLANTS[plant]
     source = (ROOT / module).read_text(encoding="utf-8")
@@ -316,6 +322,7 @@ def test_the_reach_rule_sees_every_other_way_to_the_editor(module: str, plant: s
     assert _reach_findings(ast.parse(planted), name), f"{plant} in {module} reaches the editor unseen"
 
 
+@pytest.mark.fast
 def test_the_window_s_own_view_is_not_the_editor() -> None:
     """T3d #1: ``window.view`` is arcade's current view. Anything read past it that names an editor is still found."""
     unit = "class U:\n    def draw(self):\n        return {}\n"
@@ -357,11 +364,13 @@ def _studio_sources() -> dict[str, str]:
     return {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in sorted((ROOT / "engine").glob("studio*.py"))}
 
 
+@pytest.mark.fast
 def test_the_editors_use_only_a_unit_s_public_members() -> None:
     found = _private_reaches(_studio_sources(), _held_as())
     assert found == [], f"a unit's _ members used from outside it (make the member public, or keep the work in the unit): {found}"
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("path", "line"), [
     ("engine/studio_hd2d.py", "self.brush._steps_left()"),  # Hd2dView into its brush (REVIEW_981 P3-1)
     ("engine/studio_hd2d.py", "self.library._assets = None"),
@@ -375,6 +384,7 @@ def test_the_private_rule_sees_an_editor_reaching_into_a_unit(path: str, line: s
     assert _private_reaches(sources, _held_as())
 
 
+@pytest.mark.fast
 def test_the_pins_name_members_the_editors_have() -> None:
     """A pinned member exists on its editor (a stale pin would hide a typo)."""
     from engine.studio import Studio

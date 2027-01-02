@@ -52,7 +52,7 @@ def _all(project: Project) -> Any:
     return copy.deepcopy((project.scene(), project.data_document(QUESTS), project.data_document(ITEMS)))
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_somebody_with_nothing_to_say_asks_waits_and_thanks(project: Project) -> None:
     before, steps = _all(project), len(project._undo)
     quest = project.add_errand("new", "Wolf Pelt", 5, "rusty_sword", gold=20)
@@ -73,7 +73,7 @@ def test_somebody_with_nothing_to_say_asks_waits_and_thanks(project: Project) ->
     assert _all(project) == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @pytest.mark.parametrize("who, first", [("old", "root"), ("lines", "line_1")])
 def test_what_somebody_said_before_stays_and_is_led_to(project: Project, who: str, first: str) -> None:
     before = _talk(project, who)
@@ -91,7 +91,7 @@ def test_what_somebody_said_before_stays_and_is_led_to(project: Project, who: st
     assert said[-1].startswith(f"{ops.find_entity(project.scene(), who)['name']} can be talked to again and again now")
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @pytest.mark.parametrize("who", ["new", "old"])
 def test_a_second_errand_of_one_person_comes_after_the_first(project: Project, who: str) -> None:
     from engine.studio_inspector import InspectorMixin
@@ -125,7 +125,7 @@ def _smith(**rule: Any) -> dict[str, Any]:
             "late": {"text": "I sleep."}, "fire": {"text": "The mill burns!"}}}}}}
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_an_opening_a_quest_waits_for_stays_before_the_errand_and_the_others_are_named(project: Project) -> None:
     project.data[QUESTS] = {"quests": [copy.deepcopy(PARCEL)]}
     project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith(require_flags=["parcel_on"])]})
@@ -138,7 +138,7 @@ def test_an_opening_a_quest_waits_for_stays_before_the_errand_and_the_others_are
                         "Until this is done, Smith doesn't open with 'The mill burns!'."]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @pytest.mark.parametrize("ends", [False, True])
 def test_an_opening_that_goes_on_after_its_quest_hides_the_errand_and_the_way_out_is_said(project: Project, ends: bool) -> None:
     project.data[QUESTS] = {"quests": [{**copy.deepcopy(PARCEL), "reward": {"set_flags": {"parcel_off": True}}}]}
@@ -153,7 +153,7 @@ def test_an_opening_that_goes_on_after_its_quest_hides_the_errand_and_the_way_ou
     assert any(n.startswith("Smith opens with 'I sleep.' first") for n in said) != ends
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_a_quest_made_by_hand_that_takes_nothing_keeps_its_lines(project: Project) -> None:
     hunter = {"id": "careful", "name": "Al", "x": 1, "y": 9, "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"once": False, "dialogue": {
         "start": "root", "starts": [{"node": "back", "require_flags": ["wolf_started"], "forbid_flags": ["wolf_done"]}], "nodes": {
@@ -170,7 +170,7 @@ def test_a_quest_made_by_hand_that_takes_nothing_keeps_its_lines(project: Projec
     assert _talk(project, "careful") == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_an_opening_that_always_applies_would_hide_the_errand_and_is_refused(project: Project) -> None:
     project.data[QUESTS] = {"quests": [copy.deepcopy(PARCEL)]}
     project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith()]})
@@ -180,7 +180,7 @@ def test_an_opening_that_always_applies_would_hide_the_errand_and_is_refused(pro
     assert _all(project) == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_what_was_given_once_is_still_given_once(project: Project) -> None:
     project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _smith(require_flags=["parcel_on"])]})
     project.add_errand("smith", "Wolf Pelt")
@@ -191,7 +191,7 @@ def test_what_was_given_once_is_still_given_once(project: Project) -> None:
     assert "What Smith gave once is still given once: 'Thirsty', 'Yes' are \"Choice once\" now." in project.take_notices()[-1]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_only_once_kept_with_the_lines_goes_off_too(project: Project) -> None:
     from engine.behaviours.dialogue import Dialogue
 
@@ -202,7 +202,7 @@ def test_only_once_kept_with_the_lines_goes_off_too(project: Project) -> None:
     assert Dialogue.heard(ops.find_entity(project.scene(), "smith")["behaviour_config"]["Dialogue"], "Smith") == (True, False)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @pytest.mark.parametrize("form", [
     {"behaviours": [{"type": "Dialogue", "params": {"dialogue_lines": ["From params."]}}]},
     {"behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {"dialogue_text": "Hot work."}}},
@@ -218,7 +218,7 @@ def test_words_mesh_cant_change_are_never_lost(project: Project, form: dict[str,
     assert _all(project) == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_somebody_made_from_a_template_keeps_what_the_template_says(project: Project) -> None:
     from engine.paths import project_content_roots, using_content_roots
     from engine.prefabs import get_prefab_manager, with_prefab
@@ -249,7 +249,7 @@ def test_somebody_made_from_a_template_keeps_what_the_template_says(project: Pro
         get_prefab_manager().load(force=True)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @pytest.mark.parametrize("who", ["new", "old"])
 def test_deleting_an_errand_takes_its_lines_and_the_next_one_goes_on(project: Project, who: str) -> None:
     from engine.studio_inspector import InspectorMixin
@@ -287,7 +287,7 @@ def test_deleting_an_errand_takes_its_lines_and_the_next_one_goes_on(project: Pr
     assert ("Dialogue" in ops.entity_behaviours(ops.find_entity(project.scene(), who))) == (who == "old"), "nothing to say, as before"
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_a_line_given_another_answer_and_an_errand_made_by_hand_stay(project: Project) -> None:
     quest = project.add_errand("new", "Wolf Pelt")
     project.edit_scene(lambda s: ops.add_choice(s, "new", "root", "Why?"))
@@ -302,7 +302,7 @@ def test_a_line_given_another_answer_and_an_errand_made_by_hand_stay(project: Pr
     assert _talk(project, "new") == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_a_proposal_says_who_asks_for_what_and_gives_what(project: Project) -> None:
     before = copy.deepcopy(project.all_documents())
     quest = project.add_errand("new", "Wolf Pelt", 2, "rusty_sword", gold=5)
@@ -316,7 +316,7 @@ def test_a_proposal_says_who_asks_for_what_and_gives_what(project: Project) -> N
     assert not any("asks for" in line for line in authoring.summarize(middle, project.all_documents()))
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @pytest.mark.parametrize("how, words", [
     ({"entity_id": "nobody"}, "nobody"), ({"item": "gone"}, "no item 'gone'"), ({"give": "gone"}, "no item 'gone'"),
     ({"count": 0}, "whole number from 1"), ({"count": 2.5}, "whole number from 1"), ({"count": True}, "whole number from 1"),
@@ -329,14 +329,14 @@ def test_what_cant_work_is_refused_and_nothing_is_changed(project: Project, how:
     assert _all(project) == before and len(project._undo) == steps and project.notices == []
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_the_player_isnt_asked_by_the_player(project: Project) -> None:
     hero = next(e["id"] for e in project.scene()["entities"] if e.get("tag") == "player")
     with pytest.raises(ops.OpError, match="choose somebody else"):
         project.add_errand(hero, "Wolf Pelt")
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 def test_an_ai_makes_one_with_a_name_and_a_new_item(project: Project) -> None:
     done = authoring.apply(project, [{"op": "add_item", "name": "Berry"}, {"op": "add_errand", "entity_id": "new", "item": "@0", "count": 3}])
     assert done["created"] == {0: "berry", 1: "bring_3_x_berry"} and "warnings" not in done
@@ -357,7 +357,7 @@ def _open(panel: rows.Panel) -> None:
     _click(panel, "Bring me something...")
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @needs_gui
 def test_the_form_says_what_is_missing_and_makes_it_in_one_undo_step(panel: rows.Panel) -> None:
     project, studio = panel.project, panel.studio
@@ -397,7 +397,7 @@ def test_the_form_says_what_is_missing_and_makes_it_in_one_undo_step(panel: rows
     assert _all(project) == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @needs_gui
 def test_the_person_selected_is_the_one_who_asks_and_leaving_makes_nothing(panel: rows.Panel) -> None:
     panel.select("old", "dialogue")
@@ -409,7 +409,7 @@ def test_the_person_selected_is_the_one_who_asks_and_leaving_makes_nothing(panel
 
 
 @needs_gui
-@pytest.mark.parametrize("values", [pytest.param(slice(12, 14), marks=pytest.mark.fast), pytest.param(slice(None), marks=pytest.mark.integration)],
+@pytest.mark.parametrize("values", [pytest.param(slice(12, 14), marks=pytest.mark.integration), pytest.param(slice(None), marks=pytest.mark.integration)],
                          ids=["two", "every one"])  # (every odd value: 40 s)
 def test_odd_people_and_items_end_nothing(panel: rows.Panel, values: slice) -> None:
     from tests.test_studio_odd_files import ODD, _talks
@@ -431,7 +431,7 @@ def test_odd_people_and_items_end_nothing(panel: rows.Panel, values: slice) -> N
                 assert ops.find_entity(project.scene(), "odd") == before, f"{what} = {value!r}: refused, and changed all the same"
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's errand forms))
 @needs_gui
 def test_deleting_an_errand_in_the_panel_names_what_goes_first(panel: rows.Panel) -> None:
     project, forms = panel.project, panel.studio.quest_forms

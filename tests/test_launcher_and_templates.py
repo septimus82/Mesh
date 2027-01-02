@@ -16,9 +16,8 @@ from engine.project_scaffold import create_project
 from engine.project_templates import list_templates
 from engine.studio_project import Project
 
-pytestmark = pytest.mark.fast
 
-
+@pytest.mark.fast
 def test_new_project_checks_explain_every_refusal(tmp_path) -> None:
     assert check_new_project("", str(tmp_path))[1] == "Give your game a name."
     assert "can't contain" in check_new_project("a/b", str(tmp_path))[1]
@@ -36,6 +35,7 @@ def test_new_project_checks_explain_every_refusal(tmp_path) -> None:
     assert not (tmp_path / "with space").exists(), "checking never creates anything"
 
 
+@pytest.mark.fast
 def test_existing_project_checks(tmp_path) -> None:
     assert "isn't there any more" in check_existing_project(str(tmp_path / "gone"))[1]
     (tmp_path / "file.txt").write_text("x", encoding="utf-8")
@@ -48,12 +48,14 @@ def test_existing_project_checks(tmp_path) -> None:
     assert check_existing_project(f'"{tmp_path / "Good Game"}"') == ((tmp_path / "Good Game").resolve(), "")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk, or a child process)
 def test_studio_runs_in_its_own_process_with_the_engine_importable(tmp_path) -> None:
     command, env = studio_command(tmp_path)
     assert command[1:] == ["-m", "mesh_cli", "edit", str(tmp_path)]
     assert env["PYTHONPATH"].split(";" if sys.platform == "win32" else ":")[0] == str(ENGINE_ROOT)
 
 
+@pytest.mark.fast
 def test_the_launcher_offers_blank_adventure_and_the_hd2d_preview_with_pictures() -> None:
     offered = list_templates(launcher_only=True)
     assert [t.id for t in offered] == ["blank", "adventure", "hd2d_rpg"]
@@ -69,6 +71,7 @@ def _open(root: Path) -> Project:
     return project
 
 
+@pytest.mark.integration  # (a project scaffolded on disk, or a child process)
 def test_blank_is_an_empty_editable_map_with_no_monster_or_demo_content(tmp_path) -> None:
     root = tmp_path / "blank"
     create_project(root, "Blank", template_id="blank")
@@ -90,6 +93,7 @@ def test_blank_is_an_empty_editable_map_with_no_monster_or_demo_content(tmp_path
     assert prefabs["person"]["entity"]["behaviour_config"]["Dialogue"]["once"] is False  # they answer every time
 
 
+@pytest.mark.integration  # (a project scaffolded on disk, or a child process)
 def test_adventure_has_two_linked_rooms_a_talking_npc_and_walls(tmp_path) -> None:
     root = tmp_path / "adventure"
     create_project(root, "Adventure", template_id="adventure")
@@ -109,6 +113,7 @@ def test_adventure_has_two_linked_rooms_a_talking_npc_and_walls(tmp_path) -> Non
     assert walls[row * 24 + col] == 0, "the player doesn't start inside a wall"
 
 
+@pytest.mark.integration  # (a project scaffolded on disk, or a child process)
 @pytest.mark.parametrize("template_id", ["blank", "adventure", "starter"])
 def test_generated_project_code_is_lint_clean(tmp_path, template_id) -> None:
     root = tmp_path / "game"
@@ -119,6 +124,7 @@ def test_generated_project_code_is_lint_clean(tmp_path, template_id) -> None:
     compile((root / "main.py").read_text(encoding="utf-8"), "main.py", "exec")
 
 
+@pytest.mark.fast
 def test_recent_projects_live_in_the_user_folder_not_the_engine(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("MESH_PROJECTS_PATH", raising=False)
     monkeypatch.setenv("MESH_USER_DIR", str(tmp_path / "user"))
@@ -128,6 +134,7 @@ def test_recent_projects_live_in_the_user_folder_not_the_engine(tmp_path, monkey
     assert ENGINE_ROOT not in projects.default_projects_dir().parents
 
 
+@pytest.mark.fast
 def test_ruff_gate_skips_untracked_game_projects_only(tmp_path) -> None:
     from tooling.ruff_gate import untracked_game_projects
 
@@ -140,6 +147,7 @@ def test_ruff_gate_skips_untracked_game_projects_only(tmp_path) -> None:
     assert untracked_game_projects(tmp_path) == ["game"]
 
 
+@pytest.mark.fast
 def test_mesh_new_inside_the_engine_goes_to_the_projects_folder(tmp_path, monkeypatch) -> None:
     from mesh_cli.blank_project import create_blank_project, default_dest
 
@@ -151,6 +159,7 @@ def test_mesh_new_inside_the_engine_goes_to_the_projects_folder(tmp_path, monkey
     assert not (ENGINE_ROOT / "nope").exists()
 
 
+@pytest.mark.fast
 def test_mesh_new_inside_the_engine_says_where_the_game_is(tmp_path, monkeypatch, capsys) -> None:
     """It went to Documents/Mesh Projects without a word on why, and the next step's `cd` failed on the space."""
     import mesh_cli  # noqa: PLC0415
@@ -169,6 +178,7 @@ def test_mesh_new_inside_the_engine_says_where_the_game_is(tmp_path, monkeypatch
     assert "Mesh's own folder" not in out and "\n  cd other\n" in out
 
 
+@pytest.mark.fast
 def test_a_new_log_keeps_the_last_runs_log(tmp_path) -> None:
     from engine.startup_errors import fresh_log  # noqa: PLC0415
 
@@ -180,6 +190,7 @@ def test_a_new_log_keeps_the_last_runs_log(tmp_path) -> None:
     assert (tmp_path / "logs" / "studio.previous.log").read_text(encoding="utf-8") == "Traceback: the crash"
 
 
+@pytest.mark.fast
 def test_a_studio_crash_names_its_log_when_started_from_the_launcher(monkeypatch, tmp_path) -> None:
     import engine.optional_arcade  # noqa: PLC0415
     import engine.startup_errors  # noqa: PLC0415

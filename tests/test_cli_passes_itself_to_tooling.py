@@ -15,8 +15,6 @@ import pytest
 import mesh_cli
 from engine.tooling import dist_command, plan_apply, preset_commands, triage_command
 
-pytestmark = [pytest.mark.fast]
-
 
 @pytest.fixture
 def applied(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[argparse.Namespace]:
@@ -35,17 +33,20 @@ def applied(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[argparse.Na
     return calls
 
 
+@pytest.mark.fast
 def test_pipeline_applies_with_the_cli_apply_plan_command(applied: list[argparse.Namespace]) -> None:
     assert mesh_cli.main(["pipeline", "p.json", "w.json", "--ai-safe"]) == 7
     assert [(a.command, a.plan_path, a.ai_safe) for a in applied] == [("apply-plan", "p.json", True)]
 
 
+@pytest.mark.fast
 def test_wizard_applies_with_the_cli_apply_plan_command(applied: list[argparse.Namespace]) -> None:
     argv = ["wizard", "new-puzzle", "--scene", "scenes/s.json", "--plan", "w.json", "--run"]
     assert mesh_cli.main(argv) == 7
     assert [a.plan_path for a in applied] == ["w.json"]
 
 
+@pytest.mark.fast
 def test_a_wizard_macro_applies_with_the_cli_apply_plan_command(applied: list[argparse.Namespace], tmp_path: Path) -> None:
     (tmp_path / "config.json").write_text(json.dumps({"wizard_macros": {"m": {
         "wizard": "new-puzzle", "inputs": {"scene": "scenes/s.json", "plan": "m.json", "apply": True}}}}), encoding="utf-8")
@@ -53,6 +54,7 @@ def test_a_wizard_macro_applies_with_the_cli_apply_plan_command(applied: list[ar
     assert [a.plan_path for a in applied] == ["m.json"]
 
 
+@pytest.mark.fast
 def test_assist_passes_a_handler_that_never_applies(applied: list[argparse.Namespace], monkeypatch: pytest.MonkeyPatch,
                                                     capsys: pytest.CaptureFixture[str]) -> None:
     def triage(args: argparse.Namespace) -> int:
@@ -66,6 +68,7 @@ def test_assist_passes_a_handler_that_never_applies(applied: list[argparse.Names
     assert applied == [] and "mesh assist can't apply fixes yet" in capsys.readouterr().out  # (owner, 2026-12-22)
 
 
+@pytest.mark.fast
 def test_a_preset_runs_its_steps_through_the_cli(applied: list[argparse.Namespace], monkeypatch: pytest.MonkeyPatch,
                                                  capsys: pytest.CaptureFixture[str]) -> None:
     def fails_second_step(argv: list[str]) -> str:
@@ -84,6 +87,7 @@ def test_a_preset_runs_its_steps_through_the_cli(applied: list[argparse.Namespac
     assert "Mesh Workflow Recipes" in out and "[PIPELINE] preset -> FAILED" in out
 
 
+@pytest.mark.integration  # (builds the whole command parser)
 def test_snapshot_and_dist_describe_the_cli_parser(applied: list[argparse.Namespace], monkeypatch: pytest.MonkeyPatch) -> None:
     assert mesh_cli.main(["cli-snapshot", "--out", "snap.json"]) == 0
     assert {"dist", "cli-snapshot", "play"} <= json.loads(Path("snap.json").read_text(encoding="utf-8"))["subcommands"].keys()
@@ -94,6 +98,7 @@ def test_snapshot_and_dist_describe_the_cli_parser(applied: list[argparse.Namesp
     assert parsers[0].parse_args(["play"]).command == "play"
 
 
+@pytest.mark.integration  # (builds the whole command parser)
 def test_docs_pages_documents_the_cli_parser(applied: list[argparse.Namespace], monkeypatch: pytest.MonkeyPatch,
                                              capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(sys, "argv", ["docs_pages", "--json"])
@@ -103,6 +108,7 @@ def test_docs_pages_documents_the_cli_parser(applied: list[argparse.Namespace], 
     assert "## `mesh cli-snapshot`" in json.loads(capsys.readouterr().out)["commands.md"]
 
 
+@pytest.mark.fast
 def test_without_the_cli_a_handler_says_what_it_needs(applied: list[argparse.Namespace]) -> None:
     with pytest.raises(ValueError, match="apply-plan handler"):
         plan_apply.apply_plan(plan_path="p.json")

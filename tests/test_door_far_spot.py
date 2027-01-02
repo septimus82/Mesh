@@ -20,8 +20,6 @@ from engine.project_scaffold import create_project
 from engine.studio import Studio
 from engine.studio_project import Project
 
-pytestmark = pytest.mark.fast
-
 
 def _project(root: Path, template: str) -> Project:
     create_project(root, "Game", template_id=template)
@@ -45,6 +43,7 @@ def _player_can_stand(project: Project, room: str, at: tuple[float, float]) -> b
     return any(world.stand(fx, fy, z, *NAV_HALF) is not None for z, _s in world.heights_at(fx, fy))
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_add_door_to_the_cottage_puts_the_door_and_its_arrival_spot_on_the_floor(tmp_path: Path) -> None:
     project = _project(tmp_path / "game", "hd2d_rpg")
     studio: Any = SimpleNamespace(project=project, hd2d=SimpleNamespace(floor_arrival=lambda at, up: at), _say=lambda *a, **k: None,
@@ -65,6 +64,7 @@ def _room(tmp_path: Path, wall_at: tuple[int, int] | None = None) -> Project:
     return project
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_a_guess_that_is_good_stays_exactly_where_it_was(tmp_path: Path) -> None:
     project = _room(tmp_path)
     scene = project.scene("cellar")
@@ -82,6 +82,7 @@ def _walled(scene: dict[str, Any], around: tuple[float, float], ring: int) -> di
                                                         for i, (a, b) in enumerate(cells))]}
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_a_guess_in_a_wall_moves_to_the_nearest_spot(tmp_path: Path) -> None:
     project = _room(tmp_path)
     scene = project.scene("cellar")
@@ -92,6 +93,7 @@ def test_a_guess_in_a_wall_moves_to_the_nearest_spot(tmp_path: Path) -> None:
     assert spot != guess and abs(spot[0] - guess[0]) + abs(spot[1] - guess[1]) <= 96.0, spot
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_a_player_who_starts_shut_in_on_purpose_still_gets_the_usual_guess_and_nothing_good_is_refused_for_being_out_of_reach(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A cell, a boat or a lever: the player starts walled in, yet the usual guess (on good ground outside) stays; when the guess
@@ -112,6 +114,7 @@ def test_a_player_who_starts_shut_in_on_purpose_still_gets_the_usual_guess_and_n
     assert ops._door_spot(open_room, "Cellar") != guess
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_a_room_with_no_spot_that_holds_the_player_is_refused(tmp_path: Path) -> None:
     project = _room(tmp_path)
     scene = project.scene("cellar")
@@ -125,6 +128,7 @@ def test_a_room_with_no_spot_that_holds_the_player_is_refused(tmp_path: Path) ->
         ops._door_spot(full, "Cellar")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_the_ai_and_command_line_path_gets_the_same_guess(tmp_path: Path) -> None:
     project = _room(tmp_path)
     authoring.apply(project, [{"op": "link_rooms", "key_a": project.start_key(), "at_a": [200.0, 240.0], "key_b": "cellar"}])
@@ -138,6 +142,7 @@ def _apart(points: list[tuple[float, float]], what: str) -> None:
             assert abs(a[0] - b[0]) >= 64.0 or abs(a[1] - b[1]) >= 64.0, (what, a, b)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_doors_made_without_a_place_into_one_room_stand_and_arrive_apart_and_off_the_players_start(tmp_path: Path) -> None:
     """Studio never says where the far door goes: three doors into one room must not stack on one spot, nor on the player's start."""
     project = _room(tmp_path)
@@ -156,6 +161,7 @@ def test_doors_made_without_a_place_into_one_room_stand_and_arrive_apart_and_off
         _apart([door, *arrivals], "a door and an arrival spot")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_the_cottages_new_door_leaves_the_front_doors_arrival_spot_alone(tmp_path: Path) -> None:
     project = _project(tmp_path / "game", "hd2d_rpg")
     project.current = "start"
@@ -176,6 +182,7 @@ def _wall(i: int, x: float, y: float) -> dict[str, Any]:
     return {"id": f"x{i}", "name": "Wall", "x": x, "y": y, "solid": True, "sprite": "assets/sprites/starter_sign.png"}
 
 
+@pytest.mark.integration  # (a project scaffolded on disk)
 def test_a_spot_the_player_cannot_walk_to_is_passed_over_for_the_door_and_for_its_arrival_spot(tmp_path: Path) -> None:
     """(Each fails if the walk always says 'reachable', or if the door's arrival spot is left out of it.) The guess itself is
     walled, so the nearest good ground is, first, a pocket of floor shut in by walls round it, and then, second, ground

@@ -67,7 +67,7 @@ def _quest(project: Project, qid: str = "wolf") -> dict[str, Any]:
 
 
 # --- the operation ------------------------------------------------------------------------------------------------------
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_what_finishes_a_step_is_one_thing_and_replaces_what_did(project: Project) -> None:
     project.set_step_done("wolf", "bring", defeated="Bear")
     assert _quest(project)["stages"][1] == {"id": "bring", "title": "Bring the pelts", "text": "Five.",
@@ -86,7 +86,7 @@ def test_what_finishes_a_step_is_one_thing_and_replaces_what_did(project: Projec
     assert _quest(project) == WOLF
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_letting_go_of_the_start_never_makes_the_game_start_the_quest(project: Project) -> None:
     project.set_step_done("wolf", "start")
     assert "start_on_event" not in _quest(project)["stages"][0] and _quest(project)["auto_start"] is False
@@ -100,7 +100,7 @@ def test_letting_go_of_the_start_never_makes_the_game_start_the_quest(project: P
     assert _quest(project)["auto_start"] is True, "one that starts with the game goes on doing so"
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @pytest.mark.parametrize("step, how, words", [
     ("bring", {"defeated": "Wolf", "flags": ["x"]}, "finished by one thing"), ("start", {"defeated": "Wolf"}, "starts with an answer"),
     ("start", {"flags": "x"}, "starts with an answer"), ("nothing", {}, "no step 'nothing'. Its steps: 'Beat the wolf'"),
@@ -111,7 +111,7 @@ def test_what_cant_finish_a_step_is_refused_in_words(project: Project, step: str
     assert _quest(project) == WOLF
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @pytest.mark.parametrize("own", [
     {"complete_on": "entered_zone"}, {"complete_on": {"type": "dialogue_choice", "payload": {"choice_id": "yes", "entity": "Hunter"}}},
     {"complete_when": {"type": "died", "payload": {"name": "Wolf", "room": "x"}}}, {"requirements": {"counters": {"pelts": 5}}},
@@ -127,14 +127,14 @@ def test_a_step_finished_another_way_is_named_and_never_replaced(project: Projec
     assert project.data[QUESTS] == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_two_steps_of_one_title_are_never_mixed_up(project: Project) -> None:
     project.data[QUESTS]["quests"][0]["stages"] = [{"title": "Go"}, {"title": "Go"}]
     with pytest.raises(ops.OpError, match="2 steps of 'Wolf Pelts' are called 'Go'"):
         project.set_step_done("wolf", "Go", defeated="Wolf")
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_an_answer_that_only_finishes_a_step_starts_nothing(project: Project) -> None:
     project.set_step_done("wolf", "start")
     assert "waits for an answer nobody gives any more, in its step 'Bring the pelts'" in project.quest_warnings("wolf")[1]
@@ -144,7 +144,7 @@ def test_an_answer_that_only_finishes_a_step_starts_nothing(project: Project) ->
     assert project.quest_warnings() == []
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @pytest.mark.parametrize("title", ["Start", "start!", "START"])
 def test_a_step_called_start_is_a_step_like_any_other(project: Project, title: str) -> None:
     quest = project.add_quest("Errand", steps=[title, "Go"])
@@ -157,7 +157,7 @@ def test_a_step_called_start_is_a_step_like_any_other(project: Project, title: s
     assert ops.done_of(_quest(project, quest)["stages"][0]) == ("defeated", "Wolf")
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_a_step_whose_id_is_start_in_the_file_is_never_taken_for_the_quests_start(project: Project) -> None:
     project.data[QUESTS]["quests"][0]["stages"][1]["id"] = "start"
     before = copy.deepcopy(project.data[QUESTS])
@@ -167,13 +167,13 @@ def test_a_step_whose_id_is_start_in_the_file_is_never_taken_for_the_quests_star
     assert project.data[QUESTS] == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_a_defeat_of_somebody_who_isnt_there_is_said(project: Project) -> None:
     done = authoring.apply(project, [{"op": "set_step_done", "quest": "wolf", "step": "bring", "defeated": "Bear"}])
     assert "Nobody called 'Bear' can be defeated in any room yet: somebody of that name needs Health." in done["warnings"]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_a_proposal_of_a_new_quest_says_all_of_it(project: Project) -> None:
     before = copy.deepcopy(project.all_documents())
     project.add_quest("Bread", steps=[{"title": "Beat him", "text": "He is strong."}, "Ask", {"title": "Wait", "toast": "Hm"}], gold=7, xp=2,
@@ -189,7 +189,7 @@ def test_a_proposal_of_a_new_quest_says_all_of_it(project: Project) -> None:
         "'Bread': flags at the end {\"bread_done\": true}"], said
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_an_ai_finishes_a_step_with_a_defeat_and_hears_what_it_did(project: Project) -> None:
     project.notices = ["said long ago"]
     done = authoring.apply(project, [{"op": "set_step_done", "quest": "wolf", "step": "bring", "defeated": "Wolf"}])
@@ -199,7 +199,7 @@ def test_an_ai_finishes_a_step_with_a_defeat_and_hears_what_it_did(project: Proj
     assert len(said) == 1 and "'Bring the pelts', 'Wait' of the quest 'Wolf Pelts' are gone" in said[0]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_a_person_taken_away_leaves_a_quest_that_waits_for_nobody_and_it_is_said(project: Project) -> None:
     project.set_step_done("wolf", "bring")
     room = project.current
@@ -207,7 +207,7 @@ def test_a_person_taken_away_leaves_a_quest_that_waits_for_nobody_and_it_is_said
     assert said == ["The quest 'Wolf Pelts' waits for an answer nobody gives any more, to start: choose another."]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @pytest.mark.parametrize("by_hand", [False, True])
 def test_an_answer_copied_with_its_id_can_be_made_its_own(project: Project, by_hand: bool) -> None:
     if by_hand:
@@ -224,7 +224,7 @@ def test_an_answer_copied_with_its_id_can_be_made_its_own(project: Project, by_h
     assert len(said) == 1 and "'Wolf Pelts' still waits for" in said[0] and "Hunter (answer 'I'll help')" in said[0]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_unlinking_an_answer_two_people_share_says_that_the_other_ends_too(project: Project) -> None:
     project.edit_scene(lambda s: {**s, "entities": [*s["entities"], _person("miller", {"text": "Me too", "id": "wolf_start"})]})
     project.link_answer("miller", "a", 0, None)
@@ -233,7 +233,7 @@ def test_unlinking_an_answer_two_people_share_says_that_the_other_ends_too(proje
     assert "Hunter (answer 'I'll help') had the same id, so it does nothing for the quest any more either." in said[0]
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 def test_every_answer_is_found_with_its_place(project: Project) -> None:
     room = project.current
     found = [(a["room"], a["entity_id"], a["who"], a["node_id"], a["index"], a["text"], a["id"]) for a in project.conversation_answers()]
@@ -263,7 +263,7 @@ def _views(panel: rows.Panel, step: Any) -> None:
     panel.build()
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 @pytest.mark.parametrize("form", ["list", "object"])
 @pytest.mark.parametrize("value", ODD, ids=[repr(v)[:28] for v in ODD])
@@ -322,7 +322,7 @@ def test_every_button_and_box_of_a_quest_works_or_says_why_not(panel: rows.Panel
         project._redo.clear()
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_a_quests_file_that_cant_be_read_is_said_and_never_written_over(game: Path, panel: rows.Panel) -> None:
     file = game / QUESTS
@@ -347,7 +347,7 @@ def _click(panel: rows.Panel, text: str) -> None:
     next(act for found, act in panel.buttons if found == text)()
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_a_start_made_by_hand_keeps_its_step_first(panel: rows.Panel) -> None:
     panel.project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
@@ -360,7 +360,7 @@ def test_a_start_made_by_hand_keeps_its_step_first(panel: rows.Panel) -> None:
     assert words in panel.words and panel.project.data[QUESTS] == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_nobody_is_said_to_be_nowhere_while_a_room_cant_be_read(panel: rows.Panel, monkeypatch: pytest.MonkeyPatch) -> None:
     panel.project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
@@ -377,7 +377,7 @@ def test_nobody_is_said_to_be_nowhere_while_a_room_cant_be_read(panel: rows.Pane
         assert any("nobody gives any more" in t for t in panel.words) != bool(broken)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_an_item_as_pay_is_spoken_of_only_where_an_answer_ends_the_quest(panel: rows.Panel) -> None:
     panel.project.data[QUESTS] = {"quests": [copy.deepcopy(WOLF)]}
@@ -389,7 +389,7 @@ def test_an_item_as_pay_is_spoken_of_only_where_an_answer_ends_the_quest(panel: 
     assert any(t.startswith("An item too?") for t in panel.words)
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_two_quests_of_one_title_are_told_apart_and_an_answer_says_what_it_gives_up(panel: rows.Panel) -> None:
     project = panel.project
@@ -405,7 +405,7 @@ def test_two_quests_of_one_title_are_told_apart_and_an_answer_says_what_it_gives
     assert {words for words, _name in panel.studio.quest_forms.flag_words()} >= {"Bread (bread) is started", "Bread (bread_2) is finished"}
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_what_finishes_a_step_is_changed_from_one_kind_to_another_in_one_undo_step(panel: rows.Panel) -> None:
     project, forms = panel.project, panel.studio.quest_forms
@@ -436,7 +436,7 @@ def test_what_finishes_a_step_is_changed_from_one_kind_to_another_in_one_undo_st
     assert _quest(project) == WOLF
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_an_answer_shared_with_another_person_is_asked_about_first(panel: rows.Panel) -> None:
     project, forms = panel.project, panel.studio.quest_forms
@@ -461,7 +461,7 @@ def test_an_answer_shared_with_another_person_is_asked_about_first(panel: rows.P
     assert project.data[QUESTS] == before
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_a_packs_quests_are_shown_and_not_changed(game: Path, panel: rows.Panel) -> None:
     folder = game / "packs" / "harbour" / "assets" / "data"
@@ -481,7 +481,7 @@ def test_a_packs_quests_are_shown_and_not_changed(game: Path, panel: rows.Panel)
             empty.rmdir()
 
 
-@pytest.mark.fast
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's quest forms))
 @needs_gui
 def test_things_of_one_long_name_and_flags_a_quest_sets_are_told_apart(panel: rows.Panel) -> None:
     from engine.project_data import ITEMS

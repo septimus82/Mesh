@@ -12,8 +12,6 @@ import pytest
 import engine.project_ops as ops
 from engine.sound_emitters import library, sound_problem
 
-pytestmark = pytest.mark.fast
-
 STREAM = "assets/ambience/stream_loop.wav"
 
 
@@ -26,6 +24,7 @@ def _sound(scene: dict, **fields: object) -> tuple[dict, str]:
     return ops.set_sound_emitter(scene, eid, **fields), eid
 
 
+@pytest.mark.fast
 def test_a_sound_emitter_is_an_object_with_checked_settings() -> None:
     scene, eid = _sound(_room())
     entity = ops.find_entity(scene, eid)
@@ -44,6 +43,7 @@ def test_a_sound_emitter_is_an_object_with_checked_settings() -> None:
         ops.set_behaviour_param(scene, eid, "SoundEmitter", "volume", 5)
 
 
+@pytest.mark.fast
 def test_a_hand_edited_emitter_the_game_cant_use_says_why() -> None:
     scene, eid = _sound(_room(), sound=STREAM)
     ops.find_entity(scene, eid)["behaviour_config"]["SoundEmitter"]["radius"] = -4
@@ -51,6 +51,7 @@ def test_a_hand_edited_emitter_the_game_cant_use_says_why() -> None:
     assert "radius" in got["error"] and got["volume"] == 0.8
 
 
+@pytest.mark.fast
 def test_rain_strengths_keep_the_rooms_other_weather() -> None:
     scene = ops.set_particles(_room(), [{"preset": "wind", "count": 200}])
     assert ops.rain_strength(scene) == "off"
@@ -65,6 +66,7 @@ def test_rain_strengths_keep_the_rooms_other_weather() -> None:
         ops.set_rain(scene, "drizzle")
 
 
+@pytest.mark.fast
 def test_weather_sounds_are_set_and_removed() -> None:
     scene = ops.set_weather_sounds(_room(), rain="assets/ambience/rain_loop.wav", rain_volume=0.4)
     assert scene["settings"]["weather_sounds"] == {"rain": "assets/ambience/rain_loop.wav", "rain_volume": 0.4}
@@ -75,12 +77,14 @@ def test_weather_sounds_are_set_and_removed() -> None:
         ops.set_weather_sounds(scene, rain="assets/ambience/rain_loop.wav", rain_volume=4)
 
 
+@pytest.mark.fast
 def test_the_library_is_wav_loops_this_computer_can_play() -> None:
     names = [p.name for p in library()]
     assert names == ["birds_loop.wav", "forest_loop.wav", "rain_loop.wav", "stream_loop.wav", "wind_loop.wav"]
     assert all(sound_problem(p) is None for p in library())
 
 
+@pytest.mark.integration  # (a bad .ogg is decoded: loads the audio library, 10 s on CI)
 def test_sound_files_are_checked_before_they_are_used(tmp_path: Path) -> None:
     (tmp_path / "empty.wav").write_bytes(b"")
     (tmp_path / "words.ogg").write_text("not a sound", encoding="utf-8")
@@ -91,6 +95,7 @@ def test_sound_files_are_checked_before_they_are_used(tmp_path: Path) -> None:
     assert "can't play words.ogg" in sound_problem(tmp_path / "words.ogg")
 
 
+@pytest.mark.fast
 def test_a_project_imports_a_sound_once_and_lists_its_sounds(tmp_path: Path) -> None:
     from engine.studio_project import Project
 
@@ -113,6 +118,7 @@ def test_a_project_imports_a_sound_once_and_lists_its_sounds(tmp_path: Path) -> 
         project.import_sound(tmp_path / "bad.wav")
 
 
+@pytest.mark.fast
 def test_the_export_finds_a_rooms_sounds(tmp_path: Path) -> None:
     from engine.tooling.asset_manifest import _extract_refs_from_scene
 
@@ -124,6 +130,7 @@ def test_the_export_finds_a_rooms_sounds(tmp_path: Path) -> None:
     assert refs["assets/ambience/wind_loop.wav"] == "settings.weather_sounds.wind"
 
 
+@pytest.mark.fast
 def test_the_scene_loader_accepts_a_sound_emitter(tmp_path: Path) -> None:
     from engine.scene_loader import SceneLoader
 
