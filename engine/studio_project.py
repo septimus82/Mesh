@@ -31,6 +31,7 @@ from engine import project_ops as ops
 from engine.entity_naming import game_name, shown_name
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
+from engine.paths import project_content_roots
 from engine.player_identity import is_player_payload, primary_player_payload
 from engine.prefabs import with_prefab
 from engine.project_save import SaveError, refused, save_documents
@@ -514,6 +515,16 @@ class Project:
                 docs.append((rel, doc))
         hits = [(label, project_name_uses.found_in(doc, names)) for label, doc in docs]
         files, files_unread = project_name_uses.in_files(self.root, names, skip)
+        here = self.root.resolve()
+        try:
+            shared = [r for r in project_content_roots(self.root) if r.resolve() != here and here not in r.resolve().parents]
+        except (OSError, ValueError):
+            shared = []
+        for other in shared:  # (content folders outside the project, shared with others: a use there counts if it can be read)
+            more, bad = project_name_uses.in_files(other, names, set())
+            for key, found in more.items():
+                files.setdefault(key, []).extend(f"{other.name}/{rel}" for rel in found)
+            files_unread += [f"{other.name}/{rel}" for rel in bad]
         used = [label for label, found in hits if old in found] + files.get(old, [])
         clash = others or any(fresh in found for _label, found in hits) or bool(files.get(fresh))
         unread += files_unread

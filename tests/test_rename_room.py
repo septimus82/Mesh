@@ -79,7 +79,7 @@ def test_a_door_something_uses_keeps_its_old_name_and_says_so(root: Path) -> Non
     assert done["ok"], done
     door = next(e for e in _room(root, start)["entities"] if e.get("tag") == "door")
     assert (door["name"], door["mesh_name"]) == ("Door to Old Harbour", "Door to Harbour")
-    assert "main.py still call it 'Door to Harbour'" in " ".join(done["warnings"])
+    assert "main.py goes on finding it as 'Door to Harbour'" in " ".join(done["warnings"])
 
 
 def test_an_empty_or_duplicate_name_is_refused_and_nothing_is_written(root: Path) -> None:

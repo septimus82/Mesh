@@ -286,3 +286,15 @@ def test_studios_name_box_keeps_what_is_used_and_says_so(root: Path) -> None:
     entity = next(e for e in project.scene()["entities"] if e["id"] == pid)
     assert (entity["name"], entity["mesh_name"]) == ("Mira", old)
     assert said and "Players see 'Mira'" in said[0] and "main.py" in said[0]
+
+
+def test_a_use_in_a_content_folder_outside_the_project_counts(root: Path, tmp_path: Path) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    config = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    config["content_roots"] = [str(shared)]
+    (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    pid, old = _placed(root)
+    (shared / "quests.json").write_text(json.dumps({"hunt": {"who": old}}), encoding="utf-8")
+    done = _rename(root, pid, "Mira")
+    assert _entity(root, pid)["mesh_name"] == old and "shared/quests.json" in " ".join(done["warnings"]), done
