@@ -155,13 +155,15 @@ def plan(owner: Any, window: BehaviourWindow, here: tuple[float, float], z: floa
             return [centre(t) for t in path[1:-1]] + [home] if tol is None else [centre(t) for t in path[1:]]
 
         search = Search(owner, _sig(window), grid.world_to_tile(here[0] * PX, here[1] * PX), neighbours2,
-                        lambda n: abs(n[0] - goal[0]) + abs(n[1] - goal[1]), lambda n: (n[0], n[1]) == goal if tol is None else math.dist(centre(n), home) <= tol, waypoints2,
+                        lambda n: abs(n[0] - goal[0]) + abs(n[1] - goal[1]),
+                        lambda n: (n[0], n[1]) == goal if tol is None else math.dist(centre(n), home) <= tol, waypoints2,
                         lambda: alive(owner.entity))
     return planner_of(window).submit(search)
 
 
-def poll(window: BehaviourWindow, search: Search, dt: float = 1 / 60) -> str:
-    """The state of ``search`` after this update's share of work (see Planner.poll): at most WORK_PER_FRAME, from the room's store."""
+def poll(window: BehaviourWindow, search: Search, dt: float = 1 / 60, limit: float | None = WORK_PER_FRAME) -> str:
+    """The state of ``search`` after this update's share of work (see Planner.poll): at most WORK_PER_FRAME (the way home; a chase's
+    way round: none, it takes its turn of the room's store), from the room's store."""
     planner = planner_of(window)
     planner.tick(search.owner, dt)
-    return planner.poll(search, _sig(window), WORK_PER_FRAME)
+    return planner.poll(search, _sig(window), limit)

@@ -402,6 +402,11 @@ class PatternAttacker(Behaviour):
         if self.target is not None:
             self._face(cardinal(there[0] - me[0], there[1] - me[1]))
 
+    def _plan_home(self, here: tuple[float, float]) -> Search | None:
+        """Ask the room for the way home from ``here``, round the room's solid things too (not itself)."""
+        solids = getattr(self.window.scene_controller, "solid_sprites", None)
+        return plan(self, self.window, here, elevation_of(self.entity), self.home, self._home_z, solids=solids, skip=(self.entity,))
+
     def _plan_round(self, me: tuple[float, float], goal: tuple[float, float], stop: float) -> Search | None:
         """Ask the room for a way to within ``stop`` of ``goal`` (the target), round what is in the way: the room's own solid things too
         (the target and itself, and anyone who walks, are not in it), and inside its leash."""
@@ -418,7 +423,7 @@ class PatternAttacker(Behaviour):
         way = self._round
         way.age += dt
         if way.search is not None:
-            state = poll(self.window, way.search, dt)
+            state = poll(self.window, way.search, dt, None)
             if state == "found":
                 way.route, way.search, way.held, way.age = way.search.route, None, 0.0, 0.0
             elif state == "stale":  # (the room changed under it: ask again)
@@ -542,7 +547,7 @@ class PatternAttacker(Behaviour):
             if state == "found":
                 way.route, way.search = way.search.route, None
             elif state == "stale":  # (the room changed under it: ask again)
-                way.search = plan(self, self.window, me, elevation_of(self.entity), self.home, self._home_z)
+                way.search = self._plan_home(me)
                 return 0.0, 0.0
             elif state != "searching":  # none, or cancelled: no way home
                 way.search, way.standing = None, 0.0
@@ -566,7 +571,7 @@ class PatternAttacker(Behaviour):
                 way.held = 0.0
                 way.tries += 1
                 way.route = []
-                way.search = plan(self, self.window, now, elevation_of(self.entity), self.home, self._home_z) if way.tries <= TRIES else None
+                way.search = self._plan_home(now) if way.tries <= TRIES else None
                 if way.search is None:
                     way.standing = 0.0  # (no way: it stands, and its home is here after a while)
                 return 0.0, 0.0
