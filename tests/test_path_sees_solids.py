@@ -234,13 +234,13 @@ def test_a_point_nobody_can_reach_is_said_once_and_asked_for_less_and_less(monke
     world = _room()
     ring = [_crate(10.0 + dx, 10.0 + dy) for dx in (-1.0, 0.0, 1.0) for dy in (-1.0, 0.0, 1.0) if dx or dy]
     who, said, asked = _walker(4.0, 4.0), [], []
-    plan = World.path
+    plan = World.path_search
 
     def counted(self: World, *args: Any, **kwargs: Any) -> Any:
         asked.append(1)
         return plan(self, *args, **kwargs)
 
-    monkeypatch.setattr(World, "path", counted)
+    monkeypatch.setattr(World, "path_search", counted)
     route = FloorRoute([(10.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0, on_stuck=lambda body, point: said.append(point))
     for _ in range(20 * 30):
         route.update(world, who, 1 / 20, [*ring, who], sweep=move)
@@ -283,9 +283,9 @@ def test_an_ordinary_doorway_is_walked_through_at_every_offset_to_the_grid_both_
     out = world.path((door, 11.6, 0.0), (door, 15.0, 0.0), niche, half=(0.297, 0.1875))
     assert out and _walk(world, _walker(door, 11.6), out, niche) < 0.1, "out of a niche"
     who = _walker(door, 12.0)
-    route = FloorRoute([(door * PX, 16.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    walking = FloorRoute([(door * PX, 16.0 * PX, 0.0)], speed=60.0, wait=0.0)
     for _ in range(400):
-        route.update(world, who, 1 / 20, [*solids, who], sweep=move)
+        walking.update(world, who, 1 / 20, [*solids, who], sweep=move)
     assert math.dist(_feet(who), (door, 16.0)) < 0.1, "walked out of the doorway by FloorRoute"
 
 
@@ -331,13 +331,13 @@ def test_a_point_with_no_way_is_asked_for_again_when_a_structure_of_the_model_ch
     """A gate of the model opens or moves (its pose, ``World.layout``): not only solid sprites change what has a way."""
     world = _room()
     ring = [_crate(10.0 + dx, 10.0 + dy) for dx in (-1.0, 0.0, 1.0) for dy in (-1.0, 0.0, 1.0) if dx or dy]
-    who, asked, plan = _walker(4.0, 4.0), [], World.path
+    who, asked, plan = _walker(4.0, 4.0), [], World.path_search
 
     def counted(self: World, *args: Any, **kwargs: Any) -> Any:
         asked.append(1)
         return plan(self, *args, **kwargs)
 
-    monkeypatch.setattr(World, "path", counted)
+    monkeypatch.setattr(World, "path_search", counted)
     route = FloorRoute([(10.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0)
     for _ in range(20 * 20):
         route.update(world, who, 1 / 20, [*ring, who], sweep=move)
@@ -349,3 +349,123 @@ def test_a_point_with_no_way_is_asked_for_again_when_a_structure_of_the_model_ch
     for _ in range(20 * 2):
         route.update(world, who, 1 / 20, [*ring, who], sweep=move)
     assert len(asked) > before, "asked for again within two seconds, not when the wait of seconds was over"
+
+
+# ---- the room's store of checks: long and hopeless searches are spread over updates, the walker standing meanwhile -------------
+
+
+def _big_room() -> World:
+    world = World(parse_hd2d({"ground": {"to": [2048, 1536]}}), {})  # 64 x 48 m
+    world.path((1.0, 1.0, 0.0), (2.0, 1.0, 0.0))  # (the navigation grid is made once: not what these count)
+    return world
+
+
+def _ringed(x: float, y: float) -> list[SimpleNamespace]:
+    return [_crate(x + dx, y + dy) for dx in (-1.0, 0.0, 1.0) for dy in (-1.0, 0.0, 1.0) if dx or dy]
+
+
+class _Counting:
+    """World.stand calls, per update (the unit the room's store is spent in)."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.calls, original = 0, World.stand
+
+        def counted(world: World, *args: Any, **kwargs: Any) -> Any:
+            self.calls += 1
+            return original(world, *args, **kwargs)
+
+        monkeypatch.setattr(World, "stand", counted)
+
+
+def _walk_to(world: World, who: SimpleNamespace, goal: tuple[float, float], solids: list[Any], dt: float = 1 / 60) -> FloorRoute:
+    route = FloorRoute([(goal[0] * PX, goal[1] * PX, 0.0)], speed=60.0, wait=0.0)
+    route.update(world, who, dt, [*solids, who], sweep=move)
+    return route
+
+
+def test_a_hopeless_search_is_spread_and_no_update_costs_more_than_the_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.hd2d.search import STORE_MAX, STORE_RATE
+
+    world, who, count = _big_room(), _walker(1.0, 1.0), _Counting(monkeypatch)
+    solids = _ringed(50.0, 30.0)
+    said: list[Any] = []
+    route = FloorRoute([(50.0 * PX, 30.0 * PX, 0.0)], speed=60.0, wait=0.0, on_stuck=lambda body, point: said.append(point))
+    most, updates, start = 0, 0, _feet(who)
+    while not said and updates < 1200:
+        before = count.calls
+        route.update(world, who, 1 / 60, [*solids, who], sweep=move)
+        most, updates = max(most, count.calls - before), updates + 1
+        assert not said or _feet(who) == start, "it stands while the way is looked for"
+    assert said, "in the end there is no way, said once"
+    assert most <= STORE_MAX + 300, most  # (one expansion over at most, paid back from the next fill)
+    assert updates > 60, f"{updates} updates: a hopeless search is spread (about {98000 / STORE_RATE:.1f} s of game time)"
+    assert all(_feet(who) == start for _ in (0,)), "and it has not moved"
+
+
+def test_an_ordinary_way_is_found_in_the_update_that_asks_after_a_quiet_second() -> None:
+    world, who = _big_room(), _walker(10.0, 10.0)
+    world.planner().store = 0.0  # (something has just spent it all)
+    idle, ticker = _walker(1.0, 1.0), FloorRoute([(2.0 * PX, 1.0 * PX, 0.0)], speed=60.0, wait=5.0)
+    for _ in range(60):  # (a quiet second: somebody updated, nobody searched)
+        ticker.update(world, idle, 1 / 60, [idle], sweep=move)
+    route = _walk_to(world, who, (30.0, 10.0), [])  # (20 m)
+    assert route.path, "found in the first update"
+
+
+def test_four_hopeless_searches_do_not_hold_up_an_ordinary_one_for_long() -> None:
+    world = _big_room()
+    hopeless = [(_walker(1.0 + k, 1.0), FloorRoute([(50.0 * PX, (30.0 + 4 * k) * PX, 0.0)], speed=60.0, wait=0.0)) for k in range(4)]
+    solids = [s for k in range(4) for s in _ringed(50.0, 30.0 + 4 * k)]
+    ordinary, ride = _walker(10.0, 10.0), FloorRoute([(30.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    world.planner().store = 0.0
+    for tick in range(600):
+        for who, route in hopeless:
+            route.update(world, who, 1 / 60, [*solids, who], sweep=move)
+        ride.update(world, ordinary, 1 / 60, [*solids, ordinary], sweep=move)
+        if ride.path:
+            break
+    assert ride.path and tick <= 40, f"the ordinary way took {tick} updates ({tick / 60:.2f} s at 60 Hz) behind four hopeless ones"
+
+
+@pytest.mark.parametrize("dt", [1 / 60, 1 / 20])
+def test_a_long_way_starts_at_the_same_game_time_at_60_and_at_20_hz(dt: float) -> None:
+    """A way of about 58,000 checks across the 64 x 48 m room: its walker starts when the store has paid for it, at the same game
+    time (within one update of 20 Hz) whatever the update rate."""
+    world, who = _big_room(), _walker(1.0, 2.0)
+    route = FloorRoute([(60.0 * PX, 44.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    updates = 0
+    while not route.path and updates < 1000:
+        route.update(world, who, dt, [who], sweep=move)
+        updates += 1
+    assert route.path
+    seconds = updates * dt
+    assert abs(seconds - 1.7) <= 0.2, f"{seconds:.2f} s at {1 / dt:.0f} Hz"
+
+
+def test_a_search_whose_walker_is_removed_is_dropped_by_the_room() -> None:
+    world, solids = _big_room(), _ringed(50.0, 30.0)
+    gone, gone_route = _walker(1.0, 1.0), FloorRoute([(50.0 * PX, 30.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    other, other_route = _walker(5.0, 5.0), FloorRoute([(6.0 * PX, 5.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    for _ in range(3):
+        gone_route.update(world, gone, 1 / 60, [*solids, gone], sweep=move)
+        other_route.update(world, other, 1 / 60, [other], sweep=move)
+    assert gone_route._search is not None and world.planner().queue
+    for _ in range(200):  # (removed: only the other one is updated)
+        other_route.update(world, other, 1 / 60, [other], sweep=move)
+    assert world.planner().queue == []
+
+
+def test_a_walker_taken_to_another_room_or_a_game_loaded_in_mid_search_leaves_nothing_behind() -> None:
+    first, solids = _big_room(), _ringed(50.0, 30.0)
+    who, route = _walker(1.0, 1.0), FloorRoute([(50.0 * PX, 30.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    for _ in range(5):
+        route.update(first, who, 1 / 60, [*solids, who], sweep=move)
+    started = route._search
+    assert started is not None and started.state == "searching"
+    second = _big_room()  # (another room: a saved game loaded, a door taken)
+    for _ in range(2):  # (the first update finds its old search is not this room's, the next asks again)
+        route.update(second, who, 1 / 60, [*solids, who], sweep=move)
+    assert route._search is not started and [s for s in second.planner().queue] == [route._search], "a search of its own, in its own room"
+    loaded, loaded_route = _big_room(), FloorRoute([(30.0 * PX, 30.0 * PX, 0.0)], speed=60.0, wait=0.0)  # (the loaded game's walker)
+    loaded_route.update(loaded, _walker(10.0, 30.0), 1 / 60, [], sweep=move)
+    assert loaded_route.path and loaded.planner().queue == [], "a fresh one: nothing of the old search"

@@ -330,7 +330,8 @@ without a line here.
   between points or to the target (no way found round a wall or over stairs elsewhere: `FloorRoute` does that, and its
   route goes round the room's solid things too (a crate, a pipe, a blocking water surface: not the player or anyone with a walking behaviour: those move), as it
   finds them when it plans; a gap between solid things must be about 0.4 m wider than the character's feet to be found
-  always, 1 m is enough for a person), so a
+  always, 1 m is enough for a person; and a walker stands for a moment while a very long way is looked for: the room
+  spreads such a search over updates), so a
   point it can't reach, or a target on another floor, holds it against what is in the way or under it (`Wander` gives up and
   strolls elsewhere). So a `FollowTarget` companion does not find its way round a house: it slides along what is in its
   way and waits where the player is straight behind it, in 2D rooms and here alike.

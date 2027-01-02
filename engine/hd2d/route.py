@@ -73,6 +73,7 @@ class FloorRoute:
         self._replans = 0  # routes planned again in a row without reaching a point
         self._said_stuck = False  # (said once)
         self._things = 0  # the room's solid things, as they stood when it last asked
+        self._search: Any = None  # the search for this leg's route (World.path_search), while the room's planner spreads it
         self._clock = 0.0  # s: the time it has been updated for
         self._unreachable: dict[int, tuple[float, int]] = {}  # point -> (not asked for before, times it had no way): twice as long each time
 
@@ -107,6 +108,8 @@ class FloorRoute:
         sprite.mesh_velocity_x = sprite.mesh_velocity_y = 0.0
         if not isinstance(world, World) or not self.route:
             return
+        planner = world.planner()
+        planner.tick(self, dt)
         self._clock += dt
         if self._waiting > 0.0:
             self._waiting -= dt
@@ -125,17 +128,28 @@ class FloorRoute:
                 return
             self._ways, sprite.mesh_hd2d_stranded, self._low = None, None, math.inf  # out: on with its route
         if not self.path:
-            things = hash((tuple((id(s), s.center_x, s.center_y) for s in solids or () if s is not body and not _character(s)),
-                           world.layout, tuple(sorted(world.pose.items()))))  # (and the model's structures: a gate that moves)
-            if things != self._things:  # (a door opened, a crate or a gate was moved: what had no way may have one now)
-                self._things, self._unreachable = things, {}
-            if self._clock < self._unreachable.get(self.index, (0.0, 0))[0]:  # (no way last time: not asked again yet)
-                self._arrive()
-                self._waiting = max(self._waiting, 1.0)
+            if self._search is None:
+                things = hash((tuple((id(s), s.center_x, s.center_y) for s in solids or () if s is not body and not _character(s)),
+                               world.layout, tuple(sorted(world.pose.items()))))  # (and the model's structures: a gate that moves)
+                if things != self._things:  # (a door opened, a crate or a gate was moved: what had no way may have one now)
+                    self._things, self._unreachable = things, {}
+                if self._clock < self._unreachable.get(self.index, (0.0, 0))[0]:  # (no way last time: not asked again yet)
+                    self._arrive()
+                    self._waiting = max(self._waiting, 1.0)
+                    return
+                goal = self.route[self.index]
+                self._search = world.path_search((fx / PX, fy / PX, z), (goal[0] / PX, goal[1] / PX, goal[2] / PX),
+                                                 solids if solids is None else list(solids), (body,), self._feet_half(body), self)
+                if self._search.state == "searching":
+                    planner.submit(self._search)
+            search = self._search
+            state = planner.poll(search, world.plan_sig()) if search.state == "searching" else search.state
+            if state == "stale" or (state == "searching" and search.sig != world.plan_sig()):  # (the room changed, or it was dropped)
+                self._search = None
                 return
-            goal = self.route[self.index]
-            self.path = world.path((fx / PX, fy / PX, z), (goal[0] / PX, goal[1] / PX, goal[2] / PX),
-                                   solids if solids is None else list(solids), (body,), self._feet_half(body))
+            if state == "searching":
+                return  # (a very long or hopeless way is looked for a little each update: it stands meanwhile)
+            self.path, self._search = (search.route if state == "found" else []), None
             if not self.path and world.stand(fx / PX, fy / PX, z, *half) is None:
                 self._ways, self._best, self._stuck = world.ways_out(fx / PX, fy / PX, z), math.inf, 0.0
                 self._walk_out(world, body, fx, fy, z, dt, solids, sweep)  # (it can't stand here: deep or blocking

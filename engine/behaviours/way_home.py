@@ -8,12 +8,11 @@ room's size; the enemies wait meanwhile, standing (no steps, no running on the s
 (PatternAttacker)."""
 from __future__ import annotations
 
-import heapq
-import itertools
 import math
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from engine.hd2d.search import Node, Planner, Search
+from engine.hd2d.search import planner_of as search_planner_of
 from engine.hd2d.world import NAV_CELL, NAV_HALF, world_of
 from engine.physics_model import entity_aabb
 
@@ -27,106 +26,17 @@ BLOCKED_S = 0.4  # (moving under a quarter of its step for this long: blocked)
 STAND_S = 1.0  # (no way home: it stands this long, then home is where it is)
 REACHED = 1e-4  # (m: a waypoint is reached; the step is capped at it, so the body arrives exactly: no corner cut)
 TRIES = 3  # (routes in a row that got blocked again, before it counts as no way)
-WORK_PER_FRAME = 80  # (evaluations a room's searches may spend in one frame, together: a few ms at the slowest)
-MAX_NODES = 1500  # (cells one search expands before it counts as no way)
+WORK_PER_FRAME = 80  # (evaluations its searches may spend in one update, together: a few ms at the slowest)
 MARGIN = 2.0  # (m: how far outside its leash circle round home a route may go)
 _EIGHT = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 _FOUR = _EIGHT[:4]
-Node = tuple[Any, ...]
-_SERIAL = itertools.count()  # (each search's own number: an id() of a finished one may be handed to the next)
-
-
-class Search:
-    """An incremental A*: ``step(budget)`` expands nodes until about ``budget`` evaluations are spent. ``state``: "searching",
-    "found" (``route``: waypoints in m, ending on home), "none" or "cancelled"."""
-
-    def __init__(self, owner: Any, sig: Any, start: Node, neighbours: Callable[[Node], tuple[list[tuple[Node, float]], int]],
-                 heuristic: Callable[[Node], float], is_goal: Callable[[Node], bool],
-                 waypoints: Callable[[list[Node]], list[tuple[float, float]]]) -> None:
-        self.owner, self.sig, self.serial = owner, sig, next(_SERIAL)
-        self._neighbours, self._heuristic, self._is_goal, self._waypoints = neighbours, heuristic, is_goal, waypoints
-        self._open: list[tuple[float, int, Node]] = [(heuristic(start), 0, start)]
-        self._cost: dict[Node, float] = {start: 0.0}
-        self._came: dict[Node, Node | None] = {start: None}
-        self._count = 0
-        self.expanded = 0
-        self.state = "searching"
-        self.route: list[tuple[float, float]] = []
-
-    def step(self, budget: int) -> int:
-        """Expand nodes until about ``budget`` evaluations are spent; how many were (an expansion may go over by its own)."""
-        spent = 0
-        while self._open and spent < budget and self.expanded < MAX_NODES and self.state == "searching":
-            _f, _n, node = heapq.heappop(self._open)
-            if self._is_goal(node):
-                path: list[Node] = []
-                at: Node | None = node
-                while at is not None:
-                    path.append(at)
-                    at = self._came[at]
-                path.reverse()
-                self.route, self.state = self._waypoints(path), "found"
-                return spent
-            self.expanded += 1
-            found, work = self._neighbours(node)
-            spent += work
-            for nxt, cost in found:
-                total = self._cost[node] + cost
-                if total < self._cost.get(nxt, math.inf):
-                    self._cost[nxt], self._came[nxt] = total, node
-                    self._count += 1
-                    heapq.heappush(self._open, (total + self._heuristic(nxt), self._count, nxt))
-        if self.state == "searching" and (not self._open or self.expanded >= MAX_NODES):
-            self.state = "none"
-        return spent
-
-
-class Planner:
-    """One room's queue of searches: only the first is advanced, and only when its owner asks for it, with what is left of the
-    frame's share of work (``WORK_PER_FRAME``, for all of them together). A change to the room (its walls, its grid) throws
-    every search away."""
-
-    def __init__(self) -> None:
-        self.queue: list[Search] = []
-        self.sig: Any = None
-        self.seen: set[int] = set()  # (who has asked this frame: the same asking again is the next frame)
-        self.left = WORK_PER_FRAME  # (what this frame's searches may still spend, together)
-
-    def submit(self, search: Search) -> Search:
-        if search.sig != self.sig:
-            self.queue, self.sig = [], search.sig
-        self.queue.append(search)
-        return search
-
-    def poll(self, search: Search, sig: Any) -> str:
-        """Advance ``search`` if it is first in line; its state ("stale": the room changed, ask again)."""
-        if sig != self.sig:
-            self.queue, self.sig = [], sig
-        while self.queue and (self.queue[0].state == "cancelled" or not alive(self.queue[0].owner.entity)):
-            self.queue.pop(0)
-        if search.serial in self.seen:  # (a new frame)
-            if self.queue and self.queue[0].serial not in self.seen:  # (the first asked for nothing all frame: frozen, paused)
-                self.queue.append(self.queue.pop(0))  # (to the back: it holds nobody up)
-            self.seen, self.left = set(), WORK_PER_FRAME
-        self.seen.add(search.serial)
-        if search not in self.queue:
-            return "stale" if search.state == "searching" else search.state
-        if self.queue[0] is search and self.left > 0:
-            self.left -= search.step(self.left)
-            if search.state != "searching":
-                self.queue.pop(0)
-        return search.state
 
 
 def planner_of(window: BehaviourWindow) -> Planner:
-    """The room's planner, kept on the room itself (the HD-2D World, or the scene controller of a 2D room) and so gone with
-    it: no module-level cache. A 2D room's controller outlives its rooms: the planner drops what it holds when asked for
-    another room's (``Planner.poll``/``submit`` see another ``_sig``)."""
-    holder = world_of(window) or window.scene_controller or window
-    planner = vars(holder).get("_way_home_planner")
-    if not isinstance(planner, Planner):
-        planner = vars(holder)["_way_home_planner"] = Planner()
-    return planner
+    """The room's planner (engine.hd2d.search: the World's, shared with FloorRoute), or a 2D room's on its scene controller: gone
+    with the room. A 2D room's controller outlives its rooms: the planner drops what it holds when asked for another room's
+    (``Planner.poll``/``submit`` see another ``_sig``)."""
+    return search_planner_of(world_of(window) or window.scene_controller or window)
 
 
 class WayHome:
@@ -198,7 +108,7 @@ def plan(owner: Any, window: BehaviourWindow, here: tuple[float, float], z: floa
             return math.dist(pos(n), home) <= NAV_CELL and abs(n[2] - home_z) <= world.step
 
         search = Search(owner, _sig(window), (0, 0, round(z, 3)), neighbours, lambda n: math.dist(pos(n), home), is_goal,
-                        lambda path: [pos(n) for n in path[1:]] + [home])
+                        lambda path: [pos(n) for n in path[1:]] + [home], lambda: alive(owner.entity))
     else:
         grid = path_grid(window)
         if grid is None:
@@ -229,10 +139,12 @@ def plan(owner: Any, window: BehaviourWindow, here: tuple[float, float], z: floa
             return [centre(t) for t in path[1:-1]] + [home]
 
         search = Search(owner, _sig(window), grid.world_to_tile(here[0] * PX, here[1] * PX), neighbours2,
-                        lambda n: abs(n[0] - goal[0]) + abs(n[1] - goal[1]), lambda n: (n[0], n[1]) == goal, waypoints2)
+                        lambda n: abs(n[0] - goal[0]) + abs(n[1] - goal[1]), lambda n: (n[0], n[1]) == goal, waypoints2, lambda: alive(owner.entity))
     return planner_of(window).submit(search)
 
 
-def poll(window: BehaviourWindow, search: Search) -> str:
-    """The state of ``search`` after this frame's share of work (see Planner.poll)."""
-    return planner_of(window).poll(search, _sig(window))
+def poll(window: BehaviourWindow, search: Search, dt: float = 1 / 60) -> str:
+    """The state of ``search`` after this update's share of work (see Planner.poll): at most WORK_PER_FRAME, from the room's store."""
+    planner = planner_of(window)
+    planner.tick(search.owner, dt)
+    return planner.poll(search, _sig(window), WORK_PER_FRAME)

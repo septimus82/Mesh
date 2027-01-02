@@ -43,7 +43,6 @@ from __future__ import annotations
 import collections
 import copy
 import hashlib
-import heapq
 import itertools
 import json
 import math
@@ -52,6 +51,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Generator, Iterable, Protocol, TypeVar
 
 from engine.hd2d.placement import PIXELS_PER_METRE, elevation_px, place_point
+from engine.hd2d.search import Planner, Search, planner_of
 from engine.hd2d.settings import BODY, DEEP, STEP, Hd2dSettings
 from engine.hd2d.walkers import WALKERS
 from engine.physics_model import entity_aabb, feet_y
@@ -1295,13 +1295,29 @@ class World:
 
         return blocked
 
+    def planner(self) -> Planner:
+        """The room's planner: the one queue and store all its searches share (engine.hd2d.search)."""
+        return planner_of(self)
+
+    def plan_sig(self) -> tuple[Any, ...]:
+        """What a search of this room is made for: another (walls, floors, grid or layout changed) and it is thrown away."""
+        return (id(self), len(self.walls), id(self.terrain), len(self.surfaces), self.layout)
+
     def path(self, start: tuple[float, float, float], goal: tuple[float, float, float],
              solids: Iterable[Any] | None = None, skip: Iterable[Any] = (),
              half: tuple[float, float] = NAV_HALF) -> list[tuple[float, float, float]]:
         """A walkable route (metres) from start to goal across floors (A* over the navigation grid: neighbouring
-        cells connect where a character can step between them), or [] if there is none. ``solids``: the scene's 2D
-        solids (``solid_blocker``: as they stand now, except ``skip`` and characters), which a route never goes through,
-        for a walker with feet ``half``; none given, the room's floors and walls alone."""
+        cells connect where a character can step between them), or [] if there is none: ``path_search`` done at once."""
+        search = self.path_search(start, goal, solids, skip, half)
+        search.step(math.inf)
+        return search.route if search.state == "found" else []
+
+    def path_search(self, start: tuple[float, float, float], goal: tuple[float, float, float],
+                    solids: Iterable[Any] | None = None, skip: Iterable[Any] = (), half: tuple[float, float] = NAV_HALF,
+                    owner: Any = None, live: Callable[[], bool] | None = None) -> Search:
+        """The search for ``path``'s route, not yet advanced (``Search.step``; the room's planner spreads it: ``planner_of``
+        the World). ``solids``: the scene's 2D solids (``solid_blocker``: as they stand now, except ``skip`` and characters),
+        which a route never goes through, for a walker with feet ``half``; none given, the room's floors and walls alone."""
         grid = self._nav_grid()
         blocked = self.solid_blocker(solids, skip, half) if solids is not None else None
 
@@ -1324,15 +1340,28 @@ class World:
                     return i, j, min(heights, key=lambda v: abs(v - p[2]))
             return None
 
+        sig = self.plan_sig()
+
+        def answer(route: list[tuple[float, float, float]]) -> Search:
+            """A search that is done (a way with nothing to search, or none)."""
+            found = Search(owner, sig, (0,), lambda n: ([], 1), lambda n: 0.0, lambda n: False, lambda p: [], live, math.inf)
+            found.route, found.state = route, "found" if route else "none"
+            return found
+
         own = node(start)
         a, b = own or near(start), node(goal)
         if a is None or b is None or (blocked is not None and blocked(*goal[:2], *goal)):
-            return []
+            return answer([])
         # With solids the first step is tried from where the walker is and the last to the goal itself: the middle of the cell
         # it stands in or of the goal's may lie inside a crate it stands beside (and then it is walked to straight).
         here = start[:2] if blocked is not None and own is not None else None
         if blocked is not None and a == b:
-            return [] if blocked(*start[:2], *goal[:2], start[2], start[:2]) else [goal]
+            return answer([] if blocked(*start[:2], *goal[:2], start[2], start[:2]) else [goal])
+        counted = [0]
+
+        def stand(x: float, y: float, z: float) -> tuple[float, str] | None:
+            counted[0] += 1
+            return self.stand(x, y, z, *NAV_HALF)
 
         def reach(o: tuple[float, float], c: tuple[float, float], hold: tuple[float, float] | None, h: float, h2: float,
                   mid: tuple[float, float], last: bool) -> tuple[tuple[float, float], bool] | None:
@@ -1342,59 +1371,49 @@ class World:
             middle of no cell at some offsets to the grid); the last cell, none of those, the goal itself, straight."""
             for u, v in ((0.0, 0.0), *spread):
                 nx, ny = mid[0] + u, mid[1] + v
-                if (u or v) and self.stand(nx, ny, h2, *NAV_HALF) is None:
+                if (u or v) and stand(nx, ny, h2) is None:
                     continue
-                if self.stand((c[0] + nx) / 2, (c[1] + ny) / 2, h, *NAV_HALF) is None:
+                if stand((c[0] + nx) / 2, (c[1] + ny) / 2, h) is None:
                     continue
                 if blocked is None or not (blocked(*o, nx, ny, h, hold) or blocked(nx, ny, nx, ny, h2)
                                            or (last and blocked(nx, ny, *goal[:2], h2))):
                     return (nx, ny), False
-            if blocked is not None and last and not blocked(*o, *goal[:2], h, hold) and self.stand(
-                    (o[0] + goal[0]) / 2, (o[1] + goal[1]) / 2, h, *NAV_HALF) is not None:
+            if blocked is not None and last and not blocked(*o, *goal[:2], h, hold) and stand(
+                    (o[0] + goal[0]) / 2, (o[1] + goal[1]) / 2, h) is not None:
                 return mid, True  # (the last cell's middle is no place to walk through, the goal is straight from here)
             return None
 
         e = NAV_CELL / 4
         spread = () if blocked is None else ((e, 0.0), (-e, 0.0), (0.0, e), (0.0, -e), (e, e), (e, -e), (-e, e), (-e, -e))
-        frontier: list[tuple[float, int, tuple[int, int, float]]] = [(0.0, 0, a)]
-        came: dict[tuple[int, int, float], tuple[int, int, float] | None] = {a: None}
-        spot = {a: self._centre(a[0], a[1])}  # (where a route goes through a cell)
-        cost = {a: 0.0}
-        straight: dict[tuple[int, int, float], bool] = {}  # (reached past the goal cell's middle, straight to the goal)
-        counter = 0
-        while frontier:
-            _, _, current = heapq.heappop(frontier)
-            if current == b:
-                break
-            i, j, h = current
-            cx, cy = spot[current]
+        bx, by = self._centre(b[0], b[1])
+
+        def neighbours(n: tuple[Any, ...]) -> tuple[list[tuple[tuple[Any, ...], float]], int]:
+            """The nodes (cell, height, where it is gone through, and whether the goal is reached past it) a step from ``n``
+            reaches, with their cost, and how many checks that took. Nothing is checked a step from the last cell."""
+            counted[0] = 0
+            i, j, h, cx, cy = n[:5]
+            out: list[tuple[tuple[Any, ...], float]] = []
             for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 for h2 in grid.get((i + di, j + dj), ()):
                     if abs(h2 - h) > self.step:
                         continue
                     if di and dj and not all(any(abs(v - h) <= self.step for v in grid.get(c, ())) for c in ((i + di, j), (i, j + dj))):
                         continue  # no cutting corners past a wall or a ledge
-                    nxt = (i + di, j + dj, h2)
-                    hold = here if current == a else None
-                    found = reach(hold or (cx, cy), (cx, cy), hold, h, h2, self._centre(i + di, j + dj), nxt == b)
+                    hold = here if (i, j, h) == a and n[5] is None else None
+                    found = reach(hold or (cx, cy), (cx, cy), hold, h, h2, self._centre(i + di, j + dj), (i + di, j + dj, h2) == b)
                     if found is None:
                         continue  # (a crate, a pipe: the floors don't know them, the walk does)
                     (nx, ny), past = found
-                    step_cost = cost[current] + math.hypot(nx - cx, ny - cy, h2 - h)
-                    if step_cost < cost.get(nxt, math.inf):
-                        cost[nxt], came[nxt], straight[nxt], spot[nxt] = step_cost, current, past, (nx, ny)
-                        bx, by = self._centre(b[0], b[1])
-                        counter += 1
-                        heapq.heappush(frontier, (step_cost + math.hypot(bx - nx, by - ny, b[2] - h2), counter, nxt))
-        if b not in came:
-            return []
-        route: list[tuple[float, float, float]] = []
-        at: tuple[int, int, float] | None = b
-        while at is not None:
-            route.append((*spot[at], at[2]))
-            at = came[at]
-        route.reverse()
-        return route[1:-1] + [goal] if straight.get(b) else route[1:] + [goal]
+                    out.append(((i + di, j + dj, h2, nx, ny, past), math.hypot(nx - cx, ny - cy, h2 - h)))
+            return out, max(counted[0], 1)
+
+        def waypoints(path: list[tuple[Any, ...]]) -> list[tuple[float, float, float]]:
+            route = [(n[3], n[4], n[2]) for n in path]
+            return route[1:-1] + [goal] if path[-1][5] else route[1:] + [goal]
+
+        first = (*a, *self._centre(a[0], a[1]), None)
+        return Search(owner, sig, first, neighbours, lambda n: math.hypot(bx - n[3], by - n[4], b[2] - n[2]),
+                      lambda n: n[:3] == b, waypoints, live, math.inf)
 
 
 def build_world(settings: Hd2dSettings, entities: Any, resolve: Callable[[str], Any], *,
