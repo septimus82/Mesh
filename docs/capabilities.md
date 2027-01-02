@@ -336,7 +336,9 @@ without a line here.
   `reach`, at most one approach step (no chasing); Heavy Strike (F) on a cooldown; Guard (Left Shift, held) cuts damage
   by `guard_share` and drops a swing still winding up. An enemy's `PatternAttacker`: attack patterns that wind up,
   commit, land once and recover; engages a target in sight on its level within `aggro_range`, never leaves
-  `leash_range` of home. Packs: give enemies the same `pack` name (`"pack": "north"`; empty: alone) and when one
+  `leash_range` of home. One it merely loses sight of (a pillar's corner) it goes on after for one second, beginning no blow
+  (held against the pillar it shows no walk), then lets go and walks home; a target beyond its leash, or dead, is let go at
+  once; a packmate's alert gives a fresh second. Packs: give enemies the same `pack` name (`"pack": "north"`; empty: alone) and when one
   engages a target or is hurt by one (a killing blow too), the others in the room engage it too, each only within its
   own leash, level and sight (dead, hidden or frozen members don't join; one alert per engagement, in entity id order).
   An alerted member is provoked, so it fights even before its `require_flag` is set. Hits that count are direct ones
