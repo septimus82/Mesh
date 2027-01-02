@@ -725,6 +725,7 @@ class Hd2dRenderer:
         self._glow: dict[int, tuple[float, float, float]] = {}  # id(static draw) -> its lamp-driven glow (lamp heads)
         self.live: dict[str, tuple[str, tuple[float, ...]]] = {}  # id -> (model, matrix)
         self._live_glow: dict[int, tuple[float, float, float]] = {}  # (live_draws) id(a live draw) -> its lamp head's glow
+        self._live_cutaway: set[int] = set()  # (live_draws) ids of the live draws drawn with the cutaway
         self._authored_boxes: dict[str, Box] | None = None  # (_structure_boxes)
         self.particles: Any = None  # the room's environmental particles (engine.scene_particles), if it has any
         self.fire_sprites: Any = None  # its campfires' logs and flames (engine.fire: a scatter layer, always moving)
@@ -1531,11 +1532,13 @@ class Hd2dRenderer:
         return out
 
     def live_draws(self) -> list[tuple[Any, Any, tuple[float, ...]]]:
-        """This frame's live draws; what a lamp's own fixture, or its lamp head's glow, is among them (as batched ones)."""
+        """This frame's live draws; what a lamp's own fixture, its lamp head's glow, or the cutaway's is among them (as batched ones)."""
         owners: dict[int, tuple[str, int]] = {}
         draws = self._live_structure_draws(owners)
         heads = self._lamp_heads()
         self.lighting.live_owners, self._live_glow = owners, {k: heads[v] for k, v in owners.items() if v in heads}
+        cutaway = {st.id for st in self.settings.structures if st.cutaway} if owners else set()
+        self._live_cutaway = {k for k, (sid, _part) in owners.items() if sid in cutaway}
         if self.preview is not None:
             draws += self._model_draws(*self.preview)
         return draws
@@ -1691,7 +1694,7 @@ class Hd2dRenderer:
     def _bind_cutaway(self, program: Any, game_camera: Camera | None) -> None:
         """The cutaway's line of sight: the game's camera to its followed character (none in Mesh Studio, or when no
         structure is marked cutaway), if that is drawn: a camera_target nobody sees (a story scene's mark) opens nothing."""
-        sprite = self.followed() if game_camera is not None and self._cutaway else None
+        sprite = self.followed() if game_camera is not None and (self._cutaway or self._live_cutaway) else None
         if sprite is None or game_camera is None or not _is_drawn(sprite):
             program["u_cut_at"] = (0.0, 0.0, 0.0, 0.0)
             return
@@ -1847,7 +1850,7 @@ class Hd2dRenderer:
         emission, glowing, lamp_glows, lamp_glowing = self._emission, None, self._glow, None
         for draw in statics:
             geometry, texture, matrix = draw
-            mp["u_cut"] = 1 if id(draw) in self._cutaway else 0
+            mp["u_cut"] = 1 if id(draw) in self._cutaway or id(draw) in self._live_cutaway else 0
             mp["u_model"] = matrix
             glow = emission.get(id(texture))
             if glow is not glowing:  # (statics are batched per material: this changes a few times a frame)

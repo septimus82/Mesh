@@ -254,6 +254,16 @@ def test_leaving_and_making_the_batches_again_free_the_one_buffer(village: Villa
     assert hd.standing[0] is not first and stats.buffer[0] - stats.buffer[1] == before
 
 
+def test_a_house_opens_while_it_is_drawn_on_its_own(village: Village) -> None:
+    hd = village.load()
+    village.stand(10.0, 15.0)  # (behind the template's cottage)
+    opened = hd.draw(read_final=True)
+    hd.set_live_ids([st.id for st in hd.settings.structures if st.cutaway])
+    assert hd.live and hd.draw(read_final=True) == opened, "at its place, opened as in the batches"
+    hd.set_live_ids(())
+    assert hd.draw(read_final=True) == opened
+
+
 @pytest.fixture
 def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     from hd2d_studio_demo import StudioDriver
