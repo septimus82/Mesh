@@ -16,6 +16,7 @@ import copy
 import json
 import math
 import os
+import posixpath
 import time
 import uuid
 from functools import partial
@@ -3379,9 +3380,9 @@ def open_studio(window: Any, root: Any, world_file: str | None, scene_path: str 
                 taken.release()
             return None
         if scene_path:
-            wanted = str(scene_path).replace("\\", "/").lstrip("./")
+            wanted = posixpath.normpath(str(scene_path).replace("\\", "/")).removeprefix("./")  # (as tools._room_path: "../" stays)
             for key, _label, path in project.rooms():
-                if path.replace("\\", "/").lstrip("./") == wanted:
+                if posixpath.normpath(path.replace("\\", "/")).removeprefix("./") == wanted:
                     project.current = key
                     project.scene(key)
         studio = Studio(window, project, held)
