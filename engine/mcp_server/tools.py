@@ -25,6 +25,8 @@ pointed at a sandbox in tests.
 from __future__ import annotations
 
 import json
+import os
+import posixpath
 from pathlib import Path
 from typing import Any
 
@@ -605,11 +607,31 @@ def _owned_ops(root: str, held: Any) -> Any:
 
     def uses(payload: Any) -> list[dict[str, Any]]:
         from engine import authoring, authoring_session
+        from engine.ai_ops import world_scene_paths
+        from engine.project_ops import OpError, quest_uses
 
-        try:
-            return authoring_session.open_project(root).quest_uses(payload, unread=True)
-        except (authoring.ChangeError, OSError, ValueError):  # (not a project: no rooms to look through)
-            return []
+        top = str(held.root) if isinstance(held, Ownership) else root  # (a root inside a project: the project it belongs to)
+        if not os.path.lexists(os.path.join(top, "config.json")):
+            return []  # (no project here at all: no rooms to look through)
+        try:  # (a project that can't be read isn't "no uses found": refused, naming the file, nothing written)
+            return authoring_session.open_project(top).quest_uses(payload, unread=True)
+        except authoring.ChangeError as err:
+            try:
+                no_world = json.loads(Path(top, "config.json").read_text(encoding="utf-8")).get("world_file") is None
+            except (OSError, ValueError, AttributeError):
+                no_world = False
+            if not no_world:
+                raise OpError(f"{err.reason} Nothing was written.") from err
+        problems: list[str] = []  # (a game that names no world file: the rooms there are, as its game finds them)
+        rooms: dict[str, Any] = {}
+        for rel in world_scene_paths(top, problems=problems):
+            try:
+                rooms[rel] = json.loads(Path(top, rel).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                problems.append(f"{rel} can't be read ({exc})")
+        if problems or not all(isinstance(r, dict) for r in rooms.values()):
+            raise OpError(f"{(problems or [''])[0] or 'A room is not an object'}. Nothing was written.")
+        return quest_uses(rooms, {k: k for k in rooms}, (), None, payload)
 
     if isinstance(held, Ownership):
         return AIOps(base_dir=root, owner=held, quest_uses_of=uses)
@@ -1194,6 +1216,14 @@ class _RefusedOps(Exception):
     """An apply_ops batch refused before any change was built."""
 
 
+def _room_path(text: Any, strict: bool = True) -> str:
+    """A room's path as the world lists it: ``./`` dropped; a path that climbs out (``../``) is refused, never dropped."""
+    path = posixpath.normpath(str(text or "").replace("\\", "/")).removeprefix("./").lstrip("/") if text else ""
+    if strict and (path == ".." or path.startswith("../")):
+        raise _RefusedOps(f"The path '{text}' is outside the project; nothing was written.")
+    return path
+
+
 # The old quest tools. While Mesh Studio has the project open they are the same operations as Studio's and the AI
 # authoring tools (``add_quest``, ``set_quest``, ``remove_quest``), so they are proposed there like the rest; with nothing
 # open they still write the quests file themselves (``AIOps``, which uses the same operations).
@@ -1242,7 +1272,7 @@ def _studio_changes(operations: list[dict[str, Any]], root: str) -> list[dict[st
             project = authoring_session.open_project(root)
         except authoring.ChangeError:
             return None
-        rooms = {path.replace("\\", "/").lstrip("./"): key for key, _label, path in project.rooms()}
+        rooms = {_room_path(path, False): key for key, _label, path in project.rooms()}
     known: set[str] = set()
     if quest_ops:  # (the quests as Studio has them now, unsaved ones included)
         listing = authoring_session.read_project(root)
@@ -1254,7 +1284,7 @@ def _studio_changes(operations: list[dict[str, Any]], root: str) -> list[dict[st
         if op["type"] in _QUEST_TOOLS:
             changes.append(_quest_changes(op, known))
             continue
-        room = rooms.get(str(op.get("scene_path") or "").replace("\\", "/").lstrip("./"))
+        room = rooms.get(_room_path(op.get("scene_path")))
         if room is None:
             return None
         kind = op["type"]

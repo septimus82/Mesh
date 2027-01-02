@@ -55,6 +55,21 @@ def item_warnings(scene_path: str) -> list[str]:
     return project_ops_data.item_warnings(project_data.entries(doc, spec), uses)
 
 
+def quest_warnings(scene_path: str) -> list[str]:
+    """The quests this scene's behaviours name that the project doesn't have (``project_ops_quests.missing_quest_warnings``)."""
+    from .. import project_context, project_ops_quests  # noqa: PLC0415
+
+    path = Path(scene_path).resolve()
+    root = project_context.config_project_of(path)
+    try:
+        scene = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if root is None or not isinstance(scene, dict):
+        return []
+    return project_ops_quests.missing_quest_warnings(root, scene, str(scene.get("name") or path.stem))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate a Mesh scene JSON file.")
     parser.add_argument("scene_path", help="Path to the scene JSON file to validate")
@@ -63,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     loader = SceneLoader()
     report = loader.validate_scene_file(args.scene_path)
     report.warnings.extend(item_warnings(args.scene_path))
+    report.warnings.extend(quest_warnings(args.scene_path))
     return _print_report(report, args.scene_path)
 
 
