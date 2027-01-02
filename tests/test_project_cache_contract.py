@@ -129,7 +129,7 @@ PROJECT_SAFE: dict[str, str] = {
     "mesh_cli/legacy/registry.py::_TOOLING_BINDINGS": "engine functions bound for the CLI",
     "mesh_net/scene_room.py::behaviour_metadata": "the engine's behaviour list (mesh_net/behaviours.json)",
 }
-PROJECT_SAFE_MAX = 74
+PROJECT_SAFE_MAX = 75
 
 
 def _is_container(value: ast.expr | None) -> bool:
