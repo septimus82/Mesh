@@ -22,6 +22,7 @@ from engine.scene_runtime.reload_check import RoomEntryError
 from engine.screen_pick import _project
 
 if TYPE_CHECKING:
+    from engine.game import GameWindow
     from engine.studio import Studio
 
 Doc = dict[str, Any]
@@ -55,7 +56,7 @@ def look_at_room(studio: Studio, room: str, at: str, *, picture: bool) -> Doc:
     return {"room": {"key": key, "label": project.label(key)}, "at": at or START, **answer}
 
 
-def _aim(window: Any, at: str) -> Doc | None:
+def _aim(window: GameWindow, at: str) -> Doc | None:
     """Put the game's camera where it would be for a player standing there; a refusal when there is no such place."""
     controller, hd2d = window.scene_controller, vars(window).get("hd2d_renderer")
     player = controller._find_player_sprite()
@@ -98,7 +99,7 @@ def _aim(window: Any, at: str) -> Doc | None:
     return None
 
 
-def _structures(window: Any) -> list[Doc]:
+def _structures(window: GameWindow) -> list[Doc]:
     """An HD-2D room's buildings and props in the picture, nearest first, each with the box round its corners in the window."""
     renderer, found = vars(window).get("hd2d_renderer"), []
     for st in renderer.settings.structures if renderer is not None else ():
@@ -112,7 +113,7 @@ def _structures(window: Any) -> list[Doc]:
     return [row for _near, _id, row in sorted(found, key=lambda item: item[:2])]
 
 
-def _middle(window: Any, hd2d: Any) -> tuple[float, float, float]:
+def _middle(window: GameWindow, hd2d: Any) -> tuple[float, float, float]:
     ground = hd2d.settings.ground if hd2d is not None else None
     if ground is not None:
         return (ground.lo[0] + ground.hi[0]) / 2, (ground.lo[1] + ground.hi[1]) / 2, 0.0
