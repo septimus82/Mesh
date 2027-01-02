@@ -1401,6 +1401,10 @@ class Studio(InspectorMixin, SoundMixin):
         """D1: an AI asks to stop the play-test: Stop (F4), back to the edited rooms as they were."""
         if self.mode != "play":
             return {"ok": True, "status": "not_playing", "last_playtest": runtime_debug.playtest_view(self.last_playtest)}
+        if self.ai.play.persons and (self.playtest or {}).get("started_by") == "ai":  # (else it got the game back by starting a new one)
+            return {"ok": False, "reason": "person_playing", "message": (
+                "The person plays this play-test now (they pressed a key in it, clicked in it or used the gamepad), so it wasn't "
+                "stopped. They can stop it themselves (F4) or, where you may play, click \"Let the AI go on\" on the play bar.")}
         self.stop()
         return {"ok": True, "status": "stopped", "playtest": runtime_debug.playtest_view(self.last_playtest),
                 "editing": {"room": self.project.current, "unsaved_changes": self.project.is_dirty,
@@ -2490,8 +2494,11 @@ class Studio(InspectorMixin, SoundMixin):
                 ai.look_shown -= 1
                 notes.append("An AI looked at the game")
             if notes:
-                optional_arcade.arcade.Text("   ".join(notes), self.window.width // 2, self.window.height - 54, C_TEXT, 10,
-                                            font_name=FONT, anchor_x="center").draw()
+                x, y = self.window.width // 2, self.window.height - 60
+                text = optional_arcade.arcade.Text("   ".join(notes), x, y, C_TEXT, 10, font_name=FONT, anchor_x="center")
+                half = text.content_width / 2 + 6
+                optional_arcade.arcade.draw_lrbt_rectangle_filled(x - half, x + half, y - 5, y + text.content_height + 3, C_RAISED)
+                text.draw()
             self._dump_layout()
             return True
         w = self.window
@@ -3084,7 +3091,8 @@ class Studio(InspectorMixin, SoundMixin):
             if symbol == k.F4:
                 self.stop()
                 return True
-            if symbol not in (k.LALT, k.RALT, k.LCTRL, k.RCTRL, k.LWINDOWS, k.RWINDOWS, k.PRINT):  # (alone: to leave the window)
+            leaves = symbol in (k.LALT, k.RALT, k.LWINDOWS, k.RWINDOWS, k.PRINT)  # (alone: to leave the window)
+            if not leaves and (symbol not in (k.LCTRL, k.RCTRL) or self.ai.play.games_own_key(symbol)):
                 self.ai.play.person_plays()
             return False
         ctrl = bool(modifiers & k.MOD_CTRL)
