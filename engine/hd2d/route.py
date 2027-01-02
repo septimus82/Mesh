@@ -37,6 +37,7 @@ STUCK_S = 1.0  # s: no headway towards a way out for this long: the next one
 RETRY_S = 5.0  # s: stranded, it looks for a way out again this often (the ground may have changed)
 REPLANS = 3  # routes planned again in a row without reaching a point: it gives that point up for a while
 BACK_OFF_S = 5.0  # s: ... this long before the next
+UNREACHABLE_S = 30.0  # s: the longest it waits after no way to a point, which doubles for each time in a row (1, 2, 4 ...)
 
 def parse_route(points: Any) -> list[tuple[float, float, float]]:
     """A route as authored (``[x, y]`` or ``[x, y, elevation]`` px each); anything else left out."""
@@ -71,6 +72,8 @@ class FloorRoute:
         self._low = math.inf  # the least far into blocking water it has come, walking out (``World.blocked``)
         self._replans = 0  # routes planned again in a row without reaching a point
         self._said_stuck = False  # (said once)
+        self._clock = 0.0  # s: the time it has been updated for
+        self._unreachable: dict[int, tuple[float, int]] = {}  # point -> (not asked for before, times it had no way): twice as long each time
 
     @classmethod
     def from_config(cls, config: dict[str, Any], **hooks: Any) -> FloorRoute:
@@ -89,6 +92,12 @@ class FloorRoute:
         box = entity_aabb(body)
         return max(NAV_HALF[0], box.w / 2 / PX), max(NAV_HALF[1], box.h / 2 / PX)
 
+    @staticmethod
+    def _feet_half(body: Any) -> tuple[float, float]:
+        """Its feet box's own half size (m): what a crate it walks beside is judged by (``_half`` is at least the grid's)."""
+        box = entity_aabb(body)
+        return box.w / 2 / PX, box.h / 2 / PX
+
     def update(self, world: World | None, body: Any, dt: float, solids: Iterable[Any] | None = None,
                sweep: Sweep | None = None) -> None:
         """One update of ``dt`` s: ``body`` walks on through ``world`` (None: a 2D scene, nothing happens), blocked by
@@ -97,6 +106,7 @@ class FloorRoute:
         sprite.mesh_velocity_x = sprite.mesh_velocity_y = 0.0
         if not isinstance(world, World) or not self.route:
             return
+        self._clock += dt
         if self._waiting > 0.0:
             self._waiting -= dt
             return
@@ -114,15 +124,24 @@ class FloorRoute:
                 return
             self._ways, sprite.mesh_hd2d_stranded, self._low = None, None, math.inf  # out: on with its route
         if not self.path:
+            if self._clock < self._unreachable.get(self.index, (0.0, 0))[0]:  # (no way last time: not asked again yet)
+                self._arrive()
+                self._waiting = max(self._waiting, 1.0)
+                return
             goal = self.route[self.index]
             self.path = world.path((fx / PX, fy / PX, z), (goal[0] / PX, goal[1] / PX, goal[2] / PX),
-                                   solids if solids is None else list(solids), (body,), half)
+                                   solids if solids is None else list(solids), (body,), self._feet_half(body))
             if not self.path and world.stand(fx / PX, fy / PX, z, *half) is None:
                 self._ways, self._best, self._stuck = world.ways_out(fx / PX, fy / PX, z), math.inf, 0.0
                 self._walk_out(world, body, fx, fy, z, dt, solids, sweep)  # (it can't stand here: deep or blocking
                 return  # water)
-            if not self.path:  # unreachable from here: try the next point after a pause (a second at least: never
-                self._arrive()  # planning every frame)
+            if self.path:
+                self._unreachable.pop(self.index, None)
+            else:  # unreachable from here (said once): the next point after a pause, and this one not asked for again for 1, 2,
+                tries = self._unreachable.get(self.index, (0.0, 0))[1] + 1  # 4 ... s (each search covers the whole room)
+                self._unreachable[self.index] = (self._clock + min(UNREACHABLE_S, 2.0 ** (tries - 1)), tries)
+                self._say_stuck(body)
+                self._arrive()
                 self._waiting = max(self._waiting, 1.0)
                 return
         tx, ty = self.path[0][0] * PX, self.path[0][1] * PX
@@ -144,13 +163,17 @@ class FloorRoute:
             self.path, self._stuck = [], 0.0
             self._replans += 1
             if self._replans >= REPLANS:  # (no headway however often it plans: that point, later; said once)
-                if not self._said_stuck:
-                    self._said_stuck = True
-                    if self.on_stuck is not None:
-                        self.on_stuck(body, self.route[self.index][:2])
+                self._say_stuck(body)
                 self._replans = 0
                 self._arrive()
                 self._waiting = max(self._waiting, BACK_OFF_S)
+
+    def _say_stuck(self, body: Any) -> None:
+        """``on_stuck`` for the point it is making for, once."""
+        if not self._said_stuck:
+            self._said_stuck = True
+            if self.on_stuck is not None:
+                self.on_stuck(body, self.route[self.index][:2])
 
     def _walk_out(self, world: World, body: Any, fx: float, fy: float, z: float, dt: float,
                   solids: Iterable[Any] | None, sweep: Sweep | None) -> None:

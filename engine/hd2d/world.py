@@ -53,7 +53,7 @@ from typing import TYPE_CHECKING, Any, Callable, Generator, Iterable, Protocol, 
 
 from engine.hd2d.placement import PIXELS_PER_METRE, elevation_px, place_point
 from engine.hd2d.settings import BODY, DEEP, STEP, Hd2dSettings
-from engine.hd2d.walkers import PEOPLE, PICKUPS, WALKERS, walks
+from engine.hd2d.walkers import WALKERS
 from engine.physics_model import entity_aabb, feet_y
 
 if TYPE_CHECKING:  # the reader is only needed where models are loaded (engine.hd2d.runtime)
@@ -259,18 +259,19 @@ def step_of(world: Any) -> float:
 
 
 def _character(solid: Any) -> bool:
-    """Whether a scene solid is someone, not a thing: the player (``engine.player_identity``'s rule on its entity: the tag, or
-    a PlayerController), or by ``engine.hd2d.walkers`` (the rule the gates use) a walker, a person or one the room has
-    stood on a floor. The net authority's Body has no behaviour list: its entity's own is read."""
+    """Whether a scene solid is someone who moves, not a thing: the player (``engine.player_identity``'s rule on its entity: the
+    tag, or a PlayerController) or one carrying a walking behaviour (``engine.hd2d.walkers.WALKERS``). Not somebody who only
+    stands (a villager who talks, a vendor), not a crate a cutscene once moved: a route goes round those. The net authority's
+    Body has no behaviour list: its entity's own is read."""
     from engine.player_identity import is_player_payload  # noqa: PLC0415
 
-    if is_player_payload(getattr(solid, "mesh_entity_data", None)):
+    data = getattr(solid, "mesh_entity_data", None)
+    if is_player_payload(data):
         return True
-    if hasattr(solid, "mesh_behaviours"):
-        return walks(solid)
-    names = {e if isinstance(e, str) else e.get("type") for e in (getattr(solid, "mesh_entity_data", None) or {}).get("behaviours") or ()
-             if isinstance(e, (str, dict))}
-    return PICKUPS.isdisjoint(names) and not (WALKERS | PEOPLE).isdisjoint(names)
+    names = getattr(solid, "mesh_behaviours", None)
+    if names is None:
+        names = [e if isinstance(e, str) else e.get("type") for e in (data or {}).get("behaviours") or () if isinstance(e, (str, dict))]
+    return not WALKERS.isdisjoint(names)
 
 
 def _on_level(solid: Any, z: float, body: float = BODY, step: float = STEP) -> bool:
@@ -1270,11 +1271,15 @@ class World:
                 for j in range(math.floor(y0), math.floor(y1) + 1):
                     buckets.setdefault((i, j), []).append((x0, y0, x1, y1, s))
 
-        def blocked(ax: float, ay: float, bx: float, by: float, z: float) -> bool:
-            cells = {(math.floor(ax), math.floor(ay)), (math.floor(bx), math.floor(by)),
-                     (math.floor(ax), math.floor(by)), (math.floor(bx), math.floor(ay))}
+        def blocked(ax: float, ay: float, bx: float, by: float, z: float, hold: tuple[float, float] | None = None) -> bool:
+            """``hold``: where a walker already is: the solids it is pressed into (its feet over them) are not counted, the walk
+            pushes it out."""
+            cells = {(i, j) for i in range(math.floor(min(ax, bx)), math.floor(max(ax, bx)) + 1)
+                     for j in range(math.floor(min(ay, by)), math.floor(max(ay, by)) + 1)}
             for cell in cells:
                 for x0, y0, x1, y1, s in buckets.get(cell, ()):
+                    if hold is not None and x0 < hold[0] < x1 and y0 < hold[1] < y1:
+                        continue
                     lo, hi = 0.0, 1.0  # (the part of the segment inside the box, shrunk 1 um: a touch is no overlap)
                     for a, d, low, high in ((ax, bx - ax, x0 + 1e-6, x1 - 1e-6), (ay, by - ay, y0 + 1e-6, y1 - 1e-6)):
                         if abs(d) < 1e-12:
@@ -1319,12 +1324,20 @@ class World:
                     return i, j, min(heights, key=lambda v: abs(v - p[2]))
             return None
 
-        a, b = node(start) or near(start), node(goal)
+        own = node(start)
+        a, b = own or near(start), node(goal)
         if a is None or b is None or (blocked is not None and blocked(*goal[:2], *goal)):
             return []
+        # With solids the first step is tried from where the walker is and the last to the goal itself: the middle of the cell
+        # it stands in or of the goal's may lie inside a crate it stands beside (and then it is walked to straight).
+        here = start[:2] if blocked is not None and own is not None else None
+        if blocked is not None and a == b:
+            return [] if blocked(*start[:2], *goal[:2], start[2], start[:2]) else [goal]
+
         frontier: list[tuple[float, int, tuple[int, int, float]]] = [(0.0, 0, a)]
         came: dict[tuple[int, int, float], tuple[int, int, float] | None] = {a: None}
         cost = {a: 0.0}
+        straight: dict[tuple[int, int, float], bool] = {}  # (reached past the goal cell's middle, straight to the goal)
         counter = 0
         while frontier:
             _, _, current = heapq.heappop(frontier)
@@ -1341,12 +1354,21 @@ class World:
                     nx, ny = self._centre(i + di, j + dj)
                     if self.stand((cx + nx) / 2, (cy + ny) / 2, h, *NAV_HALF) is None:
                         continue
-                    if blocked is not None and (blocked(cx, cy, nx, ny, h) or blocked(nx, ny, nx, ny, h2)):
-                        continue  # (a crate, a pipe: the floors don't know them, the walk does)
+                    past = False
+                    if blocked is not None:  # (a crate, a pipe: the floors don't know them, the walk does)
+                        hold = here if current == a else None
+                        ox, oy = here if hold is not None and here is not None else (cx, cy)
+                        last = (i + di, j + dj, h2) == b
+                        if (blocked(ox, oy, nx, ny, h, hold) or blocked(nx, ny, nx, ny, h2)
+                                or (last and blocked(nx, ny, *goal[:2], h2))):
+                            if not last or blocked(ox, oy, *goal[:2], h, hold) or self.stand(
+                                    (ox + goal[0]) / 2, (oy + goal[1]) / 2, h, *NAV_HALF) is None:
+                                continue
+                            past = True  # (the last cell's middle is no place to walk through, the goal is straight from here)
                     step_cost = cost[current] + math.hypot(nx - cx, ny - cy, h2 - h)
                     nxt = (i + di, j + dj, h2)
                     if step_cost < cost.get(nxt, math.inf):
-                        cost[nxt], came[nxt] = step_cost, current
+                        cost[nxt], came[nxt], straight[nxt] = step_cost, current, past
                         bx, by = self._centre(b[0], b[1])
                         counter += 1
                         heapq.heappush(frontier, (step_cost + math.hypot(bx - nx, by - ny, b[2] - h2), counter, nxt))
@@ -1358,7 +1380,7 @@ class World:
             route.append((*self._centre(at[0], at[1]), at[2]))
             at = came[at]
         route.reverse()
-        return route[1:] + [goal]
+        return route[1:-1] + [goal] if straight.get(b) else route[1:] + [goal]
 
 
 def build_world(settings: Hd2dSettings, entities: Any, resolve: Callable[[str], Any], *,

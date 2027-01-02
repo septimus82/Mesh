@@ -104,18 +104,18 @@ def test_a_goal_inside_a_crate_has_no_way() -> None:
     assert world.path((6.5, 9.0, 0.0), (6.6, 12.0, 0.0), [post], half=(0.01, 0.01)) == []
 
 
-def test_characters_the_walker_and_its_target_are_no_obstacles_but_things_are() -> None:
+def test_the_walker_its_target_the_player_and_those_who_walk_are_no_obstacles_but_things_are() -> None:
     world, start, goal = _room(), (6.5, 9.0, 0.0), (6.5, 15.0, 0.0)
-    mate = _crate(6.5, 12.0, behaviours=("PatternAttacker",))  # (someone: moves on, a route round them is a guess)
-    mate_moved = _crate(6.5, 12.0)
-    mate_moved.mesh_hd2d_floor = "ground"  # (or put on a floor by its own steps)
+    mate = _crate(6.5, 12.0, behaviours=("PatternAttacker",))  # (someone who moves on: a route round them is a guess)
     me, target = _crate(6.5, 11.0), _crate(6.5, 13.0)  # (shapes that would block, named as the walker and its target)
-    chest = _crate(6.5, 12.0, behaviours=("Collectible",))
-    player = _crate(6.5, 12.0)  # (one who has not moved yet: no floor, no walking behaviour; the player is told by its tag)
+    player = _crate(6.5, 12.0)  # (one who has not moved yet: no walking behaviour; the player is told by its tag)
     player.mesh_entity_data["tag"] = "player"
-    for who in (mate, mate_moved, player):
+    for who in (mate, player):
         assert any(5.6 < x < 7.4 for x in _crosses(world.path(start, goal, [who]), 12.0)), who.mesh_entity_data["id"]
-    assert not any(5.6 < x < 7.4 for x in _crosses(world.path(start, goal, [chest]), 12.0)), "a pickup is a thing"
+    moved = _crate(6.5, 12.0)
+    moved.mesh_hd2d_floor = "ground"  # (a cutscene's move_to put it on a floor: it is still a crate)
+    for thing in (moved, _crate(6.5, 12.0, behaviours=("Collectible",)), _crate(6.5, 12.0, behaviours=("Dialogue", "Vendor", "QuestGiver"))):
+        assert not any(5.6 < x < 7.4 for x in _crosses(world.path(start, goal, [thing]), 12.0)), thing.mesh_behaviours
     assert any(5.6 < x < 7.4 for x in _crosses(world.path(start, goal, [me, target], skip=(me, target)), 12.0))
     assert not any(5.6 < x < 7.4 for x in _crosses(world.path(start, goal, [me, target]), 12.0))
 
@@ -173,3 +173,90 @@ def test_a_floor_route_walks_round_a_crate_to_its_point() -> None:
         if math.dist(_feet(who), (6.5, 15.0)) < 0.2:
             break
     assert math.dist(_feet(who), (6.5, 15.0)) < 0.2, _feet(who)
+
+
+def _spots(hw: float, hh: float) -> list[tuple[float, float]]:
+    """Where a walker's feet may stand beside a 1 m crate at (10, 10) m: each side, three places along it, flush (a hair off:
+    float noise), 5 cm, 10 cm and 20 cm clear, and pressed in 10 cm (last)."""
+    out = []
+    for g in (1e-4, 0.05, 0.1, 0.2, -0.1):
+        for t in (-0.4, 0.0, 0.4):
+            out += [(9.5 - hw - g, 10 + t), (10.5 + hw + g, 10 + t), (10 + t, 9.5 - hh - g), (10 + t, 10.5 + hh + g)]
+    return out
+
+
+def _reaches(start: tuple[float, float], goal: tuple[float, float], solids: list[Any], ticks: int = 400) -> float:
+    """How far from ``goal`` (m) a FloorRoute walker put at ``start`` is after ``ticks`` (at 1/20 s) of walking to it."""
+    world = _room()
+    who = _walker(*start)
+    route = FloorRoute([(goal[0] * PX, goal[1] * PX, 0.0)], speed=60.0, wait=0.0)
+    for _ in range(ticks):
+        route.update(world, who, 1 / 20, [*solids, who], sweep=move)
+        if math.dist(_feet(who), goal) < 0.05:
+            break
+    return math.dist(_feet(who), goal)
+
+
+def test_somebody_who_stands_at_a_crate_is_given_a_way_from_every_spot_beside_it() -> None:
+    """Flush with it, a hair off, 5 to 20 cm clear and pressed 10 cm into it (the middle of the walker's own cell may lie inside
+    the crate grown by its feet): a route round it to the far side and one away from it, walked with FloorRoute, arrives from
+    every spot, as the walk did before the room's solids were planned (it walked away from a crate it touched)."""
+    box = entity_aabb(_walker(0.0, 0.0))
+    hw, hh = box.w / 2 / PX, box.h / 2 / PX
+    crate, world = _crate(10.0, 10.0), _room()
+    failed, pressed = [], set(_spots(hw, hh)[-12:])
+    for x, y in _spots(hw, hh):
+        if (x, y) not in pressed:
+            assert world.path((x, y, 0.0), (x + (10.0 - x) * 2, y + (10.0 - y) * 2, 0.0), [crate], half=(hw, hh)), (x, y)  # across
+        else:  # (pressed in: a route out, not to the spot pressed into the far side)
+            assert world.path((x, y, 0.0), (x + (x - 10.0) * 6, y + (y - 10.0) * 6, 0.0), [crate], half=(hw, hh)), (x, y)
+        for goal in ((10.0 + (10.0 - x) * 6, 10.0 + (10.0 - y) * 6), (x + (x - 10.0) * 6, y + (y - 10.0) * 6)):
+            if _reaches((x, y), goal, [crate]) > 0.15:
+                failed.append(((round(x, 2), round(y, 2)), goal))
+    assert not failed, failed
+
+
+def test_a_goal_beside_a_crate_is_reached_from_afar_and_from_every_side() -> None:
+    """The goal's own cell middle may lie inside the grown crate as well: the last step is made to the goal itself."""
+    box = entity_aabb(_walker(0.0, 0.0))
+    hw, hh = box.w / 2 / PX, box.h / 2 / PX
+    crate, failed = _crate(10.0, 10.0), []
+    for x, y in _spots(hw, hh)[:-12]:  # (not the ones pressed in: no goal is one)
+        for start in ((10.0 + (10.0 - x) * 6, 10.0 + (10.0 - y) * 6), (x + (x - 10.0) * 6, y + (y - 10.0) * 6)):
+            if _reaches(start, (x, y), [crate]) > 0.15:
+                failed.append((start, (round(x, 2), round(y, 2))))
+    assert not failed, failed
+
+
+def test_a_point_nobody_can_reach_is_said_once_and_asked_for_less_and_less(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A patrol point ringed by crates: the walker says once it can't get through, and plans for it again after 1, 2, 4 ...
+    seconds, not once a second for ever (each search covers the room)."""
+    world = _room()
+    ring = [_crate(10.0 + dx, 10.0 + dy) for dx in (-1.0, 0.0, 1.0) for dy in (-1.0, 0.0, 1.0) if dx or dy]
+    who, said, asked = _walker(4.0, 4.0), [], []
+    plan = World.path
+
+    def counted(self: World, *args: Any, **kwargs: Any) -> Any:
+        asked.append(1)
+        return plan(self, *args, **kwargs)
+
+    monkeypatch.setattr(World, "path", counted)
+    route = FloorRoute([(10.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0, on_stuck=lambda body, point: said.append(point))
+    for _ in range(20 * 30):
+        route.update(world, who, 1 / 20, [*ring, who], sweep=move)
+    assert len(said) == 1, said
+    assert 4 <= len(asked) <= 6, len(asked)
+
+
+def test_feet_narrower_than_the_grids_are_judged_by_their_own_width() -> None:
+    """Feet 0.5 m wide stand 0.25 m from a crate, which is 5 cm closer than the grid's 0.3 m: the walker is sent there, not
+    refused as if its feet were the grid's."""
+    crate = _crate(10.0, 10.0)
+    who = SimpleNamespace(center_x=4.0 * PX, center_y=10.0 * PX, mesh_behaviours=["FloorRoute"],
+                          mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "w": 0.5 * PX, "h": 0.38 * PX}}})
+    goal = (9.5 - 0.25 - 1e-4, 10.0)  # (flush with the crate's west side)
+    route = FloorRoute([(goal[0] * PX, goal[1] * PX, 0.0)], speed=60.0, wait=0.0)
+    world = _room()
+    for _ in range(400):
+        route.update(world, who, 1 / 20, [crate, who], sweep=move)
+    assert math.dist(_feet(who), goal) < 0.05, _feet(who)

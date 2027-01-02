@@ -328,7 +328,7 @@ without a line here.
   `SequencePlayer`'s `move_to` walk as the player does: up and down steps and slopes, through a ford, over a bridge or
   under it, stopped by walls, ledges, deep water and the solids on their level. Limits there: straight lines
   between points or to the target (no way found round a wall or over stairs elsewhere: `FloorRoute` does that, and its
-  route goes round the room's solid things too (a crate, a pipe, a blocking water surface: not characters, who move), as it
+  route goes round the room's solid things too (a crate, a pipe, a blocking water surface: not the player or anyone with a walking behaviour: those move), as it
   finds them when it plans), so a
   point it can't reach, or a target on another floor, holds it against what is in the way or under it (`Wander` gives up and
   strolls elsewhere). So a `FollowTarget` companion does not find its way round a house: it slides along what is in its
