@@ -1060,7 +1060,7 @@ class Studio(InspectorMixin, SoundMixin):
 
         def change(scene: dict[str, Any]) -> dict[str, Any]:
             out, new_id = ops.paste_entity(scene, self.project.current, clip, *at, elevation=elevation,
-                                            listened=self.project.listened_answers())
+                                            listened=self.project.listened_answers(), held=self.project.game_names())
             created.append(new_id)
             return out
 
@@ -2197,7 +2197,7 @@ class Studio(InspectorMixin, SoundMixin):
                                  width=width - 128, style=S_ACTIVE if value else S_BUTTON))
         elif kind in ("int", "float", "string"):
             text = "" if value is None else str(value)
-            row.add(self._field(text, lambda v: self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, v)),
+            row.add(self._field(text, lambda v: self._set_typed(target, behaviour, name, v),
                                 width=width - 128, key=f"param_{behaviour}_{name}", number=kind != "string"))
         elif kind == "array" and listed and all(isinstance(item, (str, int, float)) for item in value or []):
             # A list of names (flags, tags...) edits as comma-separated text.

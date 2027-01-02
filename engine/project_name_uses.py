@@ -19,6 +19,7 @@ SKIP_AT_ROOT = frozenset({"saves", "build", "dist"})
 NOT_NAMES = frozenset({"id", "placed_from", "prefab_id", "base", "base_prefab_id", "variant_id", "type", "tag", "tags", "sprite"})
 SHOWN = frozenset({"speaker", "text", "title", "label", "description", "display_name", "interact_label"})
 MAX_BYTES = 8_000_000
+NAME_SETTINGS = frozenset({"follow_target", "target_name", "trigger_target", "zone_name", "collect_by_name"})  # (settings that name somebody)
 _STRINGS = re.compile(r'"""(.*?)"""|\'\'\'(.*?)\'\'\'|"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'', re.S)
 _ITEMS = re.compile(r"[,;\n]")
 
@@ -28,38 +29,47 @@ def norm(name: Any) -> str:
     return str(name).strip().casefold()
 
 
-def found_in(node: Any, names: frozenset[str], *, own: bool = False) -> set[str]:
+def found_in(node: Any, names: frozenset[str], *, own: bool = False, mesh_keys: frozenset[str] = frozenset()) -> set[str]:
     """Which of ``names`` (as ``norm`` gives them) a string of ``node`` is. ``own``: ``node`` is an object: its ``name`` and
-    ``mesh_name`` are what it is called, not a use."""
+    ``mesh_name`` are what it is called, not a use (nor the ``name`` of anything with an ``id``: an item, a quest). A key that is
+    Mesh's own (``mesh_keys``: the behaviours, the rooms) and a setting ending in ``_tag`` are no names either."""
     hits: set[str] = set()
     if isinstance(node, str):
         parts = _ITEMS.split(node) if _ITEMS.search(node) else ()
         hits.update(n for n in (norm(node), *map(norm, parts)) if n in names)
     elif isinstance(node, list):
         for item in node:
-            hits |= found_in(item, names)
+            hits |= found_in(item, names, mesh_keys=mesh_keys)
     elif isinstance(node, dict):
+        own = own or "id" in node
         for key, value in node.items():
-            if (own and key in ("name", "mesh_name")) or key in NOT_NAMES or (key in SHOWN and isinstance(value, str)):
+            if (own and key in ("name", "mesh_name")) or key in NOT_NAMES or str(key).endswith("_tag"):
                 continue
-            if norm(key) in names:
+            if (key in SHOWN and isinstance(value, str)) or (key == "follow" and value == "player"):  # (words; the camera's "whoever")
+                continue
+            if norm(key) in names and key not in mesh_keys:
                 hits.add(norm(key))
             if key == "entities" and isinstance(value, list):
                 for item in value:
-                    hits |= found_in(item, names, own=True)
+                    hits |= found_in(item, names, own=True, mesh_keys=mesh_keys)
             else:
-                hits |= found_in(value, names, own=key == "entity" and isinstance(value, dict))  # (a template's object)
+                hits |= found_in(value, names, own=key == "entity" and isinstance(value, dict), mesh_keys=mesh_keys)  # (a template's object)
     return hits
 
 
-def _in_python(text: str, names: frozenset[str]) -> set[str]:
-    """Which names, or every word of them, stand in the quoted strings of ``text`` (in any case)."""
-    quoted = "\n".join(next(part for part in found if part) if any(found) else "" for found in _STRINGS.findall(text)).casefold()
-    return {n for n in names if n in quoted or all(word in quoted for word in n.split())}
+def _in_python(text: str, names: frozenset[str], exact: frozenset[str]) -> set[str]:
+    """Which ``names``, or every word of them, stand in the quoted strings of ``text`` (in any case), and which of ``exact``
+    are a whole quoted string."""
+    strings = [next(part for part in found if part) if any(found) else "" for found in _STRINGS.findall(text)]
+    quoted = "\n".join(strings).casefold()
+    whole = {norm(s) for s in strings}
+    return {n for n in names if n in quoted or all(word in quoted for word in n.split())} | (exact & whole)
 
 
-def in_files(root: Path, names: frozenset[str], skip: set[str]) -> tuple[dict[str, list[str]], list[str]]:
-    """``(name -> files using it, files that could not be read)`` under ``root``, except ``skip`` (relative, ``/``)."""
+def in_files(root: Path, names: frozenset[str], skip: set[str], exact: frozenset[str] = frozenset(),
+             mesh_keys: frozenset[str] = frozenset()) -> tuple[dict[str, list[str]], list[str]]:
+    """``(name -> files using it, files that could not be read)`` under ``root``, except ``skip`` (relative, ``/``). ``exact``:
+    names that only count as a whole quoted string in Python (and as a whole string in JSON)."""
     used: dict[str, list[str]] = {}
     unread: list[str] = []
     for folder, dirs, files in os.walk(root):
@@ -75,7 +85,7 @@ def in_files(root: Path, names: frozenset[str], skip: set[str]) -> tuple[dict[st
                 if path.stat().st_size > MAX_BYTES:
                     raise OSError("too large")
                 text = path.read_text(encoding="utf-8")
-                hits = _in_python(text, names) if suffix == ".py" else found_in(json.loads(text), names)
+                hits = _in_python(text, names, exact) if suffix == ".py" else found_in(json.loads(text), names | exact, mesh_keys=mesh_keys)
             except (OSError, ValueError):  # (unreadable, or a .json that isn't JSON)
                 unread.append(rel)
                 continue
@@ -84,7 +94,7 @@ def in_files(root: Path, names: frozenset[str], skip: set[str]) -> tuple[dict[st
     return used, unread
 
 
-def said(new: str, old: str, used: list[str], unread: list[str], clash: str = "") -> str:
+def said(new: str, old: str, used: list[str], unread: list[str]) -> str:
     """What a rename that keeps the old game's name tells: the game goes on finding the object as ``old``."""
     parts = []
     if used:
@@ -92,7 +102,13 @@ def said(new: str, old: str, used: list[str], unread: list[str], clash: str = ""
         shown = f"{', '.join(used[:-1])} and {used[-1]}" if 1 < len(used) <= 3 else f"{', '.join(used[:3])}{more}"
         parts.append(f"Your {shown} {'goes' if len(used) == 1 else 'go'} on finding it as '{old}', so nothing breaks.")
     if unread:
-        parts.append(f"{', '.join(unread[:3])} could not be read, so it may be used there: it is still found as '{old}'.")
-    if clash:
-        parts.append(clash)
+        bad = ", ".join(unread[:3])
+        parts.append(f"{bad[0].upper()}{bad[1:]} could not be read, so it may be used there: it is still found as '{old}'.")
     return " ".join([f"Renamed. Players see '{new}'.", *parts])
+
+
+def counts(places: list[str]) -> str:
+    """What is said when the new name is one that something names already: it counts this object too."""
+    more = f" and {len(places) - 3} more" if len(places) > 3 else ""
+    shown = f"{', '.join(places[:-1])} and {places[-1]}" if 1 < len(places) <= 3 else f"{', '.join(places[:3])}{more}"
+    return f"{shown[0].upper()}{shown[1:]} now counts this one too."

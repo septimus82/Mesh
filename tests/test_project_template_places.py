@@ -26,7 +26,7 @@ TRAVELS: dict[str, str] = {
     "CameraFollow": (
         "lerp_factor follow_strength deadzone_px deadzone_w deadzone_h max_speed padding offset_x offset_y "
         "zoom zoom_speed min_zoom max_zoom"),
-    "Campfire": "enabled size flame smoke light light_radius logs",
+    "Campfire": "enabled size flame smoke smoke_amount sparks light light_radius logs offset_x offset_y offset_up",
     "ChaseTarget": (
         "target_tag acquire_radius_tiles leash_radius_tiles stop_range_tiles speed give_up_ticks "
         "cooldown_ticks los_required repath_min_ticks no_path_repath_ticks emit_chase_step enabled"),

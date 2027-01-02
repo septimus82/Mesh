@@ -115,3 +115,60 @@ def test_one_undo_step_puts_everything_back(root: Path) -> None:
     project.undo()
     assert project.label(harbour) == "Harbour"
     assert "Door to Harbour" in {e.get("name") for e in project.scene(start)["entities"]}
+
+
+def test_a_room_whose_name_stands_earlier_in_the_sentence_gives_a_right_name(root: Path) -> None:
+    start, harbour = _linked(root)
+    assert _rename(root, harbour, "Door")["ok"]
+    assert _rename(root, harbour, "Gate")["ok"]
+    names = {e.get("name") for e in _room(root, start)["entities"]}
+    assert "Door to Gate" in names and "Gate to Door" not in names
+
+
+def test_two_rooms_with_a_door_to_the_renamed_one_both_follow_with_one_sentence(root: Path) -> None:
+    start, harbour = _linked(root)
+    made = authoring_session.apply(root, [{"op": "add_room", "label": "Mill"}])
+    assert made["ok"], made
+    mill = next(k for k, v in _world(root)["scenes"].items() if v.get("label") == "Mill")
+    assert authoring_session.apply(root, [{"op": "link_rooms", "key_a": mill, "at_a": [96, 96], "key_b": harbour}])["ok"]
+    done = _rename(root, harbour, "Dark Harbour")
+    assert done["ok"], done
+    for room in (start, mill):
+        assert "Door to Dark Harbour" in {e.get("name") for e in _room(root, room)["entities"]}
+        assert not any(e.get("mesh_name") for e in _room(root, room)["entities"])
+    said = " ".join(done["warnings"])
+    assert "The room is now called 'Dark Harbour'. 2 door(s) and 2 arrival spot(s)" in said and "still mean" not in said
+
+
+def test_a_door_that_names_its_room_by_the_file_is_renamed_too(root: Path) -> None:
+    start, harbour = _linked(root)
+    path = _world(root)["scenes"][harbour]["path"]
+    room = _room(root, start)
+    for e in room["entities"]:
+        if e.get("tag") == "door":
+            e["behaviour_config"]["SceneTransition"]["target_scene"] = path
+    (root / _world(root)["scenes"][start]["path"]).write_text(json.dumps(room), encoding="utf-8")
+    assert _rename(root, harbour, "Old Harbour")["ok"]
+    assert "Door to Old Harbour" in {e.get("name") for e in _room(root, start)["entities"]}
+
+
+def test_the_rooms_own_name_that_was_set_to_something_else_stays(root: Path) -> None:
+    start, harbour = _linked(root)
+    room = _room(root, harbour)
+    room["name"] = "The Quay"
+    (root / _world(root)["scenes"][harbour]["path"]).write_text(json.dumps(room), encoding="utf-8")
+    assert _rename(root, harbour, "Old Harbour")["ok"] and _room(root, harbour)["name"] == "The Quay"
+
+
+def test_a_room_that_cannot_be_read_is_refused_named_as_it_is_called(root: Path) -> None:
+    from engine import project_ops as ops
+    from engine.studio_project import Project
+
+    start, harbour = _linked(root)
+    project = Project.open(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
+    assert project is not None
+    (root / project.path(harbour)).write_text("{broken", encoding="utf-8")
+    with pytest.raises(ops.OpError) as refused:
+        project.rename_room(harbour, "Old Harbour")
+    assert "Old Harbour" not in str(refused.value) and "Harbour" in str(refused.value)
+    assert project.label(harbour) == "Harbour"

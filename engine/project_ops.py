@@ -369,10 +369,12 @@ def place_prefab(scene: Doc, scene_key: str, prefab: Doc, x: float, y: float, el
 
 
 def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
-                 elevation: float | None = None, listened: Iterable[str] = ()) -> tuple[Doc, str]:
+                 elevation: float | None = None, listened: Iterable[str] = (), held: Iterable[str] | None = None) -> tuple[Doc, str]:
     """A copy of ``entity`` (from this or another room) at ``(x, y)``, with a fresh id and name. ``elevation`` (px; an
     HD-2D room): the floor it stands on, instead of the one it was copied from; None keeps the copy's own.
-    ``listened``: answer ids a quest listens to (given by the project); the copy's answers don't take those."""
+    ``listened``: answer ids a quest listens to (given by the project); the copy's answers don't take those. ``held``: the
+    names the game finds the project's objects by (given by it): the name a renamed original is still found by goes to the
+    copy only when nobody has it (a cut and paste moves somebody; a copy is found by its own name)."""
     if is_player_payload(entity):
         raise OpError("A room has one player; the player can't be copied.")
     if entity.get("spawn_id") or entity.get("tag") == "spawn_point":
@@ -383,7 +385,8 @@ def paste_entity(scene: Doc, scene_key: str, entity: Doc, x: float, y: float,
     names, n, name = {e.get(key) for e in entities(out) for key in ("name", "mesh_name")}, 2, base
     while name in names:
         name, n = f"{base} {n}", n + 1
-    pasted.pop("mesh_name", None)  # (a copy is found by its own name, not by the one the original was renamed from)
+    if held is None or pasted.get("mesh_name") in set(held):
+        pasted.pop("mesh_name", None)  # (a copy is found by its own name, not by the one the original was renamed from)
     pasted.update(name=name, x=round(float(x), 2), y=round(float(y), 2))
     heard = set(listened)
     for answer in answers_of(pasted):  # (the copy doesn't take an id a quest listens to: that quest stays with the original)

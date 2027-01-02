@@ -201,9 +201,20 @@ without a line here.
   `set_wet_ground`. 2D and HD-2D. Prints only: no puddles or sheen. In HD-2D only a structure's floor over the head (a
   deck, an upper storey: a collider) keeps the ground under it dry; a roof without a collider doesn't.
 - **Campfire** - logs, flames, embers, smoke, light and crackle, lit or cold: `Campfire` behaviour; room edit
-  `set_campfire`. HD-2D rooms draw it. No smoke without the fire. `flame: false` hides the logs and flames and
+  `set_campfire`. HD-2D rooms draw it. `flame: false` hides the logs and flames and
   keeps the embers, smoke and light (smoke or glow with no fire to see); `logs: false` hides only the logs (a fire in a
-  brazier's bowl). Size 0.5-1.5, light 0-3, light_radius 32-1280 px (its light throws no shadows). A room
+  brazier's bowl); `smoke_amount` (0 to 4, default 1) is how much smoke (1 is a campfire's wisp: puffs a hand wide, rising a metre or
+  two, thin; more is higher, in bigger, thicker puffs, more of them: 2 for a cottage's chimney, 3 a big hearth's, 4 a
+  factory's. A puff's pixels grow with the amount (at 4 they are four times the size of the picture's other pixels), so keep to
+  about 2. Under 1 the smoke is soon gone (at 0.3 nothing shows on grass); `smoke: false` or 0 is none); `sparks: false` takes away the embers and sparks. `offset_x`, `offset_y` (-50 to 50) and
+  `offset_up` (-10 to 100), in metres, say where its light, sparks and smoke start, measured from where the object stands
+  (the logs and flames, the object's own sprites, stay put); default 0 changes nothing. A chimney: an object on the
+  roof with `{"flame": false, "sparks": false, "light": 0, "smoke_amount": 2, "offset_up": 4.5}` is smoke alone, from 4.5 m up (behind roofs,
+  over terraces, leaning in the wind, lit by the room's light as a fire's smoke is; the 16 nearest the camera smoke, as
+  fires do). A fire that is part of a picture: put the object where the picture's fire is, with
+  `{"logs": false, "flame": false, "light": 1.5, "smoke_amount": 1.5, "offset_up": 0.8}` for its light, sparks and smoke
+  over the picture, no logs or flames added. Room edit `set_campfire(..., sparks=, smoke_amount=, offset_x=,
+  offset_y=, offset_up=)`; a Campfire in a 2D room draws none of it. Size 0.5-1.5, light 0-3, smoke_amount 0-4, light_radius 32-1280 px (its light throws no shadows). A room
   shows at most eight lights: its lamps first, then the fires nearest the camera. A number outside those limits in a
   room file is played at the limit, with a warning in the log and in Studio, and `mesh validate` names it; a room edit
   (`set_behaviour_param` too) refuses to set one, or any setting the game can't use.
@@ -251,21 +262,25 @@ without a line here.
   zone, an arrival spot, a light) at the floor point under the mouse, even on a path, a terrace or a deck.
 - **Renaming an object** - `rename_entity` changes the name shown (Studio's lists, a conversation's speaker, door, switch and chest
   labels, boss names). What the game finds the object by (its `mesh_name`: quests, followers, arrival spots, `main.py`) changes
-  with it **unless something uses the old name, or the new name already means something** (another object, a quest, a file):
-  then the old name is kept as `mesh_name` and the answer says so ("Renamed. Players see 'Mira'. Your quest 'Wolf Hunt' and main.py
-  go on finding it as 'Person', so nothing breaks."). A room or file that can't be read counts as a use. Used = a string of a
-  project JSON file (a value, a key, or one of a list in one text) or a quoted string of a `.py` file (its words anywhere), compared
-  without spaces around and in any case; saves are never read; shown words (a speaker, a line, a title) and the objects' own names
-  are not uses. What writes a name somebody is found by ("Who has to be defeated?", `set_step_done`) writes the game's name and shows
-  the visible one. A renamed one stays kept; its old name again drops it (always allowed). A copy is found by its own name. Limits:
-  a name the game's code builds or reads from elsewhere can't be seen (both names change); a save from before ids, taken by name,
-  of an object nothing uses, is not found after a rename.
+  with it **unless something uses the old name**: then the old name is kept as `mesh_name` and the answer says so ("Renamed.
+  Players see 'Mira'. Your quest 'Wolf Hunt' and main.py go on finding it as 'Person', so nothing breaks."). A room or file that
+  can't be read counts as a use. Used = a string of a project JSON file (a value, a key, or one of a list in one text) or a quoted
+  string of a `.py` file (its words anywhere), in a content folder too when it can be read, compared without spaces around and in
+  any case; saves are never read; shown words (a speaker, a line, a title), the objects' and items' own names and Mesh's own keys
+  are not uses. If the NEW name is named already (by a quest, a file) nothing is kept: both names change as always (three people
+  called "Wolf" are all wolves to a quest) and the answer says "Quest 'Wolf Hunt' now counts this one too." What writes a name
+  somebody is found by ("Who has to be defeated?", `set_step_done`, a follow/target/zone setting typed or set by an AI) writes the
+  game's name when given the visible name of exactly one object, said. The player is renamed like anybody. A renamed one stays kept;
+  its old name again drops it. A copy is found by its own name; a cut and paste keeps it (nobody else has it). Limits: a name the
+  game's code builds or reads from elsewhere can't be seen (both names change); a save from before ids, taken by name, of an object
+  nothing uses, is not found after a rename; a cutscene step typed with the visible name is not translated.
 - **Renaming a room** - `rename_room` (`key`, `label`, `doors` on by default) changes the name Studio shows: the world's label and the room file's
   `name` (unless that was set to something else). The room's key, its file and saves don't change. With `doors` on (the default)
   the doors that lead to it and the arrival spots named after it ("Door to <old>", "Arrival from <old>", in every room) are
   renamed as any object is (`rename_entity`: what uses the old name keeps it, said). Refused: an empty name, one with a line
   break, over 80 letters, or one another room has (capitals don't tell apart), with nothing written. A room that can't be read is
-  skipped and said. One undo step.
+  skipped and said; the answer says once how many doors and arrival spots were renamed. One undo step. A game that translates
+  the room's name (a language file keyed by the old name) shows the new name untranslated until that file is changed.
 - **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,
   light, sound and behaviours ([mesh_scene_spec.md](mesh_scene_spec.md), Entity Flag Gating). Studio shows such objects

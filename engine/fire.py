@@ -29,7 +29,8 @@ MAX_FIRES = 16  # whose embers and smoke are drawn at once (the particle shader'
 COLOUR = (1.0, 0.56, 0.24)  # the light's: firelight
 STRENGTH = 1.8  # its intensity at strength 1 (the HD-2D template's lamps: 1.6)
 LIGHT_UP = 0.6  # m: the light stands this far above the logs (in the flames)
-DEFAULTS = {"enabled": True, "size": 1.0, "flame": True, "smoke": True, "light": 1.0, "light_radius": 192.0, "logs": True}
+DEFAULTS = {"enabled": True, "size": 1.0, "flame": True, "smoke": True, "light": 1.0, "light_radius": 192.0, "logs": True,
+            "sparks": True, "smoke_amount": 1.0, "offset_x": 0.0, "offset_y": 0.0, "offset_up": 0.0}
 _KEYS = set(DEFAULTS)
 
 
@@ -46,6 +47,11 @@ class Fire:
     light: float = 1.0  # strength
     light_radius: float = 192.0  # px
     logs: bool = True  # false: no logs drawn (a fire in a brazier's bowl); its flames, embers, smoke and light stay
+    sparks: bool = True  # false: no embers or sparks (a chimney: smoke only)
+    offset_x: float = 0.0  # m: where its light, sparks and smoke start, from where the object stands (not the logs and flames)
+    offset_y: float = 0.0
+    offset_up: float = 0.0  # m above it (a chimney's top)
+    smoke_amount: float = 1.0  # how much smoke (1: a campfire's wisp, up to 4: a chimney's column); ``smoke`` false: none
 
 
 def parse_fire(raw: Any, clamped: list[str] | None = None) -> Fire:
@@ -59,7 +65,7 @@ def parse_fire(raw: Any, clamped: list[str] | None = None) -> Fire:
     if unknown:
         raise FireError(f"A campfire has no setting {sorted(unknown)[0]!r} (it has: {', '.join(DEFAULTS)}).")
     v = {**DEFAULTS, **raw}
-    for key in ("enabled", "flame", "smoke", "logs"):
+    for key in ("enabled", "flame", "smoke", "logs", "sparks"):
         if not isinstance(v[key], bool):
             raise FireError(f"A campfire's {key} is true or false (got {v[key]!r}).")
 
@@ -73,7 +79,8 @@ def parse_fire(raw: Any, clamped: list[str] | None = None) -> Fire:
         return float(value)
 
     return Fire(v["enabled"], number("size", 0.5, 1.5), v["flame"], v["smoke"], number("light", 0.0, 3.0),
-                number("light_radius", 32.0, 1280.0), v["logs"])
+                number("light_radius", 32.0, 1280.0), v["logs"], v["sparks"], number("offset_x", -50.0, 50.0),
+                number("offset_y", -50.0, 50.0), number("offset_up", -10.0, 100.0), number("smoke_amount", 0.0, 4.0))
 
 
 def parse_edited(config: dict[str, Any], given: list[str]) -> Fire:
@@ -147,7 +154,9 @@ def lamps(hearths: list[Hearth], time: float, ground: Any = None) -> list[Any]:
         if not f.enabled or f.light <= 0:
             continue
         x, y, _level = h.place()
-        k = flicker(time, x, y)
-        out.append(PointLight(x, y, base(h, ground) + LIGHT_UP * PX_PER_M * f.size, f.light_radius * (0.97 + 0.03 * k),
+        k = flicker(time, x, y)  # (the flicker is the fire's own: its place, not where its light starts)
+        out.append(PointLight(x + f.offset_x * PX_PER_M, y + f.offset_y * PX_PER_M,
+                              base(h, ground) + LIGHT_UP * PX_PER_M * f.size + f.offset_up * PX_PER_M,
+                              f.light_radius * (0.97 + 0.03 * k),
                               COLOUR, f.light * STRENGTH * k, shadows=False))
     return out

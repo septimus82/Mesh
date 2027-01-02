@@ -81,7 +81,7 @@ def test_a_file_that_cannot_be_read_pins_on_the_safe_side_and_says_why(root: Pat
     pid, old = _placed(root)
     (root / "packs" / "extra.json").write_text("{not json " + old, encoding="utf-8")
     done = _rename(root, pid, "Mira")
-    assert _entity(root, pid)["mesh_name"] == old and "extra.json could not be read" in " ".join(done["warnings"]), done
+    assert _entity(root, pid)["mesh_name"] == old and "extra.json could not be read" in " ".join(done["warnings"]).lower(), done
 
 
 def test_shown_words_and_the_objects_own_names_are_not_uses_and_the_rest_is_read_as_the_game_reads_it() -> None:
@@ -104,22 +104,25 @@ def test_renaming_again_keeps_it_pinned_and_the_old_name_again_drops_it(root: Pa
     assert _rename(root, pid, old)["ok"] and "mesh_name" not in _entity(root, pid)
 
 
-def test_renaming_into_a_name_that_something_uses_keeps_the_old_name_and_says_so(root: Path) -> None:
-    pid, old = _placed(root)
+def test_renaming_into_a_name_that_something_uses_changes_both_names_and_says_it_counts_this_one(root: Path) -> None:
+    """As before this work: three people all called "Wolf" are wolves to a quest ("defeat any wolf" works)."""
+    pid, _ = _placed(root)
     second, _ = _placed(root)
-    (root / "main.py").write_text("find('Wolf')\n", encoding="utf-8")
+    made = authoring_session.apply(root, [
+        {"op": "add_quest", "title": "Wolf Hunt", "steps": ["Hunt"], "start": "game"},
+        {"op": "set_step_done", "quest": "wolf_hunt", "step": "Hunt", "defeated": "Wolf"}])
+    assert made["ok"], made
     done = _rename(root, second, "Wolf")
-    assert done["ok"], done
-    assert (_entity(root, second)["name"], _entity(root, second)["mesh_name"]) == ("Wolf", "Person_1")
-    assert "still mean the other one" in " ".join(done["warnings"])
+    assert done["ok"] and "mesh_name" not in _entity(root, second), done
+    assert "Quest 'Wolf Hunt' now counts this one too." in " ".join(done["warnings"]) and "still mean" not in " ".join(done["warnings"])
     assert pid != second
 
 
-def test_renaming_into_the_name_of_another_object_keeps_the_old_name(root: Path) -> None:
+def test_renaming_into_the_name_of_another_object_changes_both_names(root: Path) -> None:
     pid, old = _placed(root)
     second, _ = _placed(root)
     done = _rename(root, second, old)  # (the first is called so)
-    assert done["ok"] and _entity(root, second)["mesh_name"] == "Person_1", done
+    assert done["ok"] and "mesh_name" not in _entity(root, second) and not done.get("warnings"), done
 
 
 def test_two_renamed_twins_can_each_have_their_own_name_back(root: Path) -> None:
@@ -298,3 +301,80 @@ def test_a_use_in_a_content_folder_outside_the_project_counts(root: Path, tmp_pa
     (shared / "quests.json").write_text(json.dumps({"hunt": {"who": old}}), encoding="utf-8")
     done = _rename(root, pid, "Mira")
     assert _entity(root, pid)["mesh_name"] == old and "shared/quests.json" in " ".join(done["warnings"]), done
+
+
+def test_cut_and_paste_keeps_the_kept_name_but_a_copy_drops_it(root: Path) -> None:
+    from engine import project_ops as ops
+    from engine.studio_project import Project
+
+    pid, old = _placed(root)
+    (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
+    assert _rename(root, pid, "Bear")["ok"]
+    project = Project.open(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
+    assert project is not None
+    scene = project.scene()
+    clip = ops.find_entity(scene, pid)
+    copy, copy_id = ops.paste_entity(scene, project.current, clip, 50, 50, held=project.game_names())
+    assert "mesh_name" not in ops.find_entity(copy, copy_id)  # (somebody still has it: the original)
+    cut = ops.remove_entity(scene, pid)
+    moved, moved_id = ops.paste_entity(cut, project.current, clip, 50, 50, held=project.game_names() - {old})
+    assert ops.find_entity(moved, moved_id)["mesh_name"] == old  # (nobody has it now: it is the same person)
+
+
+def test_a_player_is_pinned_like_anybody_when_python_names_it(root: Path) -> None:
+    room = json.loads((root / ROOM).read_text(encoding="utf-8"))
+    pid = room["entities"][0]["id"]
+    (root / "main.py").write_text("find_sprite_by_name('Player')\n", encoding="utf-8")
+    done = _rename(root, pid, "Hero")
+    assert done["ok"] and "main.py" in " ".join(done["warnings"]), done
+
+
+def test_no_false_sentences_only_real_uses_are_named(root: Path) -> None:
+    pid, old = _placed(root)
+    assert _rename(root, pid, old.lower())["ok"] is True  # (only the capitals change)
+    done = _rename(root, pid, "Moor")  # (a word that is a room's key, a behaviour's name or an item's own name)
+    assert not done.get("warnings"), done
+    (root / "main.py").write_text("x = 'Main is near'\n", encoding="utf-8")
+    assert not _rename(root, pid, "Main").get("warnings")  # (a word in main.py is no use of a NEW name)
+
+
+def test_a_box_that_names_somebody_writes_the_games_name(root: Path) -> None:
+    pid, old = _placed(root)
+    (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
+    assert _rename(root, pid, "Beast")["ok"]
+    second, _ = _placed(root)
+    done = authoring_session.apply(root, [{"op": "add_behaviour", "entity_id": second, "behaviour": "FollowTarget"},
+                                          {"op": "set_behaviour_param", "entity_id": second, "behaviour": "FollowTarget",
+                                           "param": "follow_target", "value": "Beast"}])
+    assert done["ok"], done
+    assert _entity(root, second)["behaviour_config"]["FollowTarget"]["follow_target"] == old
+    assert f"Written as '{old}'" in " ".join(done["warnings"])
+    same = authoring_session.apply(root, [{"op": "set_behaviour_param", "entity_id": second, "behaviour": "FollowTarget",
+                                           "param": "follow_target", "value": "nobody here"}])
+    assert same["ok"] and _entity(root, second)["behaviour_config"]["FollowTarget"]["follow_target"] == "nobody here"
+
+
+def test_studios_setting_box_writes_the_games_name_and_says_so(root: Path) -> None:
+    from types import SimpleNamespace
+
+    from engine import project_ops as ops
+    from engine import studio_inspector
+    from engine.studio_project import Project
+
+    pid, old = _placed(root)
+    (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
+    assert _rename(root, pid, "Beast")["ok"]
+    second, _ = _placed(root)
+    project = Project.open(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
+    assert project is not None
+    project.edit_scene(lambda s: ops.add_behaviour(s, second, "FollowTarget"))
+    said: list[str] = []
+
+    def edit(change: Any, ok: str = "") -> bool:
+        project.edit_scene(change)
+        return True
+
+    host = SimpleNamespace(project=project, _edit=edit, _say=lambda text, ok=True: said.append(text))
+    cast(Any, studio_inspector.InspectorMixin)._set_typed(host, second, "FollowTarget", "follow_target", "Beast")
+    config = next(e for e in project.scene()["entities"] if e["id"] == second)["behaviour_config"]["FollowTarget"]
+    assert config["follow_target"] == old and said and f"Written as '{old}'" in said[0]
