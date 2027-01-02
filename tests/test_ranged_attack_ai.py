@@ -169,3 +169,21 @@ def test_the_packs_two_archers_have_no_shooter_so_their_dungeon_stays_as_it_was(
     archers = [e for e in room["entities"] if "RangedAttackAI" in e.get("behaviours", [])]
     assert sorted(e["name"] for e in archers) == ["Ashen_Boss", "Ashen_Ranged_Enemy"]
     assert all("Shooter" not in e["behaviours"] for e in archers)
+
+
+@pytest.mark.fast
+def test_it_looks_for_the_player_anew_when_that_sprite_has_left_the_room():
+    window = MagicMock()
+    window.event_bus = MagicMock()
+    entity = MagicMock()
+    entity.x = entity.y = 0
+    old, new = MagicMock(), MagicMock()
+    old.x, old.y, old.sprite_lists = 100, 0, []  # (removed from the room)
+    new.x, new.y, new.sprite_lists = 50, 0, [object()]
+    window.scene_controller._find_player_sprite.return_value = new
+    ai = RangedAttackAI(entity, window, attack_range=200.0, attack_cooldown=1.0)
+    ai.player = old
+    ai.update(0.1)
+    assert ai.player is new
+    assert [c.args[0] for c in window.event_bus.emit.call_args_list] == ["projectile_fired", "combat_attack"]
+

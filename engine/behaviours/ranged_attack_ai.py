@@ -67,7 +67,7 @@ class RangedAttackAI(Behaviour):
 
     def update(self, dt: float) -> None:
         self._since_attack += dt
-        if not self.player:
+        if not self.player or not getattr(self.player, "sprite_lists", True):  # (none yet, or it left the room: another one may be the player)
             self.player = self._find_player()
             if not self.player:
                 return

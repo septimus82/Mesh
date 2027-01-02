@@ -123,6 +123,8 @@ GUIDES: dict[str, Guide] = {
                   ("detect_radius", "speed"), {"detect_radius": "Notices within", "attack_radius": "Attacks within"}),
     "RangedEnemyAI": _G("Enemy: keep away and shoot", "Keeps its distance and shoots (add Shoot too).", "Gameplay",
                         ("detect_radius", "attack_radius")),
+    "RangedAttackAI": _G("Enemy: stand and shoot", "Shoots at the player from where it stands (add Shoot too: without it nothing flies).",
+                         "Gameplay", ("attack_range", "attack_cooldown"), {"attack_range": "Shoots within", "attack_cooldown": "Seconds between shots"}),
     "Shooter": _G("Shoot", "Fires projectiles at a target.", "Gameplay", ("damage", "cooldown", "target_tag")),
     "DamageOnTouch": _G("Hurts on touch", "Damages whoever touches it.", "Gameplay", ("damage",), {"target_name": "Hurts (name)"}),
     "DropTable": _G("Drops items when defeated", "Leaves items or gold behind.", "Gameplay", ("drops",)),
@@ -229,6 +231,7 @@ def cannot_be_hit_back(names: list[str], configs: dict[str, Any], tag: str | Non
 
     attacks = (aims_at_player("EnemyAI", "player") and aims_at_player("Combat", "enemy")
                or aims_at_player("RangedEnemyAI", "player") and aims_at_player("Shooter", "player")
+               or "RangedAttackAI" in names and aims_at_player("Shooter", "player")
                or aims_at_player("PatternAttacker", "player") and bool((configs.get("PatternAttacker") or {}).get("patterns")))
     if not attacks or tag in player_hits:
         return None
