@@ -1217,7 +1217,8 @@ def debug_start_playtest(root: str = ".", request_id: str = "") -> dict[str, Any
 def debug_stop_playtest(root: str = ".", request_id: str = "") -> dict[str, Any]:
     """Stop Mesh Studio's play-test (as its Stop button): back to editing, the project as the person left it.
 
-    Needs the same permission as debug_start_playtest. Not playing: ``status: "not_playing"``.
+    Needs the same permission as debug_start_playtest. Not playing: ``status: "not_playing"``. Refused with ``person_playing``
+    once the person plays in a play-test you started and may play: they stop it, or click "Let the AI go on".
     ``request_id`` (optional; 1-64 letters, digits, ``-``, ``_``): send the same one again to retry safely, e.g. after
     ``outcome_unknown``: it is done at most once (#462 S3).
     """
@@ -1244,8 +1245,8 @@ def debug_play_action(action: str, direction: str = "", frames: int = 30, choice
     the frame in which one of these happens: ``"hit"`` (anyone is hit), ``"talk"`` (a conversation opens), ``"room"`` (another
     room is there, its fade over). ``action`` then also has ``stopped_by`` (one of them, or ``time``), the hit's ``event``, and
     ``held``. Only a play-test you started is held (``debug_start_playtest``): once the person plays in it, a running action with
-    ``hold`` is cancelled and ``hold`` is refused with ``person_playing`` until they click "Let the AI go on". A hold ends
-    after five minutes without an action.
+    ``hold`` is cancelled and ``hold`` is refused with ``person_playing`` until they click "Let the AI go on"
+    (``debug_stop_playtest`` is refused then too). A hold ends after five minutes without an action.
 
     ``look=True``: what ``debug_look`` shows after the action, in one call: the image, and its words as ``look`` instead of
     ``snapshot`` (``no_picture``: why there is none, for example because the person turned pictures off). With ``hold`` the

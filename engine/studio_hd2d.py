@@ -910,9 +910,14 @@ class Hd2dView:
             self.select_structure(made.get("id"))
 
     def cancel(self) -> bool:
-        """Esc: cancel a stroke, stop placing, or let go of the selected structure. True if there was something to
-        cancel."""
+        """Esc: cancel a stroke or a drag, stop placing, or let go of the selected structure. True if there was something
+        to cancel."""
         if self.brush.cancel_stroke():
+            return True
+        drag, self.drag = self.drag, None
+        if drag is not None and drag["moved"]:
+            self.studio._reload(recenter=False)  # (the room as it is: what was dragged is drawn at its place again)
+            self.studio._say("Cancelled: it is where it was.")
             return True
         if self.river.on and self.river.cancel():
             return True

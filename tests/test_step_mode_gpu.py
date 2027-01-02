@@ -285,6 +285,59 @@ def test_every_other_way_out(play: Callable[..., Any], monkeypatch: pytest.Monke
     assert _updates(driver) == before + 3 and host.play.held_until is None
 
 
+@pytest.mark.parametrize("way", ["f4", "stop button", "let the ai go on"])
+def test_a_game_the_person_took_isnt_stopped_by_the_ai(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, way: str) -> None:
+    """Else it had the game back without them, by starting a new one."""
+    driver = _held(play())
+    studio, key = driver.studio, optional_arcade.arcade.key
+    monkeypatch.setattr(studio.ai, "playtest_control", True)
+    driver.window.dispatch_event("on_key_press", key.RIGHT, 0)
+    driver.window.dispatch_event("on_key_release", key.RIGHT, 0)
+    for _ in range(2):
+        refused = studio.ai.debug_stop_playtest()
+        assert refused["ok"] is False and refused["reason"] == "person_playing" and "Let the AI go on" in refused["message"]
+        driver.advance(2)
+    assert studio.mode == "play"
+    if way == "f4":
+        driver.window.dispatch_event("on_key_press", key.F4, 0)
+    else:
+        text = "Stop (F4)" if way == "stop button" else "Let the AI go on"
+        button = next(w for w in studio.play_ui.walk_widgets() if getattr(w, "text", "") == text)
+        driver.click(button.rect.center_x, button.rect.center_y)
+    if way == "let the ai go on":
+        assert studio.ai.debug_stop_playtest()["status"] == "stopped"
+    assert studio.mode == "edit"
+
+
+def test_the_ai_may_stop_a_play_test_the_person_started(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    driver = play(by="person")
+    monkeypatch.setattr(driver.studio.ai, "playtest_control", True)
+    assert driver.studio.ai.debug_stop_playtest()["status"] == "stopped" and driver.studio.mode == "edit"
+
+
+@pytest.mark.parametrize("use", ["an action", "guard_key", "heavy_key"])
+def test_ctrl_takes_the_game_when_the_game_uses_it(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, use: str) -> None:
+    from engine.behaviours.auto_attack import AutoAttack
+
+    key = optional_arcade.arcade.key
+    driver = play()
+    if use == "an action":
+        monkeypatch.setitem(driver.window.input_controller.manager._actions, "attack", {key.LCTRL})
+    else:
+        player = driver.game.player()
+        monkeypatch.setattr(player, "mesh_behaviours_runtime", [*player.mesh_behaviours_runtime, AutoAttack(player, driver.window, **{use: "LCTRL"})])
+    _held(driver)
+    before = _updates(driver)
+    driver.window.dispatch_event("on_key_press", key.RCTRL, 0)
+    driver.advance(2)
+    assert _updates(driver) == before and not driver.studio.ai.play.persons
+    driver.window.dispatch_event("on_key_press", key.LCTRL, 0)
+    driver.advance(2)
+    assert _updates(driver) == before + 2 and driver.studio.ai.play.persons
+    for ctrl in (key.LCTRL, key.RCTRL):
+        driver.window.dispatch_event("on_key_release", ctrl, 0)
+
+
 def test_closing_the_session_ends_a_hold(play: Callable[..., Any]) -> None:
     driver = _held(play())
     host, before = driver.studio.ai, _updates(driver)
@@ -394,6 +447,8 @@ def test_a_key_before_the_first_hold_makes_it_the_persons(play: Callable[..., An
 
 def test_the_person_reads_why_the_game_stands_still(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
     """And the music goes on: a fade between two songs doesn't stop half way."""
+    from engine.studio_ui import C_RAISED
+
     drawn: list[str] = []
     heard: list[float] = []
     real = optional_arcade.arcade.Text
@@ -405,11 +460,19 @@ def test_the_person_reads_why_the_game_stands_still(play: Callable[..., Any], mo
     monkeypatch.setattr(driver.window.audio, "update", heard.append)
     driver.advance(3)
     assert len(heard) == 3
+    strips: list[Any] = []
+    monkeypatch.setattr(optional_arcade.arcade, "draw_lrbt_rectangle_filled", lambda *a: strips.append(a))
+    driver.advance()
+    assert [a[3] < driver.window.height - 36 for a in strips if a[4] == C_RAISED] == [True]  # (behind it, and under the bar)
     assert any("The AI is thinking: the game stands still. Press any key" in text for text in drawn)
     driver.studio.ai.look_shown = 2
     drawn.clear()
-    driver.advance()
-    assert any("stands still" in text and "An AI looked" in text for text in drawn)
+    driver.advance(3)
+    assert drawn and not any("An AI looked" in text for text in drawn)  # (both together would cover the HUD in a small window)
+    driver.studio.ai.play.cancel("")
+    drawn.clear()
+    driver.advance(3)
+    assert len([text for text in drawn if "An AI looked" in text]) == 2  # (said once the game runs on, its whole time)
 
 
 # ------------------------------------------------------------------ the same game
