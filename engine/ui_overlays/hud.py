@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, overload
 import engine.optional_arcade as optional_arcade
 
 from ..action_runtime.registry import maybe_auto_open_quest_log as maybe_auto_open_quest_log
-from ..hud_model import HudViewModel, build_hud_view_model, find_player, merge_event_histories
+from ..hud_model import HudViewModel, build_hud_view_model, find_player, health_line, merge_event_histories
 from ..input_hints import is_key_of, key_text
 from ..quest_ui import DEMO_INTERIOR_HINT_SECONDS as DEMO_INTERIOR_HINT_SECONDS
 from ..quest_ui import DEMO_INTERIOR_HINT_TOAST as DEMO_INTERIOR_HINT_TOAST
@@ -1187,7 +1187,7 @@ class PlayerHUD(UIElement):
         # Text overlay
         if themed:
             _restyle(self._health_text, style.font, style.font_size, style.text)
-        self._health_text.text = f"{int(health_state.hp)} / {int(health_state.max_hp)}"
+        self._health_text.text = health_line(health_state)
         self._health_text.x = bar_x + bar_width / 2
         self._health_text.y = bar_y - bar_height / 2
         self._health_text.anchor_x = "center"
