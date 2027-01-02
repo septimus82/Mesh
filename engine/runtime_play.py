@@ -457,6 +457,12 @@ class PlayDriver:
         keys = bindings.get(action) or []
         return int(keys[0]) if keys else None
 
+    def games_own_key(self, key: int) -> bool:
+        """Whether the game uses ``key``: for an action, or for a skill of the player's AutoAttack (those are no actions)."""
+        skills = {getattr(behaviour, name, None) for behaviour in getattr(_player(self.window), "mesh_behaviours_runtime", None) or ()
+                  for name in ("heavy_key", "guard_key")}
+        return key in skills or any(key in keys for keys in self._manager().get_bindings().values())
+
     def _keys_down(self) -> set[int]:
         manager = self._manager()
         getter = getattr(manager, "get_keys_down", None)

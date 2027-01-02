@@ -44,8 +44,11 @@ An AI needs seconds to think, and a fight doesn't wait. Three options of `debug_
   after `look_at_room`, it has the words and why (`no_picture`).
 
 **The person is never locked out.** Only a play-test an AI started is held still, never one the person started. Any key, a
-click in the game or the gamepad (a stick that isn't at rest counts) lets it run on at once, and it is then theirs: `hold` is refused (`person_playing`) until they
-click **Let the AI go on** on the play bar. In a play-test they started themselves the same button allows it. A held game also runs
+click in the game or the gamepad (a stick that isn't at rest counts) lets it run on at once, and it is then theirs: `hold` is
+refused (`person_playing`) until they click **Let the AI go on** on the play bar. So is `debug_stop_playtest`: an AI can't get the
+game back by starting a new one. Alt, the Windows key and Print Screen alone don't count, nor does Ctrl unless the game uses it
+(an action's key, or AutoAttack's `guard_key` or `heavy_key`).
+In a play-test they started themselves the same button allows it. A held game also runs
 on when they open the menu or take the permission back, when the AI stops asking (after 10 seconds if nobody reads the
 result, else after five minutes), and when Studio closes its session. F4 stops the play-test as always. While the game stands still, Studio
 says so on the screen. A paused game is never held: it stands still by itself, and its menu answers.
