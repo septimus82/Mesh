@@ -132,12 +132,14 @@ def _take(driver: Any, way: str, pad: Any) -> None:
         driver.window.dispatch_event("on_key_press", optional_arcade.arcade.key.RIGHT, 0)
     elif way == "click":
         driver.window.dispatch_event("on_mouse_press", 30, 30, optional_arcade.arcade.MOUSE_BUTTON_LEFT, 0)
-    else:
+    elif way == "pad":
         pad.leftx = 1.0
+    else:
+        pad.button_a = True
 
 
 def _let_go(driver: Any, pad: Any) -> None:
-    pad.leftx = 0.0
+    pad.leftx, pad.button_a = 0.0, False
     driver.window.dispatch_event("on_key_release", optional_arcade.arcade.key.RIGHT, 0)
 
 
@@ -173,10 +175,45 @@ def test_the_person_takes_the_game_and_it_is_theirs(play: Callable[..., Any], mo
     _act(driver, action="wait", frames=5)  # (without hold: as always)
     back = next(w for w in driver.studio.play_ui.walk_widgets() if getattr(w, "text", "") == "Let the AI go on")
     driver.click(back.rect.center_x, back.rect.center_y)
+    assert not any(getattr(w, "text", "") == "Let the AI go on" for w in driver.studio.play_ui.walk_widgets())
     _held(driver)
 
 
-@pytest.mark.parametrize("way", ["key", "click", "pad"])
+@pytest.mark.parametrize("game", ["held", "in an action that would hold", "running"])
+@pytest.mark.parametrize("way", ["key", "button"])
+def test_the_press_that_takes_the_game_reaches_it_once(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, game: str, way: str) -> None:
+    """Studio reads the gamepad in a frame and so does the game's own update: one press all the same."""
+    pad = _pad(monkeypatch)
+    driver, pressed = play(), []
+    action = "interact" if way == "button" else "move_right"
+    manager = driver.window.input_controller.manager
+    real = driver.window.scene_controller.update
+    monkeypatch.setattr(driver.window.scene_controller, "update", lambda dt: (pressed.append(manager.was_action_pressed(action)), real(dt))[1])
+    if game == "held":
+        _held(driver)
+    elif game == "in an action that would hold":
+        driver.studio.ai.debug_act({"action": "wait", "frames": 100, "hold": True})
+    driver.advance(3)
+    pressed.clear()
+    _take(driver, way, pad)
+    driver.advance(5)
+    _let_go(driver, pad)
+    driver.advance(5)
+    assert pressed == [True] + [False] * 9 and driver.studio.ai.play.persons
+
+
+def test_the_gamepad_of_the_play_test_before_doesnt_count(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The person stops their own play-test with the stick still pushed, and lets go: the AI's next one is the AI's."""
+    pad = _pad(monkeypatch)
+    driver = play(by="person")
+    pad.leftx = 1.0
+    driver.advance(3)
+    driver.studio.stop()
+    pad.leftx = 0.0
+    _held(play())
+
+
+@pytest.mark.parametrize("way", ["key", "click", "pad", "button"])
 def test_the_persons_key_ends_an_action_that_would_hold(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, way: str) -> None:
     pad = _pad(monkeypatch)
     driver = play()
@@ -191,7 +228,6 @@ def test_the_persons_key_ends_an_action_that_would_hold(play: Callable[..., Any]
     assert down == ({optional_arcade.arcade.key.RIGHT} if way == "key" else set())  # (the AI's key let go, theirs kept)
     assert _updates(driver) == before + 4
     _let_go(driver, pad)
-    driver.advance(2)  # (the pad is read at rest before it's gone)
 
 
 @pytest.mark.parametrize("way", ["esc", "menu button", "f4", "ai may play", "ai panel", "five minutes", "nobody reads", "studio closes",
@@ -264,12 +300,57 @@ def test_leaving_the_window_changes_nothing(play: Callable[..., Any]) -> None:
     """Alt+Tab: Alt goes down, the window loses the keyboard. (Nobody took the game.)"""
     driver = _held(play())
     before, key = _updates(driver), optional_arcade.arcade.key
-    driver.window.dispatch_event("on_key_press", key.LALT, 0)
+    for alone in (key.LALT, key.RALT, key.LCTRL, key.RCTRL, key.LWINDOWS, key.RWINDOWS, key.PRINT):
+        driver.window.dispatch_event("on_key_press", alone, 0)
     driver.window.dispatch_event("on_deactivate")
     driver.window.dispatch_event("on_activate")
     driver.window.dispatch_event("on_mouse_motion", 300, 300, 5, 5)
     driver.advance(3)
     assert _updates(driver) == before and not driver.studio.ai.play.persons
+
+
+def test_a_finished_game_is_never_held(play: Callable[..., Any]) -> None:
+    """The action's last update ends the game: its screen has to answer."""
+    driver = play()
+    started = driver.studio.ai.debug_act({"action": "wait", "frames": 5, "hold": True})
+    driver.advance(5)
+    driver.window.game_over = True
+    try:
+        driver.advance(2)
+        done = driver.studio.ai.debug_act_status(started["action_id"])
+        assert done["status"] == "cancelled" and done["held"] is False and driver.studio.ai.play.held_until is None
+    finally:
+        driver.window.game_over = False
+
+
+def test_only_reading_how_it_went_keeps_a_hold_and_once(play: Callable[..., Any]) -> None:
+    driver = play()
+    act, status = driver.studio.ai.debug_act, driver.studio.ai.debug_act_status
+    before = _act(driver, action="wait", frames=1, hold=True)["action_id"]
+    until = driver.studio.ai.play.held_until
+    assert status(before)["status"] == "done" and driver.studio.ai.play.held_until == until
+    act({"action": "wait", "frames": 1, "hold": True})
+    driver.advance(3)
+    until = driver.studio.ai.play.held_until
+    assert status(before)["status"] == "done" and driver.studio.ai.play.held_until == until < time.monotonic() + runtime_play.UNREAD_SECONDS
+
+
+def test_a_cutscene_can_be_waited_for(play: Callable[..., Any]) -> None:
+    driver = play()
+    driver.window.input_controller.lock_player_input(owner="test")
+    try:
+        assert driver.studio.ai.debug_act({"action": "interact"})["reason"] == "input_locked"
+        done = _act(driver, action="wait", frames=10, hold=True)
+    finally:
+        driver.window.input_controller.unlock_player_input(owner="test")
+    assert (done["status"], done["frames"], done["held"]) == ("done", 10, True)
+
+
+@pytest.mark.parametrize("request_", [{"action": "wait", "until": ["hitt"]}, {"action": "wait", "until": "hit"}, {"action": "interact", "until": ["hit"]},
+                                      {"action": "wait", "hold": "yes"}, {"action": "wait", "frames": 601}, {"action": "wait", "frames": 0}])
+def test_a_request_nobody_can_mean_is_refused(play: Callable[..., Any], request_: dict[str, Any]) -> None:
+    refused = play().studio.ai.debug_act(request_)
+    assert refused["ok"] is False and refused["reason"] == "invalid_action"
 
 
 def test_a_paused_game_is_never_held(play: Callable[..., Any]) -> None:
@@ -312,13 +393,18 @@ def test_a_key_before_the_first_hold_makes_it_the_persons(play: Callable[..., An
 
 
 def test_the_person_reads_why_the_game_stands_still(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """And the music goes on: a fade between two songs doesn't stop half way."""
     drawn: list[str] = []
+    heard: list[float] = []
     real = optional_arcade.arcade.Text
     driver = play()
     monkeypatch.setattr(optional_arcade.arcade, "Text", lambda text, *a, **kw: (drawn.append(text), real(text, *a, **kw))[1])
     driver.advance()
     assert not any("stands still" in text for text in drawn)
     _held(driver)
+    monkeypatch.setattr(driver.window.audio, "update", heard.append)
+    driver.advance(3)
+    assert len(heard) == 3
     assert any("The AI is thinking: the game stands still. Press any key" in text for text in drawn)
     driver.studio.ai.look_shown = 2
     drawn.clear()
@@ -423,10 +509,18 @@ def test_it_stops_in_the_frame_it_happens(play: Callable[..., Any], monkeypatch:
     driver = play()
     player = driver.game.player()
     health = next((b for b in player.mesh_behaviours_runtime if isinstance(b, Health)), None) or Health(player, driver.window, max_hp=50)
-    _in_update(driver, monkeypatch, 17, (lambda: health.apply_damage(3)) if what == "hit" else (lambda: _talk(driver)))
+
+    def hit() -> None:  # (the game's log keeps 50 events)
+        health.apply_damage(3)
+        for _ in range(60):
+            driver.window.event_bus.emit("noise")
+
+    _in_update(driver, monkeypatch, 17, hit if what == "hit" else (lambda: _talk(driver)))
+    listening = len(driver.window.event_bus.listeners("damage_applied"))
     done = _act(driver, **request_, until=["room", "hit", "talk"], hold=True)
     assert (done["status"], done["stopped_by"], done["frames"], done["held"]) == ("done", what, 17, True), done
     assert driver.window.input_controller.manager.get_keys_down() == set()
+    assert len(driver.window.event_bus.listeners("damage_applied")) == listening
     if what == "hit":
         assert done["event"]["type"] == "damage_applied" and done["event"]["payload"]["amount"] > 0
     else:
@@ -435,8 +529,8 @@ def test_it_stops_in_the_frame_it_happens(play: Callable[..., Any], monkeypatch:
         assert again["stopped_by"] == "time" and again["frames"] == 10
 
 
-@pytest.mark.parametrize("late", [False, True])
-def test_another_room_is_there_when_its_fade_is_over(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, late: bool) -> None:
+@pytest.mark.parametrize("late", ["", "the old room fades", "the new room fades in"])
+def test_another_room_is_there_when_its_fade_is_over(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, late: str) -> None:
     """Also when the door was gone through in the action before (``late``): the wait ends with the new room in sight."""
     driver = play("hd2d_rpg")
     for name, value in (("scene_fade_enabled", True), ("scene_fade_out_s", 0.3), ("scene_fade_in_s", 0.3)):
@@ -447,12 +541,13 @@ def test_another_room_is_there_when_its_fade_is_over(play: Callable[..., Any], m
     player.center_x, player.center_y = door.center_x, door.center_y
     player.mesh_entity_data["elevation"] = door.mesh_entity_data.get("elevation", 0.0)
     for _ in range(100):
-        if not late or runtime_play.room_is_changing(driver.window):
+        there = driver.window.scene_controller.current_scene_path != first
+        if not late or (runtime_play.room_is_changing(driver.window) and there == ("new" in late)):
             break
         _act(driver, action="wait", frames=1, hold=True)
     assert not late or runtime_play.room_is_changing(driver.window)
     done = _act(driver, action="wait", frames=600, until=["room"], hold=True)
-    assert done["stopped_by"] == "room" and done["after"]["scene"] != first and 20 < done["frames"] < 60, done
+    assert done["stopped_by"] == "room" and done["after"]["scene"] != first and (5 if "new" in late else 20) < done["frames"] < 60, done
     assert not runtime_play.room_is_changing(driver.window)
 
 
@@ -502,4 +597,11 @@ def test_an_action_with_look_answers_with_the_moment_it_holds(play: Callable[...
     answer = _ask(driver, action="move", direction="left", frames=5, hold=True, look=True)
     assert "picture" not in answer and answer["look"]["ok"] is True and answer["look"]["on_screen"]
     assert answer["look"]["no_picture"] == driver.studio.ai.may_look()["message"]
+    monkeypatch.undo()
+    driver.studio.ai._look_again = time.monotonic() + 30  # (after look_at_room in a large room: nobody waits that long)
+    asked = time.monotonic()
+    answer = _ask(driver, action="move", direction="left", frames=5, hold=True, look=True)
+    assert time.monotonic() - asked < 10 and answer["action"]["frames"] == 9  # (its five, and four to settle)
+    assert "picture" not in answer and answer["look"]["on_screen"] and "Look again in" in answer["look"]["no_picture"]
+    driver.studio.ai._look_again = 0.0
     assert _ask(driver, action="jump", look=True)["reason"] == "invalid_action"  # (refused: nothing to see)

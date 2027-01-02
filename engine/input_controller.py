@@ -286,10 +286,9 @@ class InputController:
             log_once_with_counter=log_once_with_counter,
         )
 
-    def gamepad_in_use(self, *, poll: bool) -> bool:
-        """Whether the gamepad is used now. ``poll``: read it first, while the game gets no update that does."""
-        if poll:
-            self._poll_gamepad_state()
+    def gamepad_in_use(self) -> bool:
+        """Whether the gamepad is used now. (Reading it takes no press from the game: its next update finds those.)"""
+        self._poll_gamepad_state()
         return self.manager.gamepad_in_use()
 
     def _poll_gamepad_state(self) -> None:

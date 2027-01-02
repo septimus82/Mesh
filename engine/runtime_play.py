@@ -55,6 +55,7 @@ UNTIL = ("hit", "talk", "room")
 HOLD_FRAME = 1 / 60  # s the game gets for each frame of an action with ``hold``, however long the frame took
 HOLD_SECONDS = 300.0  # a hold ends by itself after that long without an action,
 UNREAD_SECONDS = 10.0  # ... and after this when nobody asked how the action went: the AI's side is gone
+LOOK_WAITS = 1.0  # s an action's ``look`` waits for its picture at most (after look_at_room that can take far longer)
 TAP_FRAMES = 2  # a key pressed and let go, as a quick tap
 SETTLE_FRAMES = 4  # frames after the last key, for the game to show what it did
 RESULTS_KEPT = 20
@@ -191,9 +192,10 @@ class PlayDriver:
             return _refused("invalid_action", f"until is a list of {', '.join(UNTIL)}, for move and wait; hold is true or "
                                               "false.")
         if hold and self.persons:
-            return _refused("person_playing", "The person has this game (they started it, or pressed a key in it), so it isn't "
-                                              "held still and nothing was done. They can click \"Let the AI go on\" on the play "
-                                              "bar. Actions without hold work as always.")
+            return _refused("person_playing", "The person has this game (they started it, pressed a key in it, or used the gamepad: "
+                                              "a stick that isn't at rest counts), so it isn't held still and nothing was done. "
+                                              "They can click \"Let the AI go on\" on the play bar. Actions without hold work as "
+                                              "always.")
         problem = self._game_problem(waits) or (None if waits else self._panel_problem())
         if problem:
             return problem
@@ -212,10 +214,12 @@ class PlayDriver:
         self.running = {"id": action_id, "request": planned["request"], "steps": planned["steps"], "step": 0,
                         "left": None, "held": None, "frames": 0, "before": _where(self.window),
                         "target": planned.get("target"), "target_text": planned.get("target_text"),
-                        "started_at": round(time.time(), 3), "hold": hold, "until": until, "stopped_by": "time",
+                        "started_at": round(time.time(), 3), "hold": hold, "until": until, "stopped_by": "time", "event": None,
                         "talking": bool(dialogue_view(self.window).get("open")), "emitted": self.window.event_bus.emitted,
                         # (a fade already running is a door gone through: its end is the other room)
                         "room": None if room_is_changing(self.window) else _where(self.window)["scene"]}
+        if "hit" in until:  # (the one event of every hit, by Health or a game's own)
+            self.running["unsubscribe"] = self.window.event_bus.subscribe("damage_applied", self._hit)
         return {"ok": True, "mode": "live_studio", "action_id": action_id, "status": "running",
                 "action": planned["request"]}
 
@@ -308,7 +312,7 @@ class PlayDriver:
     def frame(self, dt: float) -> bool:
         """One frame of the play-test (Studio's on_update): the running action's keys. True when the window mustn't give the
         game this frame too: it is held, or an action with ``hold`` runs, whose frames are all ``HOLD_FRAME`` long."""
-        if self.window.input_controller.gamepad_in_use(poll=self.held_until is not None):
+        if not self.persons and self.window.input_controller.gamepad_in_use():
             self.person_plays()
         self.tick()
         if self.held_until is not None and time.monotonic() < self.held_until:
@@ -331,17 +335,20 @@ class PlayDriver:
             self.persons = True
             self.studio.person_has_the_game()
 
-    def _happened(self, run: Doc) -> bool:
-        """Whether the last update brought something of the action's ``until``, and what (``stopped_by``, ``event``)."""
+    def _hit(self, _event: Any) -> None:
+        """Somebody is hit while an action runs until then: the first hit's event, read at once (the log keeps the last 50)."""
         from engine.runtime_debug import _events  # noqa: PLC0415
 
+        run = self.running
+        if run is not None and run["event"] is None:
+            made = _events(self.window, run["emitted"], 50)["items"]
+            run["event"], run["stopped_by"] = next(e for e in made if e["type"] == "damage_applied"), "hit"
+
+    def _happened(self, run: Doc) -> bool:
+        """Whether the last update brought something of the action's ``until``, and what (``stopped_by``, ``event``)."""
         window, until = self.window, run["until"]
-        since, run["emitted"] = run["emitted"], window.event_bus.emitted
-        if "hit" in until and run["emitted"] > since:  # (the one event of every hit, by Health or a game's own)
-            run["event"] = next((e for e in _events(window, since, 50)["items"] if e["type"] == "damage_applied"), None)
-            if run["event"]:
-                run["stopped_by"] = "hit"
-                return True
+        if run["event"]:
+            return True
         talked, run["talking"] = run["talking"], "talk" in until and bool(dialogue_view(window).get("open"))
         if run["talking"] and not talked:
             run["stopped_by"] = "talk"
@@ -421,6 +428,8 @@ class PlayDriver:
         run = self.running
         assert run is not None
         self._release()
+        if "unsubscribe" in run:
+            run["unsubscribe"]()
         self.running = None
         result: Doc = {"ok": status == "done", "mode": "live_studio", "action_id": run["id"], "status": status,
                        "action": run["request"], "frames": run["frames"], "before": run["before"],
@@ -503,10 +512,8 @@ def _look(root: str | Path) -> Doc:
     """``{"look", "picture"}`` of the game now: its words alone, with ``no_picture`` (why), where there can't be one."""
     from engine.runtime_debug import request_look  # noqa: PLC0415
 
-    for _ in range(5):
-        seen = request_look(root)
-        if seen.get("reason") != "too_soon":
-            break
+    until = time.monotonic() + LOOK_WAITS
+    while (seen := request_look(root)).get("reason") == "too_soon" and time.monotonic() + float(seen["wait_s"]) < until:
         time.sleep(float(seen["wait_s"]))  # (four a second at most: here Mesh does the waiting)
     if seen.get("ok") is not True:
         seen = {**request_look(root, picture=False), "no_picture": str(seen.get("message"))}
