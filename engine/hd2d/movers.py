@@ -166,8 +166,8 @@ def show_pose(renderer: Any, sid: str, to: Offset) -> None:
 
 
 def release_pose(renderer: Any, sid: str, to: Offset) -> None:
-    """It has ended (``World.on_rest``): back at its place it is batched with the rest again (a rebatch, about 4 ms in a room
-    of 20 structures, and each live one costs a few draw calls a frame); away from it, it stays live."""
+    """It has ended (``World.on_rest``): back at its place it is batched with the rest again (each live one costs a
+    few draw calls a frame); away from it, it stays live."""
     if to == HOME and sid in renderer.movers:
         renderer.movers = renderer.movers - {sid}
         renderer.set_live_ids(set(renderer.live) - {sid})

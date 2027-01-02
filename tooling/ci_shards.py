@@ -56,7 +56,8 @@ SHARDS = 2  # (the split when none is given; each plan's own count is in PLAN_SH
 # 18,500 -> 19,000 with the old rooms' and lights' tests (#1089).
 # 19,000 -> 19,400 with the shops' and switches' tests (#1088): the default lane collects 19,483.
 # 19,400 -> 20,000 with the quest forms' tests, on the quest operations' (#1106): the default lane collects 20,424.
-DEFAULT_MIN_SELECTED = 20_000
+# 20,000 -> 20,500 with the moving structures' tests (#1133): the default lane collects 20,972, and 21,067 with #1130 and #1132.
+DEFAULT_MIN_SELECTED = 20_500
 SCHEME = "f13c-3"  # (bump when the assignment rule changes: records of another scheme are refused; 3: the 2026-12 re-pin)
 RECORD_SCHEMA = 1
 OK_OUTCOMES = ("passed", "skipped", "xfailed", "xpassed")  # (what lets an unsharded run pass too)

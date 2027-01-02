@@ -20,6 +20,7 @@ import importlib
 import importlib.metadata
 import importlib.util
 import inspect
+import json
 import os
 import re
 import shlex
@@ -120,6 +121,21 @@ def _with_picture(look: Callable[..., dict[str, Any]]) -> Callable[..., Any]:
     return shown
 
 
+def _with_look(act: Callable[..., dict[str, Any]]) -> Callable[..., Any]:
+    """``debug_play_action`` for the SDK: as it is; with ``look``, its picture as an image beside the same words."""
+    @functools.wraps(act)
+    def played(*args: Any, **kwargs: Any) -> Any:
+        answer = act(*args, **kwargs)
+        picture = answer.pop("picture", None)
+        if picture is None:
+            return answer
+        return importlib.import_module("mcp.types").CallToolResult.model_validate({"structuredContent": answer, "content": [
+            {"type": "text", "text": json.dumps(answer, indent=2)},
+            {"type": "image", "data": picture["data"], "mimeType": picture["mime_type"]}]})
+
+    return played
+
+
 def build_server(lifespan: Any = None) -> Any:
     """Construct the FastMCP server with all Mesh tools and resources.
 
@@ -170,7 +186,7 @@ def build_server(lifespan: Any = None) -> Any:
     server.tool()(tools.debug_runtime_snapshot)
     server.tool()(tools.debug_start_playtest)
     server.tool()(tools.debug_stop_playtest)
-    server.tool()(tools.debug_play_action)  # (D2: playing it, with the player's own controls)
+    server.tool()(_with_look(tools.debug_play_action))  # (D2: playing it, with the player's own controls)
     server.tool()(_with_picture(tools.debug_look))  # (the running game's picture, as an image)
     server.tool()(_with_picture(tools.look_at_room))  # (a room being edited, through the game's camera)
     server.tool()(tools.debug_interaction)  # (D3A: why an object can or can't be used)

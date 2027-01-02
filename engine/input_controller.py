@@ -286,6 +286,11 @@ class InputController:
             log_once_with_counter=log_once_with_counter,
         )
 
+    def gamepad_in_use(self) -> bool:
+        """Whether the gamepad is used now. (Reading it takes no press from the game: its next update finds those.)"""
+        self._poll_gamepad_state()
+        return self.manager.gamepad_in_use()
+
     def _poll_gamepad_state(self) -> None:
         setter = getattr(self.manager, "set_gamepad_state", None)
         set_rumble_backend = getattr(self.manager, "set_rumble_backend", None)
