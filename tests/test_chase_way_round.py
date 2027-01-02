@@ -196,7 +196,8 @@ def _bridge_world(rails: bool) -> World:
     return World(parse_hd2d(scene["settings"]["hd2d"]), {"bridge.glb": Model(Path("bridge.glb"), [], colliders)}, ())
 
 
-def _across(world: World, hero: tuple[float, float], monkeypatch: pytest.MonkeyPatch, **config: Any) -> tuple[Room, PatternAttacker]:
+def _across(world: World, hero: tuple[float, float], monkeypatch: pytest.MonkeyPatch, start: tuple[float, float] = (12.0, 3.0),
+            **config: Any) -> tuple[Room, PatternAttacker]:
     """A chaser on the west bank at (12, 3) m, its hero at ``hero`` (m)."""
     real = pack._sprite
     monkeypatch.setattr(pack, "_sprite", lambda *a, **k: _Sprite(**vars(real(*a, **k))))  # (sprites with edges)
@@ -205,9 +206,9 @@ def _across(world: World, hero: tuple[float, float], monkeypatch: pytest.MonkeyP
     room.hero.width, room.hero.height, room.hero.scale_x = 32.0, 48.0, 1.0
     room.hero.center_x, room.hero.center_y = hero[0] * PX, hero[1] * PX
     room.hero.mesh_entity_data = {"elevation": 0.0}
-    wolf = room.enemy("Wolf", 12.0 * PX, patterns=[PATTERN], speed=96.0, aggro_range=3000.0, leash_range=20000.0, **config)
+    wolf = room.enemy("Wolf", start[0] * PX, patterns=[PATTERN], speed=96.0, aggro_range=3000.0, leash_range=20000.0, **config)
     body: Any = wolf.entity
-    body.center_y, body.width, body.height, body.scale_x = 3.0 * PX, 32.0, 48.0, 1.0
+    body.center_y, body.width, body.height, body.scale_x = start[1] * PX, 32.0, 48.0, 1.0
     body.mesh_entity_data = {"elevation": 0.0, "components": {"collider": {"kind": "box", "auto": True}}}
     wolf.home, wolf._home_z, wolf._home_z_of = centre_m(body), 0.0, centre_m(body)
     return room, wolf
@@ -272,3 +273,21 @@ def test_a_first_step_that_could_not_be_walked_is_left_out_of_the_next_tries(mon
         had = bool(wolf._round.route)
     assert [len(a.get("shut", ())) for a in asked[:3]] == [0, 1, 2], [len(a.get("shut", ())) for a in asked]
     assert len(firsts) >= 3 and all(math.dist(a, b) > 0.1 for i, a in enumerate(firsts[:3]) for b in firsts[i + 1:3]), firsts
+
+
+def test_a_chaser_sliding_along_a_straight_bank_asks_for_a_way_within_two_seconds_though_its_step_shrinks_only_slowly(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """The player stands 2 m further along a straight bank than the chaser: it slides, its step shrinking slowly. Held is under a
+    quarter of what it asked (0.02 asked for the way after 8 s)."""
+    scene: dict[str, Any] = {"entities": [], "settings": {"world_width": 1408, "world_height": 1280, "hd2d": {
+        "ground": {"texture": "assets/textures/grass.png", "from": [0, 0], "to": [1408, 1280]}}}}
+    scene, pid = ops.place_blank(scene, "start", "Bank", 22 * 32.0, 20 * 32.0)
+    scene = ops.set_water(scene, pid, preset="natural_pond", shape="rect", width=8 * 32.0, height=22 * 32.0, passable="block")
+    world = World(parse_hd2d(scene["settings"]["hd2d"]), {}, river.ponds_of(scene["entities"]))
+    room, wolf = _across(world, (28.0, 22.0), monkeypatch, start=(15.0, 20.0))
+    asked = None
+    for i in range(10 * 30):
+        wolf.update(1 / 30)
+        if asked is None and (wolf._round.search is not None or wolf._round.route):
+            asked = i / 30
+    assert asked is not None and asked <= 3.0, f"a way asked for at {asked}"

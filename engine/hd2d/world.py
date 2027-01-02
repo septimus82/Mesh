@@ -1186,7 +1186,7 @@ class World:
     def _nav_grid(self) -> dict[tuple[int, int], list[float]]:
         """Every cell centre's standing heights (several where floors overlap: under and on a bridge), worked out for the whole
         room now: what ``ways_out`` and ``walkable`` read. A search works out the cells it meets (``_nav_cell``)."""
-        if not self._nav_all:
+        if not self._nav_all or self._nav is None:  # (a grid dropped from outside, ``_nav = None``, is made again)
             x0, y0, x1, y1 = self.bounds
             for i in range(int((x1 - x0) / NAV_CELL)):
                 for j in range(int((y1 - y0) / NAV_CELL)):
@@ -1198,7 +1198,7 @@ class World:
     def _nav_cell(self, i: int, j: int) -> tuple[list[float], int]:
         """A cell's standing heights, and how many ``stand`` checks working them out took (none when it is remembered)."""
         if self._nav is None:
-            self._nav = {}
+            self._nav, self._nav_none = {}, set()
         if (i, j) in self._nav:
             return self._nav[(i, j)], 0
         if (i, j) in self._nav_none:
@@ -1248,13 +1248,12 @@ class World:
         nearest navigation cell (m) within ``radius`` it could stand on in each of eight directions, each at the height
         nearest its own (a bank rising from the water), the closest first and the same every time (ties by cell); at
         most ``limit``."""
-        grid = self._nav_grid()
         i0, j0 = self._cell(x, y)
         reach = math.ceil(radius / NAV_CELL)
         found = []
         for i in range(i0 - reach, i0 + reach + 1):
             for j in range(j0 - reach, j0 + reach + 1):
-                heights = grid.get((i, j))
+                heights = self._nav_cell(i, j)[0]  # (only the cells within reach are worked out)
                 if not heights:
                     continue
                 cx, cy = self._centre(i, j)

@@ -68,3 +68,20 @@ def test_an_ellipse_is_not_given_a_harmonic_outline_to_sum_but_a_natural_shape_i
         assert water.inside(pond.water, pond.centre, (pond.centre[0] + 10.0, pond.centre[1]))
         water.inset(pond.water, pond.centre, (pond.centre[0] + 10.0, pond.centre[1]))
         assert asked[0] == expected, (shape, asked[0])
+
+
+def test_ways_out_works_out_only_the_cells_within_reach_and_gives_the_ways_a_whole_grid_does() -> None:
+    lazy, whole = _pond_room("ellipse"), _pond_room("ellipse")
+    ways = lazy.ways_out(25.0, 18.75, 0.0)
+    worked = len(lazy._nav or {}) + len(lazy._nav_none)
+    assert ways and worked <= 27 * 27, f"{worked} cells worked out for a reach of 6 m"
+    assert not lazy._nav_all
+    whole._nav_grid()
+    assert whole.ways_out(25.0, 18.75, 0.0) == ways
+
+
+def test_a_grid_dropped_from_outside_is_made_again_not_asserted_on() -> None:
+    world = _pond_room("ellipse")
+    grid = dict(world._nav_grid())
+    world._nav = None  # (as tooling does after changing the ground)
+    assert world._nav_grid() == grid
