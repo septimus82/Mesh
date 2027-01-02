@@ -184,6 +184,47 @@ def test_only_the_game_is_in_it_and_the_person_sees_that_an_ai_looked(studio: Ca
     assert driver.studio.ai.bridge._requests == {}, "nothing kept"
 
 
+def test_the_screen_in_words_the_note_the_count_and_the_wait(studio: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine import studio_ai
+
+    driver = studio("starter")
+    host, window = driver.studio.ai, driver.window
+    first = _ask(driver, picture=False)
+    assert first["scene"]["room"]["key"] == driver.studio.project.current and first["screen"]["panels"] == []
+    assert first["screen"]["dialogue"]["open"] is False and host.looks == host.look_shown == 0, "words alone are no look"
+    before = host.frames
+    driver.advance(10)
+    assert host.frames == before + 10 and _ask(driver, picture=False)["frame_number"] > before + 10
+    window.show_dialogue([{"speaker": "Guide", "text": "Look at me"}], owner="test")
+    assert _ask(driver, picture=False)["screen"]["dialogue"]["speaker"] == "Guide"
+    window.close_dialogue(owner="test")
+    window.toggle_inventory_overlay()
+    assert [p["panel"] for p in _ask(driver, picture=False)["screen"]["panels"]] == ["the bag"]
+    window.toggle_inventory_overlay()
+
+    monkeypatch.setattr(studio_ai, "LOOK_SHOWN", 12)
+    assert host.debug_look(True)["ok"] is True and host.look_shown == 12
+    driver.advance(12)
+    assert host.look_shown == 0, "the note goes by itself"
+    host.debug_look(True)
+    driver.studio.stop()
+    assert host.look_shown == 0, "and with its play-test"
+
+    said: list[str] = []
+    label = type(driver.studio)._label
+    monkeypatch.setattr(type(driver.studio), "_label", lambda self, text, *a, **k: (said.append(text), label(self, text, *a, **k))[1])
+    driver.button("AI")
+    assert any("looked at: 2." in text for text in said)
+    waits: list[Any] = []
+    monkeypatch.setattr(host.bridge, "_enqueue", lambda _func, *, wait=None, **_k: waits.append(wait) or {"ok": False, "reason": "stub"})
+    import urllib.request
+
+    info = host.bridge.info
+    request = urllib.request.Request(f"http://{info.host}:{info.port}/live/debug/look", headers={
+        "Authorization": f"Bearer {info.token}", "X-Mesh-Wait": "1.5"})
+    assert json.loads(urllib.request.urlopen(request, timeout=5).read())["reason"] == "stub" and waits == [1.5]
+
+
 def test_the_refusals_and_the_one_place_that_says_whether_it_may(studio: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch) -> None:
     from engine import studio_ai
 
@@ -235,7 +276,7 @@ def test_an_error_inside_is_told_and_the_play_test_goes_on(studio: Callable[[str
     assert _ask(driver)["ok"] is True
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own way to minimise")
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own way to minimise: the gpu lane runs this on Windows")
 def test_a_window_without_a_drawing_area_gives_a_true_picture_or_says_so(studio: Callable[[str], Any]) -> None:
     """Minimised as Windows does it (the flag, an empty drawing area, its message), but for showing the window."""
     import ctypes

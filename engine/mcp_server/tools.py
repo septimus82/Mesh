@@ -1159,11 +1159,13 @@ def debug_look(width: int = 960, box: list[float] | None = None, picture: bool =
     closely at one thing. ``picture=False``: the words alone.
 
     Returns the image, and ``size`` (its px), ``on_screen`` (the objects in it, nearest the viewer first, at most 40 of
-    ``on_screen_total``: ``id``, ``name`` as shown, ``game_name`` where quests and events call it something else, ``tag``, and
-    ``box``: left, top, right, bottom in this image's px, from its top left; an object may still be behind something),
-    ``screen`` (``dialogue``, ``messages``, ``panels``), ``game`` (``frame``, ``paused``, ``game_over``, ``room_changing``: a
-    door's fade is running, look again in a moment; ``cutscene``) and ``scene`` (the room). Only the game itself: nothing of
-    Studio or the desktop. Looking changes nothing in the game; the person sees a note that an AI looked. Refused with
+    ``on_screen_total`` and the player always: ``id``, ``name`` as shown, ``game_name`` where quests and events call it
+    something else, ``tag``, and ``box``: left, top, right, bottom in this image's px, from its top left; an object may still be
+    behind something, and in a 2D room one with a collision shape of its own (``collision_poly``) has that shape's box; an HD-2D
+    room's buildings are in the picture only), ``screen`` (``dialogue``, ``messages``, ``panels``), ``game`` (``paused``,
+    ``game_over``, ``room_changing``: a door's fade is running, look again in a moment; ``cutscene``), ``scene`` (the room) and
+    ``frame_number`` (one more each frame). Only the game itself: nothing of Studio or the desktop. Looking
+    changes nothing in the game; the person sees a note that an AI looked. Refused with
     ``not_playing``, ``too_soon`` (four pictures a second at most), ``not_drawn`` (the window isn't drawn, perhaps
     minimised) and ``invalid_box``. ``picture_failed``: why there is no picture beside the words.
     """

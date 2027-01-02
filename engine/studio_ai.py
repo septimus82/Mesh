@@ -111,6 +111,7 @@ class StudioAIHost:
         self.looks = 0  # pictures of the running game an AI was given (the AI panel says so)
         self.look_shown = 0  # frames the play bar still says "An AI looked"
         self._looked_at = 0.0
+        self.frames = 0  # Studio's, one an update
         from engine.runtime_play import PlayDriver  # noqa: PLC0415
 
         self.play = PlayDriver(studio)
@@ -138,6 +139,7 @@ class StudioAIHost:
             self.bridge = None
 
     def drain(self) -> None:
+        self.frames += 1
         if self.bridge is not None:
             self.bridge.drain_pending()
 
@@ -378,7 +380,7 @@ class StudioAIHost:
             self.looks, self.look_shown, self._looked_at = self.looks + 1, LOOK_SHOWN, now
         from engine.runtime_debug import _scene  # noqa: PLC0415
 
-        return {"mode": "live_studio", "scene": _scene(self.window, self.project), **answer}
+        return {"mode": "live_studio", "scene": _scene(self.window, self.project), "frame_number": self.frames, **answer}
 
     @staticmethod
     def pack_look(answer: Doc, asked: dict[str, str]) -> Doc:

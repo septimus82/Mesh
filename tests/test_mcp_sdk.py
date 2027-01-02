@@ -176,6 +176,7 @@ def test_the_declared_range_is_the_one_mesh_says_and_ci_tests() -> None:
     assert f"`mcp` {oldest} or newer" in (REPO / "docs" / "mcp_server.md").read_text(encoding="utf-8")
 
 
+@pytest.mark.filterwarnings("ignore:Field 'lifespan' has an incomplete definition")  # (the oldest SDK's own settings)
 def test_round_trip_of_a_picture_reaches_the_client_as_an_image(monkeypatch: pytest.MonkeyPatch) -> None:
     """``debug_look``: its words as text and its picture as an image, with whichever SDK is installed."""
     if not server.HAS_MCP:

@@ -71,6 +71,8 @@ def _frame(window: GameWindow) -> tuple[int, int, bytes]:
     before, screen = ctx.active_framebuffer, ctx.screen
     width, height = (int(v) for v in window.get_framebuffer_size())
     try:
+        if min(width, height) < 1:
+            raise NotDrawn
         screen.use()
         screen.clear(color=(*CHECK, 255))
         if tuple(screen.read(viewport=(0, 0, 1, 1), components=3)) != CHECK:
@@ -87,9 +89,11 @@ def _size(window: GameWindow) -> list[int]:
 
 def _objects(window: GameWindow) -> list[Doc]:
     """The named objects whose pictures are in the window, nearest the viewer first, each with its box (left, bottom, right, top)."""
-    from engine.screen_pick import _nearness, screen_rect  # noqa: PLC0415  # (only when asked)
+    from engine.screen_pick import _hd2d, _nearness, screen_rect  # noqa: PLC0415  # (only when asked)
 
-    found = []
+    if vars(window).get("hd2d_renderer") is not None and _hd2d(window) is None:
+        raise RuntimeError("the room hasn't been drawn yet: look again in a moment")  # (only its picture says where things are)
+    player, found = window.scene_controller._find_player_sprite(), []
     for sprite in list(window.scene_controller.all_sprites or ()):
         name, game = shown_of(sprite), getattr(sprite, "mesh_name", None)
         rect = screen_rect(window, sprite) if (name or getattr(sprite, "mesh_id", None)) and _shown(sprite) else None
@@ -101,6 +105,8 @@ def _objects(window: GameWindow) -> list[Doc]:
         tag = getattr(sprite, "mesh_tag", None)
         if tag:
             row["tag"] = plain(tag)
+        if sprite is player:
+            row["player"] = True
         found.append((_nearness(window, sprite), str(row["id"]), row))
     return [row for _near, _id, row in sorted(found, key=lambda item: item[:2])]
 
@@ -114,8 +120,7 @@ def _game(window: GameWindow) -> Doc:
     from engine.runtime_play import room_is_changing  # noqa: PLC0415
 
     cutscene = getattr(window.cutscene_controller, "active", None)
-    return {"frame": int(getattr(window.scene_controller, "mesh_tick", 0)), "paused": bool(window.paused),
-            "game_over": bool(window.game_over), "room_changing": room_is_changing(window),
+    return {"paused": bool(window.paused), "game_over": bool(window.game_over), "room_changing": room_is_changing(window),
             "cutscene": plain(getattr(cutscene, "id", None))}
 
 
@@ -160,7 +165,8 @@ def pack(answer: Doc, *, width: int = WIDTH, box: tuple[float, ...] | None = Non
                        min(out_w, math.ceil(edges[2])), min(out_h, math.ceil(edges[3]))]
             if clipped[0] < clipped[2] and clipped[1] < clipped[3]:
                 kept.append({**row, "box": clipped})
-        answer["on_screen"], answer["on_screen_total"] = kept[:OBJECTS_MAX], len(kept)
+        mine = [row for row in kept[OBJECTS_MAX:] if row.get("player")]  # (the player is always told of)
+        answer["on_screen"], answer["on_screen_total"] = kept[:OBJECTS_MAX - len(mine)] + mine, len(kept)
     if frame:
         part = (left * across, top * down, min(frame_w, right * across), min(frame_h, bottom * down))
         answer["picture"] = _encoded(frame, part, (out_w, out_h))
@@ -171,7 +177,7 @@ def _encoded(frame: tuple[int, int, bytes], part: tuple[float, float, float, flo
     from PIL import Image  # noqa: PLC0415
 
     picture = Image.frombytes("RGB", frame[:2], frame[2]).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-    picture = picture.resize(size, Image.Resampling.LANCZOS, box=part) if (0, 0, *size) != part else picture
+    picture = picture.resize(size, Image.Resampling.LANCZOS, box=part) if (size, part) != (frame[:2], (0, 0, *size)) else picture
     data, kind = io.BytesIO(), "png"
     picture.save(data, "PNG")
     if data.tell() > PNG_MAX:
