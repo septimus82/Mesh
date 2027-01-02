@@ -240,11 +240,18 @@ def _radius(c0: float, amp: tuple[float, ...], phase: tuple[float, ...], th: flo
     return c0 + sum(a * math.cos((k + 2) * th + p) for k, (a, p) in enumerate(zip(amp, phase)))
 
 
+@functools.lru_cache(maxsize=256)
+def _turn(rotation: float) -> tuple[float, float]:
+    """The cosine and sine of a rotation (degrees): worked out once, not for every point asked about."""
+    a = math.radians(rotation)
+    return math.cos(a), math.sin(a)
+
+
 def _local(water: Water, centre: tuple[float, float], point: tuple[float, float]) -> tuple[float, float]:
     """``point`` (px) in the water's own frame: about its centre, its rotation undone."""
-    a = math.radians(water.rotation)
+    cos, sin = _turn(water.rotation)
     dx, dy = point[0] - centre[0], point[1] - centre[1]
-    return dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a)
+    return dx * cos + dy * sin, -dx * sin + dy * cos
 
 
 def outline_points(water: Water, centre: tuple[float, float], n: int = 48) -> list[tuple[float, float]]:
@@ -284,7 +291,7 @@ def inside(water: Water, centre: tuple[float, float], point: tuple[float, float]
     dx, dy = lx / hw, ly / hh
     if water.shape == "rect":
         return abs(dx) <= 1.0 and abs(dy) <= 1.0
-    r = _radius(*outline(water), math.atan2(dy, dx))
+    r = _radius(*outline(water), math.atan2(dy, dx)) if water.shape == "natural" else 1.0  # (an ellipse: r is 1 to the bit)
     return dx * dx + dy * dy <= r * r
 
 
@@ -298,7 +305,7 @@ def inset(water: Water, centre: tuple[float, float], point: tuple[float, float])
         return min(hw - abs(lx), hh - abs(ly))
     dx, dy = lx / hw, ly / hh
     th = math.atan2(dy, dx)
-    r = _radius(*outline(water), th)
+    r = _radius(*outline(water), th) if water.shape == "natural" else 1.0
     edge = r * math.hypot(math.cos(th) * hw, math.sin(th) * hh)  # its centre to its edge, this way (px)
     return edge * (1.0 - math.hypot(dx, dy) / max(r, 1e-9))
 

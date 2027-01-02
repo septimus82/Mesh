@@ -778,6 +778,8 @@ class World:
     def _walls_in(self, x0: float, y0: float, x1: float, y1: float) -> list[Wall]:
         """The walls whose box may touch this one (m), from an index made when first asked (for the searches, which ask
         about many spots)."""
+        if not self.walls:
+            return []
         found = self._walls_index
         if found is None or found[0] is not self.walls or found[1] != len(self.walls):
             index: dict[tuple[int, int], list[Wall]] = {}
@@ -844,23 +846,28 @@ class World:
         (``_step``, for one in or at the edge of blocking water): the blocking water is held to this instead, and
         ``allow`` is for the water it may wade only."""
         best: tuple[float, Surface] | None = None
-        for h, surface in self.heights_at(x, y):
+        here = self.heights_at(x, y)
+        for h, surface in here:
             if abs(h - z) <= self.step and (best is None or h > best[0]):
                 best = (h, surface)
         if best is None:
             return None  # nothing to stand on within a step: a ledge, or the edge of the world
         h = best[0]
-        for px, py in ((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
-                       (x + half_w, y + half_h)):
-            for top, surface in self.heights_at(px, py):
+        tops = [here]  # (what is under each of its five points: the water asks again below)
+        for i, (px, py) in enumerate(((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
+                                      (x + half_w, y + half_h))):
+            if i:
+                tops.append(self.heights_at(px, py))
+            for top, surface in tops[i]:
                 if top > h + self.step and (surface.solid or top < h + self.body):
                     return None  # inside a solid, or a floor too low to fit under
         for wall in self.walls if walls is None else walls:  # (``walls``: the ones near, for a search over many spots)
             if wall.lo[2] < h + self.body and wall.hi[2] > h + self.over and wall.overlaps(x, y, half_w, half_h):
                 return None
-        if self._wet and (self.excess(x, y, h, half_w, half_h) > allow if block is None else
-                          self.excess(x, y, h, half_w, half_h, "wading") > allow
-                          or self.excess(x, y, h, half_w, half_h, "blocking") > block):
+        asks_water = self._wet and (allow < 1e9 or (block is not None and block < 1e9))  # (``line_clear``: 1e9, no water is that deep)
+        if asks_water and (self.excess(x, y, h, half_w, half_h, "all", tops) > allow if block is None else
+                           self.excess(x, y, h, half_w, half_h, "wading", tops) > allow
+                           or self.excess(x, y, h, half_w, half_h, "blocking", tops) > block):
             return None  # water too deep for it (or blocking) somewhere under its feet: it can't stand there
         return h, best[1].floor
 
@@ -919,7 +926,8 @@ class World:
             rise, near = max(rise, (floor - z) / far), far
         return rise, reach
 
-    def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all") -> float:
+    def excess(self, x: float, y: float, h: float, half_w: float, half_h: float, part: str = "all",
+               tops: list[list[tuple[float, Surface]]] | None = None) -> float:
         """How far the water under a feet box centred at (x, y) on a floor at ``h`` m is over the depth it may be
         waded to (m; at its middle and corners, the most; negative within it, -1e9 where no water with a limit is).
         A river's by its ``passable``: "auto" DEEP (as R3), "wade" its ``wade_depth``, "block" any (its depth,
@@ -928,11 +936,12 @@ class World:
         (its shore the sculpted ground: water over it; else a floor from POND_DRY over its level, so a deck above it
         is dry, to a character's height under it, so a floor under a raised pond isn't its bed), the same way (a
         blocking pond's by how far in from its edge too). Depth is measured to the floor under each point. ``part``:
-        "all", "blocking" (the blocking water's alone) or "wading" (the rest's)."""
+        "all", "blocking" (the blocking water's alone) or "wading" (the rest's). ``tops``: ``heights_at`` of those five points
+        in that order, when the caller has them."""
         most = -1e9
-        for px, py in ((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
-                       (x + half_w, y + half_h)):
-            most = max(most, self._point_excess(px, py, h, part))
+        for i, (px, py) in enumerate(((x, y), (x - half_w, y - half_h), (x + half_w, y - half_h), (x - half_w, y + half_h),
+                                      (x + half_w, y + half_h))):
+            most = max(most, self._point_excess(px, py, h, part, None if tops is None else tops[i]))
         return most
 
     def blocked(self, x: float, y: float, h: float) -> float:
@@ -941,17 +950,16 @@ class World:
         that make it fall take a character in it out (``_step``)."""
         return self._point_excess(x, y, h, "blocking")
 
-    def _point_excess(self, px: float, py: float, h: float, part: str) -> float:
-        from engine.water import inset, inside  # noqa: PLC0415
-
+    def _point_excess(self, px: float, py: float, h: float, part: str, tops: list[tuple[float, Surface]] | None = None) -> float:
         most = -1e9
         floor: float | None = None
-        water = self.rivers.level_at(px, py) if self.rivers else None
-        falling = self.rivers.falling_at(px, py) if self.rivers else None
+        rivers = self.rivers or None
+        water = rivers.level_at(px, py) if rivers else None
+        falling = rivers.falling_at(px, py) if rivers else None
         if falling is not None and (water is None or falling[0] >= water[0]):
             water = falling  # (M17-W1: under a curtain, in the pond it falls into too: its falling water governs)
         if water is not None:
-            floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= self.step]
+            floors = [top for top, _s in (self.heights_at(px, py) if tops is None else tops) if abs(top - h) <= self.step]
             floor = max(floors) if floors else h
             depth = water[0] - floor
             if depth > 0.0:
@@ -964,11 +972,14 @@ class World:
                 elif part != "blocking":
                     most = max(most, depth - (self.deep if kind == "auto" else wade))
         for pond, box in self.ponds:
-            if not (box[0] <= px <= box[2] and box[1] <= py <= box[3]) or not inside(
-                    pond.water, pond.centre, (px * PIXELS_PER_METRE, py * PIXELS_PER_METRE)):
+            if not (box[0] <= px <= box[2] and box[1] <= py <= box[3]):
+                continue
+            from engine.water import inset, inside  # noqa: PLC0415
+
+            if not inside(pond.water, pond.centre, (px * PIXELS_PER_METRE, py * PIXELS_PER_METRE)):
                 continue
             if floor is None:
-                floors = [top for top, _s in self.heights_at(px, py) if abs(top - h) <= self.step]
+                floors = [top for top, _s in (self.heights_at(px, py) if tops is None else tops) if abs(top - h) <= self.step]
                 floor = max(floors) if floors else h
             depth = pond.level / PIXELS_PER_METRE - floor
             # (the sculpted ground its shore: water wherever its level is over that ground, as drawn, however deep;
