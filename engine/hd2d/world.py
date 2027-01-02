@@ -1334,8 +1334,31 @@ class World:
         if blocked is not None and a == b:
             return [] if blocked(*start[:2], *goal[:2], start[2], start[:2]) else [goal]
 
+        def reach(o: tuple[float, float], c: tuple[float, float], hold: tuple[float, float] | None, h: float, h2: float,
+                  mid: tuple[float, float], last: bool) -> tuple[tuple[float, float], bool] | None:
+            """Where a step from ``c`` (its spot; ``o``: where it is walked from, the walker's own where that is the first
+            step) to the cell with middle ``mid`` ends, and whether the goal is then reached past that cell. Its middle; where
+            a solid covers that or the way to it touches one, a free place up to 1/8 m beside it (a doorway of 1 m holds the
+            middle of no cell at some offsets to the grid); the last cell, none of those, the goal itself, straight."""
+            for u, v in ((0.0, 0.0), *spread):
+                nx, ny = mid[0] + u, mid[1] + v
+                if (u or v) and self.stand(nx, ny, h2, *NAV_HALF) is None:
+                    continue
+                if self.stand((c[0] + nx) / 2, (c[1] + ny) / 2, h, *NAV_HALF) is None:
+                    continue
+                if blocked is None or not (blocked(*o, nx, ny, h, hold) or blocked(nx, ny, nx, ny, h2)
+                                           or (last and blocked(nx, ny, *goal[:2], h2))):
+                    return (nx, ny), False
+            if blocked is not None and last and not blocked(*o, *goal[:2], h, hold) and self.stand(
+                    (o[0] + goal[0]) / 2, (o[1] + goal[1]) / 2, h, *NAV_HALF) is not None:
+                return mid, True  # (the last cell's middle is no place to walk through, the goal is straight from here)
+            return None
+
+        e = NAV_CELL / 4
+        spread = () if blocked is None else ((e, 0.0), (-e, 0.0), (0.0, e), (0.0, -e), (e, e), (e, -e), (-e, e), (-e, -e))
         frontier: list[tuple[float, int, tuple[int, int, float]]] = [(0.0, 0, a)]
         came: dict[tuple[int, int, float], tuple[int, int, float] | None] = {a: None}
+        spot = {a: self._centre(a[0], a[1])}  # (where a route goes through a cell)
         cost = {a: 0.0}
         straight: dict[tuple[int, int, float], bool] = {}  # (reached past the goal cell's middle, straight to the goal)
         counter = 0
@@ -1344,31 +1367,22 @@ class World:
             if current == b:
                 break
             i, j, h = current
-            cx, cy = self._centre(i, j)
+            cx, cy = spot[current]
             for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 for h2 in grid.get((i + di, j + dj), ()):
                     if abs(h2 - h) > self.step:
                         continue
                     if di and dj and not all(any(abs(v - h) <= self.step for v in grid.get(c, ())) for c in ((i + di, j), (i, j + dj))):
                         continue  # no cutting corners past a wall or a ledge
-                    nx, ny = self._centre(i + di, j + dj)
-                    if self.stand((cx + nx) / 2, (cy + ny) / 2, h, *NAV_HALF) is None:
-                        continue
-                    past = False
-                    if blocked is not None:  # (a crate, a pipe: the floors don't know them, the walk does)
-                        hold = here if current == a else None
-                        ox, oy = here if hold is not None and here is not None else (cx, cy)
-                        last = (i + di, j + dj, h2) == b
-                        if (blocked(ox, oy, nx, ny, h, hold) or blocked(nx, ny, nx, ny, h2)
-                                or (last and blocked(nx, ny, *goal[:2], h2))):
-                            if not last or blocked(ox, oy, *goal[:2], h, hold) or self.stand(
-                                    (ox + goal[0]) / 2, (oy + goal[1]) / 2, h, *NAV_HALF) is None:
-                                continue
-                            past = True  # (the last cell's middle is no place to walk through, the goal is straight from here)
-                    step_cost = cost[current] + math.hypot(nx - cx, ny - cy, h2 - h)
                     nxt = (i + di, j + dj, h2)
+                    hold = here if current == a else None
+                    found = reach(hold or (cx, cy), (cx, cy), hold, h, h2, self._centre(i + di, j + dj), nxt == b)
+                    if found is None:
+                        continue  # (a crate, a pipe: the floors don't know them, the walk does)
+                    (nx, ny), past = found
+                    step_cost = cost[current] + math.hypot(nx - cx, ny - cy, h2 - h)
                     if step_cost < cost.get(nxt, math.inf):
-                        cost[nxt], came[nxt], straight[nxt] = step_cost, current, past
+                        cost[nxt], came[nxt], straight[nxt], spot[nxt] = step_cost, current, past, (nx, ny)
                         bx, by = self._centre(b[0], b[1])
                         counter += 1
                         heapq.heappush(frontier, (step_cost + math.hypot(bx - nx, by - ny, b[2] - h2), counter, nxt))
@@ -1377,7 +1391,7 @@ class World:
         route: list[tuple[float, float, float]] = []
         at: tuple[int, int, float] | None = b
         while at is not None:
-            route.append((*self._centre(at[0], at[1]), at[2]))
+            route.append((*spot[at], at[2]))
             at = came[at]
         route.reverse()
         return route[1:-1] + [goal] if straight.get(b) else route[1:] + [goal]

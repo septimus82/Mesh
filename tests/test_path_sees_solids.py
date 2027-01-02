@@ -260,3 +260,49 @@ def test_feet_narrower_than_the_grids_are_judged_by_their_own_width() -> None:
     for _ in range(400):
         route.update(world, who, 1 / 20, [crate, who], sweep=move)
     assert math.dist(_feet(who), goal) < 0.05, _feet(who)
+
+
+def _doorway(offset: float, niche: bool = False) -> list[SimpleNamespace]:
+    """A row of 1 m crates along y = 12 m on 1 m tiles shifted ``offset`` m from the navigation grid, with a 1 m doorway at
+    x 8 to 9 (+ offset); ``niche``: the doorway is a 1 m niche, closed on the north side by one more crate."""
+    row = [_crate(k + offset + 0.5, 12.0) for k in range(3, 14) if k not in (8,)]
+    return row + ([_crate(8.5 + offset, 11.0)] if niche else [])
+
+
+@pytest.mark.parametrize("offset", [i * 0.05 for i in range(10)])
+def test_an_ordinary_doorway_is_walked_through_at_every_offset_to_the_grid_both_ways_and_out_of(offset: float) -> None:
+    """A gap of 1 m between crates leaves 0.4 m for the middle of 0.6 m feet: it holds no middle of the 0.5 m grid at some
+    offsets, and the route is given all the same; somebody standing in it, or in a niche of 1 m, gets out."""
+    world, door = _room(), 8.5 + offset
+    solids = _doorway(offset)
+    for start, goal in (((door, 9.0), (door, 15.0)), ((door, 15.0), (door, 9.0)), ((door, 12.0), (door, 16.0)), ((door, 12.0), (door, 8.0))):
+        route = world.path((*start, 0.0), (*goal, 0.0), solids, half=(0.297, 0.1875))
+        assert route, (start, goal)
+        assert _walk(world, _walker(*start), route, solids) < 0.1, (start, goal)
+    niche = _doorway(offset, niche=True)
+    out = world.path((door, 11.6, 0.0), (door, 15.0, 0.0), niche, half=(0.297, 0.1875))
+    assert out and _walk(world, _walker(door, 11.6), out, niche) < 0.1, "out of a niche"
+    who = _walker(door, 12.0)
+    route = FloorRoute([(door * PX, 16.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    for _ in range(400):
+        route.update(world, who, 1 / 20, [*solids, who], sweep=move)
+    assert math.dist(_feet(who), (door, 16.0)) < 0.1, "walked out of the doorway by FloorRoute"
+
+
+def test_a_point_behind_a_door_that_opens_is_asked_for_again_at_once() -> None:
+    """Shut in by eight crates (the door is one of them): no way, and the next asking is a while off (1, 2, 4 ... s); when the
+    door goes from the room's solids the walker is on its way within a second or two, not at the end of that wait."""
+    world = _room()
+    ring = [_crate(10.0 + dx, 10.0 + dy) for dx in (-1.0, 0.0, 1.0) for dy in (-1.0, 0.0, 1.0) if dx or dy]
+    who = _walker(4.0, 4.0)
+    solids = [*ring, who]
+    route = FloorRoute([(10.0 * PX, 10.0 * PX, 0.0)], speed=60.0, wait=0.0)
+    for _ in range(20 * 20):  # (twenty seconds shut: the waits have grown)
+        route.update(world, who, 1 / 20, solids, sweep=move)
+    assert math.dist(_feet(who), (10.0, 10.0)) > 3.0
+    solids.remove(ring[3])  # the door (west of the middle) opens
+    for tick in range(20 * 20):
+        route.update(world, who, 1 / 20, solids, sweep=move)
+        if math.dist(_feet(who), (10.0, 10.0)) < 0.1:
+            break
+    assert tick < 20 * 9, f"arrived after {tick / 20:.1f} s"
