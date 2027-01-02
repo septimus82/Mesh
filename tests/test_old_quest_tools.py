@@ -209,7 +209,10 @@ def test_two_cutscenes_with_one_id_refuse_update_and_delete(tmp_path: Path) -> N
                                                                    {"id": "d", "steps": [step]}]}).encode("utf-8"))
     before = _digest(root)
     for op in ({"type": "update_cutscene", "id": "c", "steps": [step, step]},
-               {"type": "delete_cutscene", "id": "c"}):
+               {"type": "delete_cutscene", "id": "c"},
+               {"type": "insert_cutscene_step", "id": "c", "step": step},
+               {"type": "update_cutscene_step", "id": "c", "index": 0, "patch": {"duration": 2}},
+               {"type": "delete_cutscene_step", "id": "c", "index": 0}):
         result = tools.apply_ops([op], root=str(root))["results"][0]
         assert result["ok"] is False and "2 cutscenes are called 'c'" in result["message"]
         assert _digest(root) == before
@@ -315,3 +318,57 @@ def test_a_path_that_climbs_out_is_refused_not_dropped(tmp_path: Path) -> None:
     before = _digest(root)
     result = tools.apply_ops([{"type": "delete_entity", "scene_path": "../" + ROOM, "entity_id": "player"}], root=str(root))
     assert result["ok"] is False and "outside the project" in _text(result) and _digest(root) == before
+
+
+@pytest.mark.parametrize("damage", ["bytes", "key"])
+def test_apply_ops_always_answers_when_the_result_cant_be_checked(tmp_path: Path, damage: str) -> None:
+    root = _project(tmp_path, f"unchecked_{damage}", LISTED)
+    if damage == "bytes":
+        (root / ROOM).write_bytes(b"\xff\xfe\x00")
+    else:
+        config = json.loads((root / "config.json").read_text(encoding="utf-8"))
+        config["bogus_key"] = 1
+        (root / "config.json").write_bytes(json.dumps(config).encode("utf-8"))
+    result = tools.apply_ops([{"type": "create_scene", "name": "made"}], root=str(root))
+    assert result["results"][0]["ok"] is True and (root / "made.json").is_file()
+    assert result["validation"]["ok"] is False and "couldn't be checked" in result["validation"]["message"]
+
+
+def test_a_scene_path_never_writes_a_file_that_is_no_room(tmp_path: Path) -> None:
+    root = _project(tmp_path, "noroom", LISTED)
+    before = _digest(root)
+    for target in ("config.json", QUESTS):
+        op = {"type": "add_light", "scene_path": target, "light": {"x": 1, "y": 1}}
+        assert tools.apply_ops([op], root=str(root))["results"][0]["ok"] is False
+    assert _digest(root) == before
+
+
+def test_a_room_that_is_there_already_is_not_relabelled_silently(tmp_path: Path) -> None:
+    root = _project(tmp_path, "label", LISTED)
+    key = next(iter(json.loads((root / WORLD).read_text(encoding="utf-8"))["scenes"]))
+    before = _digest(root)
+    op = {"type": "add_world_scene", "scene_key": key, "path": ROOM, "label": "A new label"}
+    refused = tools.apply_ops([op], root=str(root))["results"][0]
+    assert refused["ok"] is False and "rename" in refused["message"] and _digest(root) == before
+
+
+def test_a_cutscene_an_object_still_plays_is_kept(tmp_path: Path) -> None:
+    root = _project(tmp_path, "played", LISTED)
+    step = {"type": "wait", "duration": 1}
+    (root / "cutscenes.json").write_bytes(json.dumps({"cutscenes": [{"id": "intro", "steps": [step]}, {"id": "free", "steps": [step]}]}).encode("utf-8"))
+    room = json.loads((root / ROOM).read_text(encoding="utf-8"))
+    room["entities"].append({"id": "trig", "name": "Trigger", "x": 5, "y": 5, "sprite": "", "behaviours": ["CutsceneTrigger"],
+                             "behaviour_config": {"CutsceneTrigger": {"cutscene_id": "intro"}}})
+    (root / ROOM).write_bytes(json.dumps(room).encode("utf-8"))
+    before = _digest(root)
+    refused = tools.apply_ops([{"type": "delete_cutscene", "id": "intro"}], root=str(root))["results"][0]
+    assert refused["ok"] is False and "Trigger" in refused["message"] and _digest(root) == before
+    assert tools.apply_ops([{"type": "delete_cutscene", "id": "free"}], root=str(root))["results"][0]["ok"] is True
+
+
+@pytest.mark.parametrize("blank", ["", "   ", None])
+def test_the_modern_remove_quest_refuses_a_blank_name(tmp_path: Path, blank: str | None) -> None:
+    root = _project(tmp_path, "blank", {"quests": [{"id": "bare", "stages": STEPS}, {"id": "o", "title": "O", "stages": STEPS}]})
+    before = _digest(root)
+    refused = tools.apply_changes([{"op": "remove_quest", "quest_id": blank}], root=str(root), dry_run=False)
+    assert refused["ok"] is False and _digest(root) == before

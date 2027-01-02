@@ -212,6 +212,8 @@ class AIOps:
         payload = _load_json(path)
         if not isinstance(payload, dict):
             raise ValueError(f"Scene root must be an object: {path}")
+        if "entities" not in payload and payload.keys() & {"quests", "world_file", "scenes", "links", "cutscenes"}:
+            raise ValueError(f"{path} isn't a room (it holds {', '.join(sorted(payload))}); it was left as it is.")
         if "entities" not in payload:
             payload["entities"] = []
         return path, payload
@@ -252,6 +254,21 @@ class AIOps:
         twins = sum(1 for e in payload.get("cutscenes") or [] if isinstance(e, dict) and e.get("id") == cutscene_id)
         if twins > 1:
             return AIOpsResult(False, f"{twins} cutscenes are called '{cutscene_id}'; use an id. Nothing was written.")
+        return None
+
+    def _cutscene_players(self, cutscene_id: str) -> AIOpsResult | None:
+        """The refusal when an object of a room still plays the cutscene (a CutsceneTrigger), naming it; None: none does."""
+        root = (self.owner.root if self.owner is not None else self.base_dir).resolve()
+        for rel in world_scene_paths(root):
+            try:
+                room = json.loads((root / rel).read_text(encoding="utf-8"))
+                for entity in room.get("entities") or []:
+                    config = (entity.get("behaviour_config") or {}).get("CutsceneTrigger") or {}
+                    if "CutsceneTrigger" in (entity.get("behaviours") or []) and config.get("cutscene_id") == cutscene_id:
+                        return AIOpsResult(False, f"Cutscene '{cutscene_id}' is still played by {entity.get('name') or entity.get('id')} "
+                                                  f"(CutsceneTrigger) in {rel}. It wasn't removed: change that object first.")
+            except (OSError, ValueError, AttributeError):
+                return AIOpsResult(False, f"{rel} can't be read, so it can't be told whether it plays '{cutscene_id}'. Nothing was removed.")
         return None
 
     def _save_cutscene_store(self, path: Path, payload: dict[str, Any]) -> None:
@@ -543,6 +560,9 @@ class AIOps:
         held = scenes.get(scene_key)
         if isinstance(held, dict) and held.get("path") != path:
             return AIOpsResult(False, f"The world already has a scene '{scene_key}' (path {held.get('path')}); it was left as it is.")
+        if isinstance(held, dict) and label is not None and label != held.get("label"):
+            return AIOpsResult(False, f"The world already has a scene '{scene_key}' labelled '{held.get('label')}'; it was left as it is "
+                                      "(to rename a room, rename it in Studio).")
         if isinstance(held, dict):
             return AIOpsResult(True, f"World scene '{scene_key}' is already there", {"scene_key": scene_key, "world_path": str(world_file)})
         scenes[scene_key] = {
@@ -741,6 +761,8 @@ class AIOps:
         cutscene_list = payload.get("cutscenes") or []
         for idx, entry in enumerate(cutscene_list):
             if isinstance(entry, dict) and entry.get("id") == cutscene_id:
+                if (playing := self._cutscene_players(cutscene_id)) is not None:
+                    return playing
                 deleted = cutscene_list.pop(idx)
                 self._save_cutscene_store(path, payload)
                 return AIOpsResult(True, f"Deleted cutscene '{cutscene_id}'", {"deleted": deleted})
@@ -755,6 +777,8 @@ class AIOps:
         cutscenes_path: str | None = None,
     ) -> AIOpsResult:
         path, payload = self._load_cutscene_store(cutscenes_path)
+        if (twins := self._twin_cutscenes(payload, cutscene_id)) is not None:
+            return twins
         cutscene = self._find_cutscene(payload, cutscene_id)
         if cutscene is None:
             return AIOpsResult(False, f"Cutscene '{cutscene_id}' not found")
@@ -780,6 +804,8 @@ class AIOps:
         cutscenes_path: str | None = None,
     ) -> AIOpsResult:
         path, payload = self._load_cutscene_store(cutscenes_path)
+        if (twins := self._twin_cutscenes(payload, cutscene_id)) is not None:
+            return twins
         cutscene = self._find_cutscene(payload, cutscene_id)
         if cutscene is None:
             return AIOpsResult(False, f"Cutscene '{cutscene_id}' not found")
@@ -806,6 +832,8 @@ class AIOps:
         cutscenes_path: str | None = None,
     ) -> AIOpsResult:
         path, payload = self._load_cutscene_store(cutscenes_path)
+        if (twins := self._twin_cutscenes(payload, cutscene_id)) is not None:
+            return twins
         cutscene = self._find_cutscene(payload, cutscene_id)
         if cutscene is None:
             return AIOpsResult(False, f"Cutscene '{cutscene_id}' not found")

@@ -788,9 +788,13 @@ def apply_ops(
             "results": annotated,
         }
         if validate:
-            payload["validation"] = _result_to_dict(
-                ops_runner.run_validation(validate_scene_path)
-            )
+            from engine.schema_validation import SchemaValidationError  # noqa: PLC0415
+
+            try:
+                payload["validation"] = _result_to_dict(ops_runner.run_validation(validate_scene_path))
+            except (OSError, ValueError, SchemaValidationError) as exc:  # (the work is done: say what couldn't be checked)
+                payload["validation"] = {"ok": False, "message": f"The result couldn't be checked: {type(exc).__name__}: {exc}",
+                                         "data": {"errors": [], "warnings": [], "checked": []}}
     return payload
 
 
