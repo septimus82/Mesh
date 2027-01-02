@@ -113,7 +113,7 @@ def _shown(sprite: Any) -> bool:
 def _game(window: GameWindow) -> Doc:
     from engine.runtime_play import room_is_changing  # noqa: PLC0415
 
-    cutscene = getattr(getattr(window, "cutscene_controller", None), "active", None)
+    cutscene = getattr(window.cutscene_controller, "active", None)
     return {"frame": int(getattr(window.scene_controller, "mesh_tick", 0)), "paused": bool(window.paused),
             "game_over": bool(window.game_over), "room_changing": room_is_changing(window),
             "cutscene": plain(getattr(cutscene, "id", None))}
