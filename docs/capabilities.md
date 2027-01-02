@@ -277,12 +277,12 @@ without a line here.
   In Studio, type the new name in the object's **Name** box: under it stands what goes on finding it by the old one. Studio's lists (who has
   to be defeated, who asks, whose answer), the places something is used in and the templates' table name such a one both ways: "Beast (found as
   Wolf)"; the debugger and `debug_interaction` give its `shown_name` beside its `name`.
-- **Renaming a room** - in Studio: **Rooms**, the box "This room is called" under the list, and its tick "Rename doors that lead here". `rename_room` (`key`, `label`, `doors` on by default) changes the name Studio shows: the world's label and the room file's
+- **Renaming a room** - in Studio: **Rooms**, "Rename this room" under the list: its name, and above it the tick "Doors that lead here too". `rename_room` (`key`, `label`, `doors` on by default) changes the name Studio shows: the world's label and the room file's
   `name` (unless that was set to something else). The room's key, its file and saves don't change. With `doors` on (the default)
   the doors that lead to it and the arrival spots named after it ("Door to <old>", "Arrival from <old>", in every room) are
   renamed as any object is (`rename_entity`: what uses the old name keeps it, said). Refused: an empty name, one with a line
   break, over 80 letters, or one another room has (capitals don't tell apart), with nothing written. A room that can't be read is
-  skipped and said; the answer says once how many doors and arrival spots were renamed. One undo step. A game that translates
+  skipped and said; the answer says once how many doors and arrival spots were renamed, and how many doors keep the name of an older one. One undo step. A game that translates
   the room's name (a language file keyed by the old name) shows the new name untranslated until that file is changed.
 - **Conditions** - an object with `require_flags` / `forbid_flags` (its own: `set_entity_fields`; or its prefab's) is in the
   room only while the flags allow, also while playing: it goes, or is there, in the next frame, with its wall, shadow,

@@ -80,10 +80,10 @@ def test_a_rooms_name_is_changed_where_the_rooms_are_listed_with_or_without_its_
     field = s._focusable["room_label"]
     d.click(*field.rect.center)
     forms.types(d, "Glade", over=True)
-    d.button("[x] Rename doors that lead here")
+    d.button("[x] Doors that lead here too")
     assert s._focusable["room_label"].text == "Glade" and s.project.label(forest) == "Forest", "the tick is about a name still being typed"
     d.key(k.ENTER)
-    assert s.project.label(forest) == "Glade" and d.has_button("[x] Rename doors that lead here")
+    assert s.project.label(forest) == "Glade" and d.has_button("[x] Doors that lead here too")
     s.switch_room(home)
     assert made(d, "Door to Forest")
     forms.resize(d, 480, 270)

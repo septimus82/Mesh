@@ -272,7 +272,7 @@ class InspectorMixin:
         """A setting typed into its box; one that names somebody (follow, target, zone...) is written as the game finds them."""
         self.project.take_notices()
         value = self.project.found_by(name, value)
-        if self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, value)):
+        if self._edit(lambda s: ops.set_behaviour_param(s, target, behaviour, name, value), "Changed."):
             said = " ".join(dict.fromkeys(self.project.take_notices()))
             if said:
                 self._say(said)

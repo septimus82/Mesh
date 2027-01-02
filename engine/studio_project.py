@@ -221,7 +221,7 @@ class Project:
         new, old, path = str(label).strip(), self.label(key), self.path(key)
         if new == old:
             return
-        counted = [0, 0]
+        counted, others, asked = [0, 0], 0, dict[tuple[str, str, bool], list[str]]()
         with self.transaction():
             self.world, self.world_dirty = world, True
             if own.get("name") == old:
@@ -235,20 +235,28 @@ class Project:
                 found = {str(e["id"]): (f"Door to {new}" if e.get("name") == f"Door to {old}" else f"Arrival from {new}")
                          for e in here.get("entities", []) if isinstance(e, dict) and e.get("id") and (
                              (e.get("name") == f"Door to {old}" and _leads_to(e, (key, path))) or e.get("name") == f"Arrival from {old}")}
+                others += sum(str(e.get("name")).startswith("Door to ") and e.get("name") not in (f"Door to {old}", f"Door to {new}")
+                              for e in here.get("entities", []) if isinstance(e, dict) and _leads_to(e, (key, path)))
                 if found:
                     counted[0] += sum(n.startswith("Door") for n in found.values())
                     counted[1] += sum(n.startswith("Arrival") for n in found.values())
-                    self.edit_scene(functools.partial(self._rename_each, names=found), there)
+                    self.edit_scene(functools.partial(self._rename_each, names=found, asked=asked), there)
         said = f"The room is now called '{new}'."
         made = [f"{n} {word}{'' if n == 1 else 's'}" for n, word in zip(counted, ("door", "arrival spot"), strict=True) if n]
         if made:
             said += f" {' and '.join(made)} {'was' if sum(counted) == 1 else 'were'} renamed with it."
+        if others:  # (left alone when the room was renamed before: they are named after what it was called then)
+            said += f" {others} {'door keeps its' if others == 1 else 'doors keep their'} old name."
         self.notices.append(said)
 
-    def _rename_each(self, scene: Doc, names: dict[str, str]) -> Doc:
-        """``scene`` with each object (``names``: its id and its new name) renamed as any rename is."""
+    def _rename_each(self, scene: Doc, names: dict[str, str], asked: dict[tuple[str, str, bool], list[str]]) -> Doc:
+        """``scene`` with each object (``names``: its id and its new name) renamed as any rename is. ``asked``: who uses a name
+        is looked up once for all that go from one name to another (each time reads every file of the project)."""
         for entity_id, name in names.items():
-            scene = ops.rename_entity(scene, entity_id, name, self.rename_users(scene, entity_id, name))
+            key = (ops.game_name_of(scene, entity_id), name, bool(ops.find_entity(scene, entity_id).get("mesh_name")))
+            if key not in asked:
+                asked[key] = self.rename_users(scene, entity_id, name)
+            scene = ops.rename_entity(scene, entity_id, name, asked[key])
         return scene
 
     def scene(self, key: str | None = None) -> Doc:

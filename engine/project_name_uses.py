@@ -126,7 +126,7 @@ def counts(places: list[str]) -> str:
     """What is said when the new name is one that something names already: it counts this object too."""
     more = f" and {len(places) - 3} more" if len(places) > 3 else ""
     shown = f"{', '.join(places[:-1])} and {places[-1]}" if 1 < len(places) <= 3 else f"{', '.join(places[:3])}{more}"
-    return f"{_capital(shown)} now counts this one too."
+    return f"{_capital(shown)} now {'counts' if len(places) == 1 else 'count'} this one too."
 
 
 def _capital(text: str) -> str:

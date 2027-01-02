@@ -135,7 +135,10 @@ def test_under_the_name_box_stands_what_still_uses_the_old_name(panel: rows.Pane
 def test_a_setting_that_names_a_renamed_one_says_who_that_is(panel: rows.Panel) -> None:
     panel.select("cat", "behaviours", "FollowTarget")
     assert panel.boxes["param_FollowTarget_follow_target"][0] == "Wolf" and f"That is {BEAST}." in panel.words
+    panel.boxes["param_FollowTarget_follow_target"][1]("Beast")
+    assert panel.studio.message.startswith("Written as 'Wolf'")
     panel.boxes["param_FollowTarget_follow_target"][1]("Miller")
+    assert panel.studio.message == "Changed.", "what was said before is no longer true"
     assert not any(w.startswith("That is") for w in panel.words)
 
 
@@ -176,8 +179,37 @@ def test_a_rooms_name_box_renames_it_with_its_doors_or_without_and_keeps_what_wa
     studio.rename_room("Glade")
     assert (project.label(other), names() & {"Door to Dark Wood", "Door to Glade"}) == ("Glade", {"Door to Dark Wood"})
     assert studio.rename_doors is True, "the next rename takes the doors along again"
+    studio.rename_room("Moor")
+    assert studio.message == "The room is now called 'Moor'. 1 door keeps its old name."
+    project.undo()
     project.undo()
     assert project.label(other) == "Dark Wood"
+
+
+@pytest.mark.fast
+@needs_gui
+def test_a_room_many_doors_lead_to_is_renamed_with_the_files_read_once_for_each_name(panel: rows.Panel, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each reading is of every file of the project: one for every door took half a minute where a hundred lead to a room."""
+    project, studio, read, seen = panel.project, panel.studio, [], []
+    hub = project.current
+    for n in range(10):
+        project.link_rooms(hub, (96 + 48 * (n % 5), 96 + 48 * (n // 5)), project.add_room(f"Cave {n}"))
+    project.current, studio.rename_doors = hub, True
+    real = project_name_uses.in_files
+    monkeypatch.setattr(project_name_uses, "in_files", lambda *a, **k: (read.append(a[1]), real(*a, **k))[1])
+    studio.window.dispatch_event = lambda name: seen.append((name, studio.message, project.label(hub)))
+    studio.window.flip = lambda: seen.append("flip")
+    was = project.label(hub)
+    studio.rename_room("Hall")
+    assert studio.message == "The room is now called 'Hall'. 10 doors and 10 arrival spots were renamed with it."
+    assert len(read) == 2, "once for the doors' name, once for the arrival spots'"
+    assert seen == [("on_draw", "One moment...", was), "flip"], "said on the screen first"
+
+
+@pytest.mark.fast
+def test_one_counts_and_two_count() -> None:
+    assert project_name_uses.counts(["quest 'Hunt'"]) == "Quest 'Hunt' now counts this one too."
+    assert project_name_uses.counts(["room Start", "quest 'Hunt'"]) == "Room Start and quest 'Hunt' now count this one too."
 
 
 @pytest.mark.fast

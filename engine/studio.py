@@ -44,7 +44,7 @@ from engine.studio_project import Project
 from engine.studio_quests import QuestForms
 from engine.studio_routes import RouteEditor
 from engine.studio_sound import SOUND_BUILT_IN, SoundMixin
-from engine.studio_templates import TemplateForms
+from engine.studio_templates import MANY, TemplateForms
 from engine.studio_ui import (
     C_ACCENT,
     C_BG,
@@ -659,6 +659,12 @@ class Studio(InspectorMixin, SoundMixin):
         self.message, self.message_ok, self.message_at = text, ok, time.perf_counter()
         self._rebuild_status()
 
+    def _one_moment(self) -> None:
+        """Said on the screen before something that takes seconds."""
+        self._say("One moment...")
+        self.window.dispatch_event("on_draw")
+        self.window.flip()
+
     def select(self, entity_id: str | None) -> None:
         if not self._settle_fields():
             return
@@ -679,14 +685,14 @@ class Studio(InspectorMixin, SoundMixin):
     def _room_name_rows(self, box: Any, width: int) -> None:
         """What the room being edited is called, and whether the doors that lead to it follow (``Project.rename_room``)."""
         box.add(gui.UISpace(height=6))
-        box.add(self._label("This room is called", color=C_MUTED, size=10))
+        box.add(self._label("Rename this room", bold=True))
+        tick = self._button(f"[{'x' if self.rename_doors else '  '}] Doors that lead here too", self._tick_doors, width=width)
+        tick.on_click = lambda _event: self._tick_doors()  # (a name typed and not yet taken stays so: the tick is about it)
+        box.add(tick)  # (above the box: read before the name is typed, and nobody scrolls past the box to it)
         box.add(self._field(self.project.label(self.project.current), self.rename_room, width=width, key="room_label"))
         why = self.why_refused("room_label")
         if why:
             box.add(self._label(why, color=C_ERROR, size=9, width=width))
-        tick = self._button(f"[{'x' if self.rename_doors else '  '}] Rename doors that lead here", self._tick_doors, width=width)
-        tick.on_click = lambda _event: self._tick_doors()  # (a name typed and not yet taken stays so: the tick is about it)
-        box.add(tick)
 
     def _tick_doors(self) -> None:
         self.rename_doors, self.menu = not self.rename_doors, None
@@ -696,6 +702,8 @@ class Studio(InspectorMixin, SoundMixin):
     def rename_room(self, label: str) -> None:
         """The room being edited is called ``label``, one undo step; what the operation says of it is said."""
         self.project.take_notices()
+        if self.rename_doors and len(self.project.rooms()) >= MANY:  # (every room is looked through)
+            self._one_moment()
         try:
             self.project.rename_room(self.project.current, label, self.rename_doors)
         except ops.OpError as err:
