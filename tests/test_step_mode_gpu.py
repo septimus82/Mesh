@@ -484,3 +484,21 @@ def test_from_the_tool_through_the_live_session(play: Callable[..., Any]) -> Non
     assert plain["action"]["action"] == {"action": "move", "direction": "left", "frames": 5}
     assert set(plain["action"]) == {"ok", "mode", "request_state", "action_id", "status", "action", "frames", "before", "after", "dialogue"}
     assert set(plain) == {"ok", "mode", "action", "snapshot"} and driver.studio.ai.play.held_until is None
+
+
+def test_an_action_with_look_answers_with_the_moment_it_holds(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Twice in a row (the second has to wait for its picture), and with pictures turned off: the words, and why."""
+    driver = play()
+    frames = []
+    for _ in range(2):
+        answer = _ask(driver, action="wait", frames=5, hold=True, look=True)
+        assert set(answer) == {"ok", "mode", "action", "look", "picture"} and answer["action"]["held"] is True, answer
+        assert answer["look"]["ok"] is True and answer["look"]["on_screen"] and "no_picture" not in answer["look"]
+        assert len(answer["picture"]["data"]) > 1000
+        frames.append(_updates(driver))
+    assert frames[1] == frames[0] + 5
+    monkeypatch.setattr(type(driver.studio.ai), "pictures_allowed", lambda _self: False)
+    answer = _ask(driver, action="move", direction="left", frames=5, hold=True, look=True)
+    assert "picture" not in answer and answer["look"]["ok"] is True and answer["look"]["on_screen"]
+    assert answer["look"]["no_picture"] == driver.studio.ai.may_look()["message"]
+    assert _ask(driver, action="jump", look=True)["reason"] == "invalid_action"  # (refused: nothing to see)

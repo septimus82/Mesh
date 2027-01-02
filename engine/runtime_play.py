@@ -499,10 +499,26 @@ class PlayDriver:
 
 # --------------------------------------------------------------------- from outside (the MCP tool)
 
+def _look(root: str | Path) -> Doc:
+    """``{"look", "picture"}`` of the game now: its words alone, with ``no_picture`` (why), where there can't be one."""
+    from engine.runtime_debug import request_look  # noqa: PLC0415
+
+    for _ in range(5):
+        seen = request_look(root)
+        if seen.get("reason") != "too_soon":
+            break
+        time.sleep(float(seen["wait_s"]))  # (four a second at most: here Mesh does the waiting)
+    if seen.get("ok") is not True:
+        seen = {**request_look(root, picture=False), "no_picture": str(seen.get("message"))}
+    picture = seen.pop("picture", None)
+    return {"look": seen, **({"picture": picture} if picture else {})}
+
+
 def request_action(root: str | Path = ".", request: Doc | None = None, *, wait: float = WAIT_SECONDS,
-                   poll: float = 0.05, request_id: str = "") -> Doc:
+                   poll: float = 0.05, request_id: str = "", look: bool = False) -> Doc:
     """Start ``request`` in the Mesh Studio that has the project open, wait for it, and add a snapshot of the game
-    afterwards (``runtime_debug``): ``{"ok", "action": <its result>, "snapshot": ...}``, or the refusal."""
+    afterwards (``runtime_debug``), or with ``look`` what ``debug_look`` shows instead:
+    ``{"ok", "action": <its result>, "snapshot": ...}``, or the refusal."""
     from engine import authoring_session  # noqa: PLC0415
 
     info, failure = authoring_session._studio(root)
@@ -524,5 +540,5 @@ def request_action(root: str | Path = ".", request: Doc | None = None, *, wait: 
         result = authoring_session._call(info, "GET", f"/live/debug/act?id={action_id}")
         if result.get("ok") is False and result.get("status") is None:  # (Studio didn't answer, or forgot it)
             return result
-    snapshot = authoring_session._call(info, "GET", "/live/debug/snapshot?events=10")
-    return {"ok": result.get("ok") is True, "mode": "live_studio", "action": result, "snapshot": snapshot}
+    after = _look(root) if look else {"snapshot": authoring_session._call(info, "GET", "/live/debug/snapshot?events=10")}
+    return {"ok": result.get("ok") is True, "mode": "live_studio", "action": result, **after}
