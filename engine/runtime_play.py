@@ -347,7 +347,7 @@ class PlayDriver:
             run["stopped_by"] = "talk"
         elif "room" in until and _where(window)["scene"] != run["room"] and not room_is_changing(window):
             run["stopped_by"] = "room"
-        return run["stopped_by"] != "time"
+        return bool(run["stopped_by"] != "time")
 
     def tick(self) -> None:
         """One frame: Studio's on_update, before the game updates."""

@@ -1484,6 +1484,10 @@ class Studio(InspectorMixin, SoundMixin):
         self.ai.play.persons = False
         self._build_play_ui()
 
+    def _open_game_menu(self) -> None:
+        self.ai.play.person_plays()
+        dispatch_action(self.window, "pause_menu")
+
     def _editor_audio(self, editing: bool) -> None:
         """The editor is silent: a room's music plays in play-tests (F4) only, and stops when the play-test does."""
         audio = getattr(self.window, "audio", None)
@@ -1521,7 +1525,7 @@ class Studio(InspectorMixin, SoundMixin):
         flags.on_click = lambda _e: self._toggle_play_flags()
         bar.add(flags)
         menu = make_button("Menu (Esc)", width=110, height=30, style=S_BUTTON)  # save, load, exit
-        menu.on_click = lambda _e: (self.ai.play.person_plays(), dispatch_action(self.window, "pause_menu"))
+        menu.on_click = lambda _e: self._open_game_menu()
         bar.add(menu)
         if self.ai.playtest_control:  # (allowed in the AI panel; click to stop allowing it)
             allowed = make_button("AI may stop this", width=150, height=30, style=S_ACTIVE)
