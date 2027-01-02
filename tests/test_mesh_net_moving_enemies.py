@@ -125,6 +125,22 @@ def test_single_player_and_the_authority_walk_one_floor_route_alike_over_stairs_
     assert sum(1 for a, b in zip(served, served[1:]) if a[:2] == b[:2]) >= 10, "and it waits at its points"
 
 
+def test_the_authority_and_single_player_walk_round_a_crate_alike(files: dict[str, bytes]) -> None:
+    """A crate (a 2D solid: no wall of the model) stands across the bandit's route on open ground. Both runtimes
+    plan with the room's solids, so both walk round it, trace for trace, and arrive."""
+    crate = {"id": "crate", "x": 608.0, "y": 96.0, "solid": True,
+             "components": {"collider": {"kind": "box", "w": 32, "h": 32}}}
+    route = {"route": [[704.0, 96.0, 0.0]], "speed": 70.0, "wait": 0.5}
+    crated = with_entities(files, crate, bandit(512.0, 96.0 + 18.0, route=route))
+    ticks = 300
+    single, served = single_player(crated, ticks), authority(room_of(crated), ticks)
+    for tick, (a, b) in enumerate(zip(single, served)):
+        assert abs(a[0] - b[0]) <= 1e-6 and abs(a[1] - b[1]) <= 1e-6, f"tick {tick}: x/y {a[:2]} != {b[:2]}"
+    feet = [(x, y - 18.0) for x, y, _z, _f in served]
+    assert max(abs(y - 96.0) for x, y in feet if 592.0 <= x <= 624.0) > 16.0, "it went round the crate, not into it"
+    assert abs(feet[-1][0] - 704.0) < 2.0 and abs(feet[-1][1] - 96.0) < 2.0, feet[-1]
+
+
 def test_in_a_2d_room_floor_route_moves_nothing_in_either() -> None:
     """Single-player's FloorRoute does nothing without HD-2D floors; nor does the authority (no route is made)."""
     files = coop_files()

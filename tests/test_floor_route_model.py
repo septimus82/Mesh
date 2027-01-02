@@ -34,8 +34,10 @@ pytestmark = pytest.mark.integration  # (builds projects in folders, reads model
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE = REPO / "tests" / "fixtures" / "floor_route_traces.json"
 SCENE = "packs/core_regions/scenes/start.json"
-CRATE = {"id": "crate", "x": 704.0, "y": 96.0 + 18.0, "solid": True,
-         "components": {"collider": {"kind": "box", "w": 40, "h": 40}}}  # (on the warden's first ground point)
+CRATE = {"id": "crate", "x": 704.0, "y": 96.0 + 18.0, "solid": True, "behaviours": ["Wander"],
+         "components": {"collider": {"kind": "box", "w": 40, "h": 40}}}  # (on the warden's first ground point: someone
+# (a walker), as far as the planner goes: a route is not planned round who moves, so the blocked walk and its replans
+# are as recorded. A thing in the way is planned round or refused: tests/test_path_sees_solids.py)
 
 
 def floors_demo(folder: Path) -> Path:
@@ -198,3 +200,11 @@ def test_the_recorded_traces_cover_legs_waits_floors_replans_walk_out_and_strand
     stranded = recorded["stranded_60hz"]
     assert stranded["samples"][-1][7] and sum("is stranded" in s for s in stranded["said"]) == 1
     assert sum(s.startswith("event stranded") for s in stranded["said"]) == 1
+
+
+def test_a_real_crate_on_a_point_is_a_point_with_no_way_said_once(tmp_path: Path) -> None:
+    """The crate of the recorded blocked walk, as a thing (no walker's behaviour): the planner knows it, so the point inside it
+    has no way at all, and the creator is told once, as when the walk replans and gives up."""
+    thing = {k: v for k, v in CRATE.items() if k != "behaviours"}
+    trace = warden(tmp_path / "thing", 1 / 20, 900, [thing])
+    assert sum("can't get through" in s for s in trace["said"]) == 1, trace["said"]

@@ -570,13 +570,13 @@ def test_an_npc_whose_route_point_can_t_be_reached_plans_again_once_a_second_not
     world = _world(scene)
     npc, route = _npc(world, 200.0, 800.0, [[800.0, 300.0, 0.0]])  # (dry where it stands; its point in the lake)
     calls = {"path": 0}
-    real = world.path
+    real = world.path_search
 
     def counted(*args: Any, **kwargs: Any) -> Any:
         calls["path"] += 1
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(world, "path", counted)
+    monkeypatch.setattr(world, "path_search", counted)
     for _ in range(600):
         route.update(1 / 60)
     assert 1 <= calls["path"] <= 11, ("about once a second over 10 s", calls["path"])

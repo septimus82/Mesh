@@ -454,7 +454,7 @@ class PatternAttacker(Behaviour):
                 way.start(me)
             return 0.0, 0.0
         if way.search is not None:
-            state = poll(self.window, way.search)
+            state = poll(self.window, way.search, dt)
             if state == "found":
                 way.route, way.search = way.search.route, None
             elif state == "stale":  # (the room changed under it: ask again)
