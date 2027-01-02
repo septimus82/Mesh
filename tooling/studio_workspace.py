@@ -216,12 +216,18 @@ def creator(out: Path) -> dict[str, Any]:
 
 
 def _type_and_leave(d: Any, key: str, text: str) -> None:
-    """Type into a box, then click blank space in its panel: the box loses focus, its text not committed."""
+    """Type into a box, then click the blank margin of its panel: the box loses focus, its text not committed."""
+    from engine.studio import LEFT_W, RIGHT_W
+
     from studio_workflow_polish import _type_only
 
     _type_only(d, key, text)
     field = d.studio._focusable[key]
-    d.click(field.rect.left + 4, 60)  # (the panel's bottom: nothing there)
+    x, y = (4 if field.rect.left < LEFT_W else d.window.width - RIGHT_W + 4), 60  # (beside its rows, however many there are)
+    under = [w.text for w in d.studio.ui.walk_widgets() if hasattr(w, "on_click") and w.rect.left <= x <= w.rect.right
+             and w.rect.bottom <= y <= w.rect.top]
+    assert not under, f"a button stands where nothing should be clicked: {under}"
+    d.click(x, y)
     d.advance()
 
 
