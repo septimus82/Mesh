@@ -563,7 +563,9 @@ class World:
                           (t.origin[0] + t.size[0]) / PIXELS_PER_METRE, (t.origin[1] + t.size[1]) / PIXELS_PER_METRE))
         self.bounds = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
                        max(b[3] for b in boxes)) if boxes else (0.0, 0.0, 0.0, 0.0)
-        self._nav: dict[tuple[int, int], list[float]] | None = None
+        self._nav: dict[tuple[int, int], list[float]] | None = None  # (the walkable cells worked out so far)
+        self._nav_none: set[tuple[int, int]] = set()  # (the unwalkable ones)
+        self._nav_all = False  # (every cell of the room is worked out)
 
     def set_hidden(self, ids: frozenset[str]) -> None:
         """Structures the flags hide (``show_when``) have no floors and no walls until shown again; the ground, the
@@ -819,7 +821,7 @@ class World:
                                for cy in (col.lo[1], col.hi[1]) for cz in (col.lo[2], col.hi[2])]
                     xs, ys, zs = [c[0] for c in corners], [c[1] for c in corners], [c[2] for c in corners]
                     self.walls.append(Wall(f"scatter:{name}", (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))))
-        self._nav = None
+        self._nav, self._nav_none, self._nav_all = None, set(), False
 
     def heights_at(self, x: float, y: float) -> list[tuple[float, Surface]]:
         out = []
@@ -1171,18 +1173,36 @@ class World:
 
     # ------------------------------------------------------------------ navigation (NPCs)
     def _nav_grid(self) -> dict[tuple[int, int], list[float]]:
-        """Every cell centre's standing heights (several where floors overlap: under and on a bridge)."""
-        if self._nav is None:
-            self._nav = {}
+        """Every cell centre's standing heights (several where floors overlap: under and on a bridge), worked out for the whole
+        room now: what ``ways_out`` and ``walkable`` read. A search works out the cells it meets (``_nav_cell``)."""
+        if not self._nav_all:
             x0, y0, x1, y1 = self.bounds
             for i in range(int((x1 - x0) / NAV_CELL)):
                 for j in range(int((y1 - y0) / NAV_CELL)):
-                    x, y = x0 + (i + 0.5) * NAV_CELL, y0 + (j + 0.5) * NAV_CELL
-                    heights = sorted({round(stood[0], 3) for h, _ in self.heights_at(x, y)
-                                      if (stood := self.stand(x, y, h, *NAV_HALF)) is not None})
-                    if heights:
-                        self._nav[(i, j)] = heights
+                    self._nav_cell(i, j)
+            self._nav_all = True
+        assert self._nav is not None
         return self._nav
+
+    def _nav_cell(self, i: int, j: int) -> tuple[list[float], int]:
+        """A cell's standing heights, and how many ``stand`` checks working them out took (none when it is remembered)."""
+        if self._nav is None:
+            self._nav = {}
+        if (i, j) in self._nav:
+            return self._nav[(i, j)], 0
+        if (i, j) in self._nav_none:
+            return [], 0
+        x0, y0, x1, y1 = self.bounds
+        if not (0 <= i < int((x1 - x0) / NAV_CELL) and 0 <= j < int((y1 - y0) / NAV_CELL)):
+            return [], 0
+        x, y = self._centre(i, j)
+        here = self.heights_at(x, y)
+        heights = sorted({round(stood[0], 3) for h, _ in here if (stood := self.stand(x, y, h, *NAV_HALF)) is not None})
+        if heights:
+            self._nav[(i, j)] = heights
+        else:
+            self._nav_none.add((i, j))
+        return heights, len(here)
 
     def walkable_hit(self, origin: tuple[float, float, float],
                      direction: tuple[float, float, float]) -> tuple[tuple[float, float, float], str] | None:
@@ -1318,11 +1338,18 @@ class World:
         """The search for ``path``'s route, not yet advanced (``Search.step``; the room's planner spreads it: ``planner_of``
         the World). ``solids``: the scene's 2D solids (``solid_blocker``: as they stand now, except ``skip`` and characters),
         which a route never goes through, for a walker with feet ``half``; none given, the room's floors and walls alone."""
-        grid = self._nav_grid()
+        counted = [0]
+
+        def cell(i: int, j: int) -> list[float]:
+            """A cell's heights, worked out when first asked (its checks are the search's, like any)."""
+            heights, work = self._nav_cell(i, j)
+            counted[0] += work
+            return heights
+
         blocked = self.solid_blocker(solids, skip, half) if solids is not None else None
 
         def node(p: tuple[float, float, float]) -> tuple[int, int, float] | None:
-            heights = grid.get(self._cell(p[0], p[1]))
+            heights = cell(*self._cell(p[0], p[1]))
             if not heights:
                 return None
             h = min(heights, key=lambda v: abs(v - p[2]))
@@ -1335,7 +1362,7 @@ class World:
             around = sorted((math.hypot(self._centre(i, j)[0] - p[0], self._centre(i, j)[1] - p[1]), i, j)
                             for i in (i0 - 1, i0, i0 + 1) for j in (j0 - 1, j0, j0 + 1) if (i, j) != (i0, j0))
             for _d, i, j in around:
-                heights = [v for v in grid.get((i, j), ()) if abs(v - p[2]) <= self.step]
+                heights = [v for v in cell(i, j) if abs(v - p[2]) <= self.step]
                 if heights:
                     return i, j, min(heights, key=lambda v: abs(v - p[2]))
             return None
@@ -1357,8 +1384,6 @@ class World:
         here = start[:2] if blocked is not None and own is not None else None
         if blocked is not None and a == b:
             return answer([] if blocked(*start[:2], *goal[:2], start[2], start[:2]) else [goal])
-        counted = [0]
-
         def stand(x: float, y: float, z: float) -> tuple[float, str] | None:
             counted[0] += 1
             return self.stand(x, y, z, *NAV_HALF)
@@ -1394,10 +1419,10 @@ class World:
             i, j, h, cx, cy = n[:5]
             out: list[tuple[tuple[Any, ...], float]] = []
             for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-                for h2 in grid.get((i + di, j + dj), ()):
+                for h2 in cell(i + di, j + dj):
                     if abs(h2 - h) > self.step:
                         continue
-                    if di and dj and not all(any(abs(v - h) <= self.step for v in grid.get(c, ())) for c in ((i + di, j), (i, j + dj))):
+                    if di and dj and not all(any(abs(v - h) <= self.step for v in cell(*c)) for c in ((i + di, j), (i, j + dj))):
                         continue  # no cutting corners past a wall or a ledge
                     hold = here if (i, j, h) == a and n[5] is None else None
                     found = reach(hold or (cx, cy), (cx, cy), hold, h, h2, self._centre(i + di, j + dj), (i + di, j + dj, h2) == b)
