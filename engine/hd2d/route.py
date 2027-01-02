@@ -115,7 +115,8 @@ class FloorRoute:
             self._ways, sprite.mesh_hd2d_stranded, self._low = None, None, math.inf  # out: on with its route
         if not self.path:
             goal = self.route[self.index]
-            self.path = world.path((fx / PX, fy / PX, z), (goal[0] / PX, goal[1] / PX, goal[2] / PX))
+            self.path = world.path((fx / PX, fy / PX, z), (goal[0] / PX, goal[1] / PX, goal[2] / PX),
+                                   solids if solids is None else list(solids), (body,), half)
             if not self.path and world.stand(fx / PX, fy / PX, z, *half) is None:
                 self._ways, self._best, self._stuck = world.ways_out(fx / PX, fy / PX, z), math.inf, 0.0
                 self._walk_out(world, body, fx, fy, z, dt, solids, sweep)  # (it can't stand here: deep or blocking

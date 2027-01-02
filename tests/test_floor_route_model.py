@@ -34,8 +34,10 @@ pytestmark = pytest.mark.integration  # (builds projects in folders, reads model
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE = REPO / "tests" / "fixtures" / "floor_route_traces.json"
 SCENE = "packs/core_regions/scenes/start.json"
-CRATE = {"id": "crate", "x": 704.0, "y": 96.0 + 18.0, "solid": True,
-         "components": {"collider": {"kind": "box", "w": 40, "h": 40}}}  # (on the warden's first ground point)
+CRATE = {"id": "crate", "x": 704.0, "y": 96.0 + 18.0, "solid": True, "behaviours": ["Wander"],
+         "components": {"collider": {"kind": "box", "w": 40, "h": 40}}}  # (on the warden's first ground point: someone
+# (a walker), as far as the planner goes: a route is not planned round who moves, so the blocked walk and its replans
+# are as recorded. A thing in the way is planned round or refused: tests/test_path_sees_solids.py)
 
 
 def floors_demo(folder: Path) -> Path:

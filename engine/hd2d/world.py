@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Any, Callable, Generator, Iterable, Protocol, 
 
 from engine.hd2d.placement import PIXELS_PER_METRE, elevation_px, place_point
 from engine.hd2d.settings import BODY, DEEP, STEP, Hd2dSettings
+from engine.hd2d.walkers import PEOPLE, PICKUPS, WALKERS, walks
 from engine.physics_model import entity_aabb, feet_y
 
 if TYPE_CHECKING:  # the reader is only needed where models are loaded (engine.hd2d.runtime)
@@ -255,6 +256,21 @@ def body_of(world: Any) -> float:
 def step_of(world: Any) -> float:
     """The step (m) a room's characters climb (``World.step``): STEP without a World."""
     return world.step if isinstance(world, World) else STEP
+
+
+def _character(solid: Any) -> bool:
+    """Whether a scene solid is someone, not a thing: the player (``engine.player_identity``'s rule on its entity: the tag, or
+    a PlayerController), or by ``engine.hd2d.walkers`` (the rule the gates use) a walker, a person or one the room has
+    stood on a floor. The net authority's Body has no behaviour list: its entity's own is read."""
+    from engine.player_identity import is_player_payload  # noqa: PLC0415
+
+    if is_player_payload(getattr(solid, "mesh_entity_data", None)):
+        return True
+    if hasattr(solid, "mesh_behaviours"):
+        return walks(solid)
+    names = {e if isinstance(e, str) else e.get("type") for e in (getattr(solid, "mesh_entity_data", None) or {}).get("behaviours") or ()
+             if isinstance(e, (str, dict))}
+    return PICKUPS.isdisjoint(names) and not (WALKERS | PEOPLE).isdisjoint(names)
 
 
 def _on_level(solid: Any, z: float, body: float = BODY, step: float = STEP) -> bool:
@@ -1233,10 +1249,56 @@ class World:
     def _centre(self, i: int, j: int) -> tuple[float, float]:
         return self.bounds[0] + (i + 0.5) * NAV_CELL, self.bounds[1] + (j + 0.5) * NAV_CELL
 
-    def path(self, start: tuple[float, float, float], goal: tuple[float, float, float]) -> list[tuple[float, float, float]]:
+    def solid_blocker(self, solids: Iterable[Any] | None, skip: Iterable[Any] = (),
+                      half: tuple[float, float] = NAV_HALF) -> Callable[[float, float, float, float, float], bool]:
+        """What ``_step`` adds to ``stand`` (the scene's 2D solids), as a test: whether a character whose feet box (half
+        size ``half`` m) is centred anywhere on the segment (ax, ay) to (bx, by) m, on a floor at z, would overlap one, as
+        the solids stand now (a point is a segment of no length). Every solid on
+        the level counts (``_on_level``, ponds left out as in ``_step``) but the ones in ``skip`` (the walker, its target) and
+        characters (``_character``: who moves anyway, so a route round them is a guess). The segment against each box
+        grown by ``half``, found in one metre buckets: the cost of a room's solids is one pass when asked, none per cell."""
+        buckets: dict[tuple[int, int], list[tuple[float, float, float, float, Any]]] = {}
+        skipped = list(skip)
+        for s in solids or ():
+            if any(s is k for k in skipped) or _character(s) or (
+                    (getattr(s, "mesh_entity_data", None) or {}).get("id") in self._pond_ids):
+                continue
+            box = entity_aabb(s)
+            x0, x1 = (box.x - box.w / 2) / PIXELS_PER_METRE - half[0], (box.x + box.w / 2) / PIXELS_PER_METRE + half[0]
+            y0, y1 = (box.y - box.h / 2) / PIXELS_PER_METRE - half[1], (box.y + box.h / 2) / PIXELS_PER_METRE + half[1]
+            for i in range(math.floor(x0), math.floor(x1) + 1):
+                for j in range(math.floor(y0), math.floor(y1) + 1):
+                    buckets.setdefault((i, j), []).append((x0, y0, x1, y1, s))
+
+        def blocked(ax: float, ay: float, bx: float, by: float, z: float) -> bool:
+            cells = {(math.floor(ax), math.floor(ay)), (math.floor(bx), math.floor(by)),
+                     (math.floor(ax), math.floor(by)), (math.floor(bx), math.floor(ay))}
+            for cell in cells:
+                for x0, y0, x1, y1, s in buckets.get(cell, ()):
+                    lo, hi = 0.0, 1.0  # (the part of the segment inside the box, shrunk 1 um: a touch is no overlap)
+                    for a, d, low, high in ((ax, bx - ax, x0 + 1e-6, x1 - 1e-6), (ay, by - ay, y0 + 1e-6, y1 - 1e-6)):
+                        if abs(d) < 1e-12:
+                            if not low < a < high:
+                                break
+                        else:
+                            t0, t1 = sorted(((low - a) / d, (high - a) / d))
+                            lo, hi = max(lo, t0), min(hi, t1)
+                    else:
+                        if lo <= hi and _on_level(s, z, self.body, self.step):
+                            return True
+            return False
+
+        return blocked
+
+    def path(self, start: tuple[float, float, float], goal: tuple[float, float, float],
+             solids: Iterable[Any] | None = None, skip: Iterable[Any] = (),
+             half: tuple[float, float] = NAV_HALF) -> list[tuple[float, float, float]]:
         """A walkable route (metres) from start to goal across floors (A* over the navigation grid: neighbouring
-        cells connect where a character can step between them), or [] if there is none."""
+        cells connect where a character can step between them), or [] if there is none. ``solids``: the scene's 2D
+        solids (``solid_blocker``: as they stand now, except ``skip`` and characters), which a route never goes through,
+        for a walker with feet ``half``; none given, the room's floors and walls alone."""
         grid = self._nav_grid()
+        blocked = self.solid_blocker(solids, skip, half) if solids is not None else None
 
         def node(p: tuple[float, float, float]) -> tuple[int, int, float] | None:
             heights = grid.get(self._cell(p[0], p[1]))
@@ -1258,7 +1320,7 @@ class World:
             return None
 
         a, b = node(start) or near(start), node(goal)
-        if a is None or b is None:
+        if a is None or b is None or (blocked is not None and blocked(*goal[:2], *goal)):
             return []
         frontier: list[tuple[float, int, tuple[int, int, float]]] = [(0.0, 0, a)]
         came: dict[tuple[int, int, float], tuple[int, int, float] | None] = {a: None}
@@ -1279,6 +1341,8 @@ class World:
                     nx, ny = self._centre(i + di, j + dj)
                     if self.stand((cx + nx) / 2, (cy + ny) / 2, h, *NAV_HALF) is None:
                         continue
+                    if blocked is not None and (blocked(cx, cy, nx, ny, h) or blocked(nx, ny, nx, ny, h2)):
+                        continue  # (a crate, a pipe: the floors don't know them, the walk does)
                     step_cost = cost[current] + math.hypot(nx - cx, ny - cy, h2 - h)
                     nxt = (i + di, j + dj, h2)
                     if step_cost < cost.get(nxt, math.inf):
