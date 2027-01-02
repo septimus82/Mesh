@@ -9,7 +9,9 @@ How to turn things on:
 
 - **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
 - **Look at the running game:** the MCP tool `debug_look` gives an AI a picture of Studio's play-test as the player sees it, 2D
-  or HD-2D, with each object's id and box in it ([mcp_server.md](mcp_server.md)); a room that isn't being played can't be looked at yet.
+  or HD-2D, with each object's id and box in it ([mcp_server.md](mcp_server.md)).
+- **Look at a room being built:** `look_at_room` shows a room as it is being edited in Studio, unsaved changes included,
+  through the game's camera at the player's start, an object, a structure or a spot; the same room gives the same picture.
 - **Room edit:** a checked edit an AI or a script makes with `mesh author apply` (JSON in and out; `mesh author ops`
   lists every edit and its settings) or the MCP tool `apply_changes` (`propose_changes` to propose)
   ([mcp_server.md](mcp_server.md)); `apply_ops` is an older tool with its own operation types.

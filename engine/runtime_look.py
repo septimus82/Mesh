@@ -18,7 +18,7 @@ from __future__ import annotations
 import base64
 import io
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from engine.entity_naming import shown_of
 from engine.runtime_debug import plain
@@ -42,13 +42,14 @@ class NotDrawn(Exception):
     """The window's buffer doesn't take what is drawn into it."""
 
 
-def look(window: GameWindow, *, picture: bool = True) -> Doc:
+def look(window: GameWindow, *, picture: bool = True, draw: Callable[[Any], None] | None = None, said: bool = True) -> Doc:
     """The moment as it is: ``frame`` (width, height, RGB bytes from the bottom up) unless ``picture`` is False, and the words.
+    ``draw``: what draws it, the game's ``on_draw`` unless given; ``said`` False: only the objects in words, not the game's state.
     Boxes are still the window's pixels (``pack``). A part that fails says so (``FAILURES``)."""
     out: Doc = {"ok": True}
     if picture:
         try:
-            out["frame"] = _frame(window)
+            out["frame"] = _frame(window, draw or type(window).on_draw)
         except NotDrawn:
             return {"ok": False, "reason": "not_drawn", "message": (
                 "The game's window isn't being drawn now (it may be minimised), so there is no picture. Ask the person to bring "
@@ -56,7 +57,8 @@ def look(window: GameWindow, *, picture: bool = True) -> Doc:
         except FAILURES as exc:
             _log_swallow("RLOOK-001", "a picture of the running game failed")
             out["picture_failed"] = plain(f"{type(exc).__name__}: {exc}")
-    for name, part in (("window", _size), ("on_screen", _objects), ("game", _game), ("screen", _screen)):
+    parts: list[tuple[str, Callable[[Any], Any]]] = [("window", _size), ("on_screen", _objects), ("game", _game), ("screen", _screen)]
+    for name, part in parts if said else parts[:2]:
         try:
             out[name] = part(window)
         except FAILURES as exc:
@@ -65,7 +67,7 @@ def look(window: GameWindow, *, picture: bool = True) -> Doc:
     return out
 
 
-def _frame(window: GameWindow) -> tuple[int, int, bytes]:
+def _frame(window: GameWindow, draw: Callable[[Any], None]) -> tuple[int, int, bytes]:
     window.switch_to()
     ctx = window.ctx
     before, screen = ctx.active_framebuffer, ctx.screen
@@ -77,7 +79,7 @@ def _frame(window: GameWindow) -> tuple[int, int, bytes]:
         screen.clear(color=(*CHECK, 255))
         if tuple(screen.read(viewport=(0, 0, 1, 1), components=3)) != CHECK:
             raise NotDrawn
-        type(window).on_draw(window)
+        draw(window)
         return width, height, bytes(screen.read(viewport=(0, 0, width, height), components=3))
     finally:
         before.use(force=True)
@@ -154,10 +156,12 @@ def pack(answer: Doc, *, width: int = WIDTH, box: tuple[float, ...] | None = Non
     zoom = min(across, full_w / (right - left)) if box is not None else 1.0
     out_w, out_h = max(1, round((right - left) * zoom)), max(1, round((bottom - top) * zoom))
     answer["size"] = [out_w, out_h]
-    rows, kx, ky = answer["on_screen"], full_w / window_w, full_h / window_h
-    if isinstance(rows, list):
+    kx, ky = full_w / window_w, full_h / window_h
+    for listed in ("on_screen", "structures"):
+        if not isinstance(answer.get(listed), list):
+            continue
         kept = []
-        for row in rows:
+        for row in answer[listed]:
             x0, y0, x1, y1 = row["box"]
             edges = ((x0 * kx - left) * zoom, ((window_h - y1) * ky - top) * zoom,
                      (x1 * kx - left) * zoom, ((window_h - y0) * ky - top) * zoom)
@@ -166,7 +170,7 @@ def pack(answer: Doc, *, width: int = WIDTH, box: tuple[float, ...] | None = Non
             if clipped[0] < clipped[2] and clipped[1] < clipped[3]:
                 kept.append({**row, "box": clipped})
         mine = [row for row in kept[OBJECTS_MAX:] if row.get("player")]  # (the player is always told of)
-        answer["on_screen"], answer["on_screen_total"] = kept[:OBJECTS_MAX - len(mine)] + mine, len(kept)
+        answer[listed], answer[f"{listed}_total"] = kept[:OBJECTS_MAX - len(mine)] + mine, len(kept)
     if frame:
         part = (left * across, top * down, min(frame_w, right * across), min(frame_h, bottom * down))
         answer["picture"] = _encoded(frame, part, (out_w, out_h))

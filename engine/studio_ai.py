@@ -371,16 +371,39 @@ class StudioAIHost:
         refused = self.may_look() if picture else None
         if refused is not None:
             return {"mode": "live_studio", **refused}
-        now = time.monotonic()
-        if picture and now - self._looked_at < LOOK_EVERY:
-            return {"ok": False, "mode": "live_studio", "reason": "too_soon", "message": (
-                f"One picture every {LOOK_EVERY:g} s at most: each costs the person playing a longer frame. Try again.")}
+        if (too_soon := self._too_soon()) and picture:
+            return too_soon
         answer = runtime_look.look(self.window, picture=picture)
         if "frame" in answer:
-            self.looks, self.look_shown, self._looked_at = self.looks + 1, LOOK_SHOWN, now
+            self.looks, self.look_shown, self._looked_at = self.looks + 1, LOOK_SHOWN, time.monotonic()
         from engine.runtime_debug import _scene  # noqa: PLC0415
 
         return {"mode": "live_studio", "scene": _scene(self.window, self.project), "frame_number": self.frames, **answer}
+
+    def _too_soon(self) -> Doc | None:
+        if time.monotonic() - self._looked_at >= LOOK_EVERY:
+            return None
+        return {"ok": False, "mode": "live_studio", "reason": "too_soon", "message": (
+            f"One picture every {LOOK_EVERY:g} s at most: each costs the person a longer frame. Try again.")}
+
+    def look_at_room(self, room: str, at: str, picture: bool) -> Doc:
+        """A room as it is being edited, through the game's camera (``engine.studio_look``). It changes nothing."""
+        if self.studio.mode == "play":
+            return {"ok": False, "mode": "live_studio", "reason": "playing", "message": (
+                "A play-test is running: debug_look shows it. look_at_room works while Mesh Studio is editing.")}
+        refused = (self.may_look() if picture else None) or self._too_soon()
+        if refused is not None:
+            return {"mode": "live_studio", **refused}
+        busy = self.studio._busy_for_ai()
+        if busy:
+            return {"ok": False, "mode": "live_studio", "reason": "studio_busy", "message": (
+                busy + " Showing a room now would be in their way; try again once the person has finished.")}
+        answer = self.studio.look_at_room(room, at, picture=picture)
+        self._looked_at = time.monotonic()
+        if "frame" in answer:
+            self.looks += 1
+            self.studio._say(f"An AI looked at {answer['room']['label']}. Nothing was changed.")
+        return {"mode": "live_studio", "revision": self.project.revision, "unsaved_changes": bool(self.project.is_dirty), **answer}
 
     @staticmethod
     def pack_look(answer: Doc, asked: dict[str, str]) -> Doc:

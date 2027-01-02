@@ -168,6 +168,6 @@ def test_what_a_request_says_is_read_back_and_nonsense_is_not_given() -> None:
 @pytest.mark.integration
 def test_a_game_that_has_nothing_to_look_at_answers_part_by_part() -> None:
     answer = runtime_look.look(SimpleNamespace(width=100, height=50))  # type: ignore[arg-type]
-    assert answer["ok"] is True and "switch_to" in answer["picture_failed"] and answer["window"] == [100, 50]
+    assert answer["ok"] is True and "AttributeError" in answer["picture_failed"] and answer["window"] == [100, 50]
     assert all(answer[part]["available"] is False for part in ("on_screen", "game", "screen"))
     assert runtime_look.pack(answer)["on_screen"]["available"] is False

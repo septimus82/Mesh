@@ -1405,6 +1405,12 @@ class Studio(InspectorMixin, SoundMixin):
                 "editing": {"room": self.project.current, "unsaved_changes": self.project.is_dirty,
                             "revision": self.project.revision}}
 
+    def look_at_room(self, room: str, at: str, *, picture: bool) -> dict[str, Any]:
+        """A room as an AI asks to see it (``engine.studio_look``; ``StudioAIHost`` has checked that it may)."""
+        from engine.studio_look import look_at_room  # noqa: PLC0415
+
+        return look_at_room(self, room, at, picture=picture)
+
     def _busy_for_ai(self) -> str:
         """Why Studio can't start a play-test for an AI now (the person is in the middle of something), or ""."""
         if self._closing or self.modal is not None:
