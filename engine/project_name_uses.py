@@ -107,6 +107,11 @@ def in_files(root: Path, names: frozenset[str], skip: set[str],
 
 def said(new: str, old: str, used: list[str], unread: list[str]) -> str:
     """What a rename that keeps the old game's name tells: the game goes on finding the object as ``old``."""
+    return f"Renamed. Players see '{new}'. {still(old, used, unread)}".strip()
+
+
+def still(old: str, used: list[str], unread: list[str]) -> str:
+    """What goes on finding an object by its old name ("" for nothing)."""
     parts = []
     if used:
         more = f" and {len(used) - 3} more" if len(used) > 3 else ""
@@ -114,7 +119,7 @@ def said(new: str, old: str, used: list[str], unread: list[str]) -> str:
         parts.append(f"Your {shown} {'goes' if len(used) == 1 else 'go'} on finding it as '{old}', so nothing breaks.")
     if unread:
         parts.append(f"{_capital(', '.join(unread[:3]))} could not be read, so it may be used there: it is still found as '{old}'.")
-    return " ".join([f"Renamed. Players see '{new}'.", *parts])
+    return " ".join(parts)
 
 
 def counts(places: list[str]) -> str:

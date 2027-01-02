@@ -28,7 +28,7 @@ from typing import Any, Callable, Iterable, Iterator
 
 from engine import project_data, project_name_uses
 from engine import project_ops as ops
-from engine.entity_naming import game_name, shown_name
+from engine.entity_naming import both_names, game_name, shown_name
 from engine.json_io import copy_json, json_bytes, publish_new, read_json, write_bytes_new, write_json_atomic, write_json_new
 from engine.log_utils import get_logger
 from engine.paths import project_content_roots
@@ -147,6 +147,7 @@ class Project:
         self.session = secrets.token_hex(8)
         self.writes_files = True  # False for a dry run: nothing touches the disk
         self._tx_depth = 0
+        self._files_read: tuple[str, list[str], list[str]] | None = None  # (``still_found_as``: a name, the files using it, the unread)
         self.notices: list[str] = []  # what an operation says about what it did (``link_answer``), for ``authoring.apply`` to pass on
         self._views: dict[str, tuple[Doc, Doc | None, Doc]] = {}  # room -> (stored, player, expanded) cache
         self.player: Doc | None = self._read_player()  # the shared player's definition (None: rooms have their own)
@@ -499,9 +500,33 @@ class Project:
         name, new = ops.game_name_of(scene, entity_id), str(new).strip()
         if not name or name == new or project_name_uses.norm(name) == project_name_uses.norm(new) or ops.find_entity(scene, entity_id).get("mesh_name"):
             return []
-        old, fresh = project_name_uses.norm(name), project_name_uses.norm(new)
+        fresh = project_name_uses.norm(new)
+        docs, used, unread = self._uses_of_name(name)
+        if used or unread:
+            self.notices.append(project_name_uses.said(new, name, used, unread))
+        named = [label for label, doc in docs if project_name_uses.names_target(doc, fresh)]
+        if named:
+            self.notices.append(project_name_uses.counts(named))
+        return used + unread
+
+    def still_found_as(self, entity: Doc) -> str:
+        """What still uses the name a renamed object (``entity``) keeps for the game, as the rename said it; "" for an object
+        with one name. The files beside the rooms and the project's data (``main.py``...) are read once while it is asked about
+        the same name, and again after it was asked about another object."""
+        view = with_prefab(entity)
+        name = game_name(view)
+        if name == shown_name(view):
+            self._files_read = None
+            return ""
+        _docs, used, unread = self._uses_of_name(name, again=False)
+        return project_name_uses.still(name, used, unread) or f"The game finds it as '{name}'. Nothing uses that name any more."
+
+    def _uses_of_name(self, name: str, again: bool = True) -> tuple[list[tuple[str, Any]], list[str], list[str]]:
+        """``(the documents looked through, where name is used, what could not be read)``. ``again``: the other files are read
+        even if they were just read for this name."""
+        old = project_name_uses.norm(name)
         docs: list[tuple[str, Any]] = [("world file", self.world)]
-        unread, skip = [], {self.world_file}
+        unread, skip = list[str](), {self.world_file}
         mesh_keys = frozenset(b["name"] for b in ops.behaviour_catalog()) | frozenset(k for k, _l, _p in self.rooms())
         for key, label, path in self.rooms():
             skip.add(path)
@@ -522,6 +547,14 @@ class Project:
             else:
                 docs.append((rel, doc))
         hits = [(label, project_name_uses.found_in(doc, frozenset({old}), mesh_keys=mesh_keys)) for label, doc in docs]
+        if again or self._files_read is None or self._files_read[0] != old:
+            self._files_read = (old, *self._files_naming(old, skip, mesh_keys))
+        _name, files, files_unread = self._files_read
+        return docs, [label for label, found in hits if old in found] + files, unread + files_unread
+
+    def _files_naming(self, old: str, skip: set[str], mesh_keys: frozenset[str]) -> tuple[list[str], list[str]]:
+        """``(the files that use the name old, those that could not be read)``: everything but ``skip`` of the project, and the
+        content folders it shares."""
         files, files_unread = project_name_uses.in_files(self.root, frozenset({old}), skip, mesh_keys)
         here = self.root.resolve()
         try:
@@ -533,14 +566,7 @@ class Project:
             for key, found in more.items():
                 files.setdefault(key, []).extend(f"{other.name}/{rel}" for rel in found)
             files_unread += [f"{other.name}/{rel}" for rel in bad]
-        used = [label for label, found in hits if old in found] + files.get(old, [])
-        unread += files_unread
-        if used or unread:
-            self.notices.append(project_name_uses.said(new, name, used, unread))
-        named = [label for label, doc in docs if project_name_uses.names_target(doc, fresh)]
-        if named:
-            self.notices.append(project_name_uses.counts(named))
-        return used + unread
+        return files.get(old, []), files_unread
 
     def game_names(self) -> set[str]:
         """The name the game finds every object of the rooms that can be read by."""
@@ -731,13 +757,20 @@ class Project:
         return dict(sorted(found.items(), key=lambda pair: pair[0].casefold()))
 
     def shown_as(self) -> dict[str, str]:
-        """``{game's name: the name people see}`` of every object where they differ (a renamed one that is kept)."""
-        broken, shown = self.unreadable_rooms(), dict[str, str]()
+        """``{game's name: the name people see}`` where they differ (a renamed one that is kept); more than one is found by
+        that name: "Wolf and Beast"."""
+        return {game: " and ".join(names) if len(names) < 3 else f"{names[0]}, {names[1]} and {len(names) - 2} more"
+                for game, names in self._seen_as().items() if names != [game]}
+
+    def _seen_as(self) -> dict[str, list[str]]:
+        """``{game's name: the names people see}`` of every object, each once."""
+        broken, shown = self.unreadable_rooms(), dict[str, list[str]]()
         for key, _label, _path in self.rooms():
             for entity in ops.entities(self.scene(key)) if key not in broken else ():
                 view = with_prefab(entity)
-                if game_name(view) and shown_name(view) and game_name(view) != shown_name(view):
-                    shown.setdefault(game_name(view), shown_name(view))
+                names = shown.setdefault(game_name(view), []) if game_name(view) else []
+                if shown_name(view) not in names:
+                    names.append(shown_name(view))
         return shown
 
     def _found_by(self, name: Any) -> Any:
@@ -746,7 +779,7 @@ class Project:
         text = str(name or "").strip()
         if not text or text in self.game_names():
             return name
-        same = {g for g, s in self.shown_as().items() if s == text}
+        same = {game for game, names in self._seen_as().items() if text in names}
         if len(same) == 1:
             found = same.pop()
             self.notices.append(f"Written as '{found}': that is the name the game finds '{text}' by.")
@@ -788,19 +821,21 @@ class Project:
 
     def conversation_answers(self) -> list[Doc]:
         """Every answer of every person's conversation in the rooms that can be read: ``{"room", "where" (the room's name),
-        "entity_id", "who", "node_id", "index", "text", "id" (None: it has none)}``."""
+        "entity_id", "who", "listed" (with the name the game finds them by, where that is another), "node_id", "index", "text",
+        "id" (None: it has none)}``."""
         broken, found = self.unreadable_rooms(), list[Doc]()
         for key, label, _path in self.rooms():
             for entity in ops.entities(self.scene(key)) if key not in broken else ():
                 if "Dialogue" not in ops.entity_behaviours(entity) or self.is_shared_player(entity.get("id"), key):
                     continue
-                talk = ops.conversation(entity)
+                talk, view = ops.conversation(entity), with_prefab(entity)
                 for node in ops.line_order(talk["nodes"]):
                     for i, choice in enumerate(talk["nodes"][node].get("choices") or []):
                         if talk["odd"].get((node, i)) != ["Choice"]:
                             own = choice.get("id")
                             found.append({"room": key, "where": label, "entity_id": str(entity.get("id")),
-                                          "who": str(with_prefab(entity).get("name") or "somebody"), "node_id": node, "index": i,
+                                          "who": str(view.get("name") or "somebody"), "listed": both_names(view, "somebody"),
+                                          "node_id": node, "index": i,
                                           "text": str(choice.get("text") or ""), "id": own if isinstance(own, str) else None})
         return found
 

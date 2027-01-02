@@ -22,6 +22,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from engine import project_ops as ops
+from engine.entity_naming import both, both_names
 from engine.prefabs import with_prefab
 from engine.project_data import ITEMS, QUESTS
 from engine.studio_inspector import _short
@@ -51,12 +52,14 @@ class Answer:
     index: int
     text: str
     id: str | None = None
+    listed: str = ""  # who, as a list says it: "Beast (found as Wolf)" for somebody the game finds by another name
 
 
 class QuestForms(SearchList):
     def __init__(self, studio: Studio) -> None:
         self.studio = studio
         self._list_in("quest_pick", "quest_search")
+        self._shown_as: tuple[int, dict[str, str]] | None = None  # the names people see (``Project.shown_as``), at a revision
         self.errand: Doc | None = None  # "Bring me something" being filled in: {"who", "item", "count", "give", "gold", "why"}
         self.quest: str | None = None  # the quest whose form is open (its id), and the pack it is from
         self.pack: str | None = None
@@ -218,7 +221,8 @@ class QuestForms(SearchList):
             for entity in ops.entities(project.scene(key)) if key not in unread else ():
                 view = with_prefab(entity)
                 if view.get("tag") == "npc" or "Dialogue" in ops.entity_behaviours(view):
-                    found.append(Answer(key, label, str(entity.get("id")), str(view.get("name") or "somebody"), "", 0, ""))
+                    found.append(Answer(key, label, str(entity.get("id")), str(view.get("name") or "somebody"), "", 0, "", None,
+                                        both_names(view, "somebody")))
         return found
 
     def _open_errand(self) -> None:
@@ -236,7 +240,7 @@ class QuestForms(SearchList):
         rows.add(studio._label("Somebody asks for a thing and gives something for it. Mesh makes the quest and the talk; the words are yours to "
                                "change.", color=C_MUTED, size=9, width=width))
         who = form.get("who")
-        self._pair(rows, "Who asks", f"{who.who}, {who.where}" if who else "Choose...", self._choose_who, width, None, active=not who)
+        self._pair(rows, "Who asks", f"{who.listed}, {who.where}" if who else "Choose...", self._choose_who, width, None, active=not who)
         for label, key in (("Wants", "item"), ("Gives", "give")):
             held = form.get(key)
             self._pair(rows, label, studio.item_forms.name(held) if held else "Choose..." if key == "item" else "+ Item", partial(self._choose_thing, key),
@@ -269,7 +273,7 @@ class QuestForms(SearchList):
         return True
 
     def _choose_who(self) -> None:
-        self.open_list("Who asks for it?", lambda: [Option(f"{p.who}, {p.where}", partial(self._fill_in, who=p)) for p in self._people()],
+        self.open_list("Who asks for it?", lambda: [Option(f"{p.listed}, {p.where}", partial(self._fill_in, who=p)) for p in self._people()],
                         empty="Nobody is there yet: put a person in a room first (Objects, Person).")
 
     def _choose_thing(self, key: str) -> None:
@@ -649,19 +653,26 @@ class QuestForms(SearchList):
         rows.add(row)
         self._answer_to(rows, "step", width)
 
+    def _called(self, name: Any) -> str:
+        """Somebody a quest names, in a creator's words: "Beast (found as Wolf)" where the game finds them by another name."""
+        project = self.studio.project
+        if self._shown_as is None or self._shown_as[0] != project.revision:
+            self._shown_as = (project.revision, project.shown_as())
+        return both(self._shown_as[1].get(name, name), name) if isinstance(name, str) else str(name)
+
     def _done_words(self, stage: Doc) -> str:
         kind, value = ops.done_of(stage)
         if kind == "answer":
             answer = self._answer(value)
             return f"{answer.who}'s answer" if answer is not None else "answer not found"
-        return {"defeated": f"{value} defeated", "flags": f"flag {', '.join(value or [])}", "other": "made in the file"}.get(kind, "nothing finishes it")
+        return {"defeated": f"{self._called(value)} defeated", "flags": f"flag {', '.join(value or [])}", "other": "made in the file"}.get(kind, "nothing finishes it")
 
     def _done_rows(self, rows: Rows, kind: str, value: Any, width: int) -> None:
         studio = self.studio
         if kind == "answer":
             self._linked(rows, value, self._choose_answer, width, self._undone)
         elif kind == "defeated":
-            self._pair(rows, "  Who", value, self._choose_beaten, width, self._undone)
+            self._pair(rows, "  Who", self._called(value), self._choose_beaten, width, self._undone)
             rooms = studio.project.can_be_defeated().get(value, [])
             rows.add(studio._label(f"Nobody called {value} can be defeated in any room{self._that_can_be_read()}." if not rooms else
                                    (f"In {rooms[0]}." if len(rooms) == 1
@@ -698,12 +709,12 @@ class QuestForms(SearchList):
 
     def _beaten_options(self) -> list[Option]:
         def finish(name: str) -> None:
-            self._change("done", f"The step is done when {name} is defeated.",
+            self._change("done", f"The step is done when {self._called(name)} is defeated.",
                          lambda: self._finish(defeated=name))
 
-        shown = self.studio.project.shown_as()  # (the list shows what people see, and writes what the game finds them by)
-        return [Option(f"{shown[name]} (the game calls it {name})" if name in shown else name, partial(finish, name),
-                       f"In {', '.join(dict.fromkeys(rooms))}") for name, rooms in self.studio.project.can_be_defeated().items()]
+        found = [Option(self._called(name), partial(finish, name),  # (it shows what people see, and writes what the game finds them by)
+                        f"In {', '.join(dict.fromkeys(rooms))}") for name, rooms in self.studio.project.can_be_defeated().items()]
+        return sorted(found, key=lambda option: option.text.casefold())
 
     def _choose_flag(self) -> None:
         self.flag_step, self.studio._scroll_to, self.studio._focus_after_build = True, "quest_done", "quest_done_flags"
@@ -924,7 +935,7 @@ def _words(value: Any) -> str:
 
 def _spoken(answer: Answer) -> str:
     """An answer in words: who gives it, where, and what it says."""
-    return f"{answer.who}, {answer.where}: \"{answer.text}\""
+    return f"{answer.listed or answer.who}, {answer.where}: \"{answer.text}\""
 
 
 def _at(answer: Answer) -> str:

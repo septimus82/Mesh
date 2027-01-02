@@ -20,7 +20,7 @@ from engine import project_context
 from engine.behaviours import load_builtin_behaviours
 from engine.behaviours.dialogue import Dialogue, parse_counter_amounts
 from engine.behaviours.registry import get_behaviour_info, list_behaviours
-from engine.entity_naming import game_name
+from engine.entity_naming import both_names, game_name
 from engine.inventory import parse_item_specs
 from engine.json_io import copy_json
 from engine.log_utils import get_logger
@@ -2414,7 +2414,7 @@ def flag_uses(rooms: dict[str, tuple[str, Doc]]) -> dict[str, list[str]]:
 
     for _key, (label, scene) in rooms.items():
         for entity in entities(scene):
-            walk({k: v for k, v in entity.items() if k not in ("x", "y")}, f"{label}: {entity.get('name') or 'object'}")
+            walk({k: v for k, v in entity.items() if k not in ("x", "y")}, f"{label}: {both_names(entity, 'object')}")
     return dict(sorted(found.items()))
 
 

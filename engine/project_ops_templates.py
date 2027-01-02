@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 from engine import project_data
+from engine.entity_naming import both_names
 from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug
 from engine.project_ops_quests import answers_of, free_id
 
@@ -588,7 +589,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
                               "could reach the wrong one, so nothing was changed. Give each of them an id of its own, then try again.")
             if (key, entity.get("id")) == source_at:
                 continue
-            name = str(entity.get("name") or entity.get("id"))
+            name = both_names(entity, entity.get("id"))
             if entity.get("variant_id"):
                 plan.variants.append((key, name, str(entity["variant_id"])))
             have = settings_of(entity, names=names) if not tied else {}
@@ -668,7 +669,7 @@ def template_uses(rooms: Mapping[str, Doc], labels: Mapping[str, str], known: Co
     found: list[Doc] = []
     for key, scene in rooms.items():
         for entity in entities(scene):
-            who = str(entity.get("name") or entity.get("id") or "an object")
+            who = both_names(entity, entity.get("id") or "an object")
             for field_, kind in (("prefab_id", "tied"), ("placed_from", "copy")):
                 value = entity.get(field_)
                 if isinstance(value, str) and value:

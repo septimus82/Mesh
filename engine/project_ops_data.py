@@ -27,6 +27,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Collection, Iterable, Iterator
 
+from engine.entity_naming import both_names
 from engine.inventory import parse_item_specs
 from engine.project_ops_base import _UNSET, Doc, OpError, slug
 
@@ -446,7 +447,7 @@ def item_uses(rooms: dict[str, Doc], labels: dict[str, str], templates: Iterable
         label = labels.get(key) or key
         for entity in room.get("entities") or []:
             if isinstance(entity, dict):
-                scan(entity, label, str(entity.get("name") or entity.get("id") or "an object"))
+                scan(entity, label, both_names(entity, entity.get("id") or "an object"))
     for name, entity in templates:
         scan(entity, "Templates", name)
     if player is not None:

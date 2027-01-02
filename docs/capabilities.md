@@ -274,7 +274,10 @@ without a line here.
   its old name again drops it. A copy is found by its own name; a cut and paste keeps it (nobody in the room pasted into has it: paste first and delete later loses it). Limits: a name the
   game's code builds or reads from elsewhere can't be seen (both names change); a save from before ids, taken by name, of an object
   nothing uses, is not found after a rename; a cutscene step typed with the visible name is not translated.
-- **Renaming a room** - `rename_room` (`key`, `label`, `doors` on by default) changes the name Studio shows: the world's label and the room file's
+  In Studio, type the new name in the object's **Name** box: under it stands what goes on finding it by the old one. Studio's lists (who has
+  to be defeated, who asks, whose answer), the places something is used in and the templates' table name such a one both ways: "Beast (found as
+  Wolf)"; the debugger and `debug_interaction` give its `shown_name` beside its `name`.
+- **Renaming a room** - in Studio: **Rooms**, the box "This room is called" under the list, and its tick "Rename doors that lead here". `rename_room` (`key`, `label`, `doors` on by default) changes the name Studio shows: the world's label and the room file's
   `name` (unless that was set to something else). The room's key, its file and saves don't change. With `doors` on (the default)
   the doors that lead to it and the arrival spots named after it ("Door to <old>", "Arrival from <old>", in every room) are
   renamed as any object is (`rename_entity`: what uses the old name keeps it, said). Refused: an empty name, one with a line

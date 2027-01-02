@@ -18,6 +18,18 @@ def shown_name(data: Any) -> str:
     return str(data.get("name") or data.get("mesh_name") or data.get("prefab_id") or "")
 
 
+def both(shown: str, found: str) -> str:
+    """One name, or both where they differ: "Beast (found as Wolf)"."""
+    return shown if found == shown else f"{shown} (found as {found})"
+
+
+def both_names(data: Any, default: Any) -> str:
+    """How an object is listed for a creator or an AI: what it is called (``default``: where it has no name), and what the
+    game finds it by where that is another name."""
+    shown = str(data.get("name") or data.get("mesh_name") or default)
+    return both(shown, str(data.get("mesh_name") or shown))
+
+
 def shown_of(sprite: Any, default: str = "") -> str:
     """The shown name of a running object (``mesh_shown_name``); the game's name for one made without it."""
     return str(getattr(sprite, "mesh_shown_name", None) or getattr(sprite, "mesh_name", None) or default)

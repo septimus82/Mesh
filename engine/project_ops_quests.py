@@ -35,6 +35,7 @@ import re
 from typing import Any, Iterable, Iterator, Mapping
 
 from engine import project_data
+from engine.entity_naming import both_names
 from engine.project_ops_base import _UNSET, Doc, OpError, slug
 from engine.project_ops_data import _settings, _text
 from engine.quest_runtime.normalize import normalize_event_trigger, normalize_stages
@@ -702,7 +703,7 @@ def _entities(rooms: Mapping[str, Doc], labels: Mapping[str, str], templates: It
     for key, room in rooms.items():
         for entity in room.get("entities") or []:
             if isinstance(entity, dict):
-                yield labels.get(key) or key, str(entity.get("name") or entity.get("id") or "an object"), entity
+                yield labels.get(key) or key, both_names(entity, entity.get("id") or "an object"), entity
     for name, entity in templates:
         yield "Templates", name, entity
     if player is not None:
