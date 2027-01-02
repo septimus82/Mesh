@@ -44,16 +44,18 @@ def _sprite(x: float, width: float, tag: str = "", hits: list[float] | None = No
     return thing
 
 
-def _shot(target: Any, fps: int, seconds: float = 1.0, **config: float) -> Any:
+def _shot(target: Any, fps: int, seconds: float = 1.0, script: Any = None, **config: float) -> Any:
     """Fires a shot from the origin and flies it as the scene does each frame: the behaviour's update, then the
     movement stage (``sprite.update()``, which moves by change_x/y once a frame)."""
     shot = _sprite(0.0, 6.0)
     room = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[target, shot]), input_controller=SimpleNamespace())
     behaviour = Projectile(shot, room, target_tag="player", **config)
     shot.mesh_behaviours_runtime = [behaviour]
-    for _ in range(round(fps * seconds)):
+    for frame in range(round(fps * seconds)):
         if shot.gone:
             break
+        if script is not None:
+            script(shot, frame / fps)  # (a game's script, between frames)
         behaviour.update(1.0 / fps)
         shot.update()
     return shot
@@ -89,3 +91,44 @@ def test_a_fast_shot_does_not_jump_through_a_thin_wall_or_a_thin_player(fps: int
     shot = _shot(thing, fps, speed=300.0, lifetime=2.0)
     assert shot.gone and shot.center_x <= 170.0
     assert bool(hits) == (tag == "player")
+
+
+def _at_half_a_second(change: Any) -> Any:
+    def script(shot: Any, elapsed: float) -> None:
+        if elapsed == 0.5:
+            change(shot)
+    return script
+
+
+@pytest.mark.parametrize("fps", [60, 20])
+def test_a_script_can_turn_an_arrow_round_in_mid_flight(fps: int) -> None:
+    def turn(shot: Any) -> None:
+        shot.change_x, shot.change_y = -shot.change_x, -shot.change_y
+
+    shot = _shot(_sprite(5000.0, 2.0, "terrain"), fps, script=_at_half_a_second(turn), speed=300.0, lifetime=5.0)
+    assert shot.center_x == pytest.approx(0.0, abs=1e-6)  # (150 px out, 150 px back)
+
+
+@pytest.mark.parametrize("fps", [60, 20])
+def test_a_script_can_stop_an_arrow(fps: int) -> None:
+    def stop(shot: Any) -> None:
+        shot.change_x = shot.change_y = 0.0
+
+    shot = _shot(_sprite(5000.0, 2.0, "terrain"), fps, script=_at_half_a_second(stop), speed=300.0, lifetime=5.0)
+    assert shot.center_x == pytest.approx(150.0, abs=1e-6)
+
+
+def test_a_clock_a_hair_off_one_sixtieth_checks_once_a_frame(monkeypatch: pytest.MonkeyPatch) -> None:
+    arcade = optional_arcade.arcade
+    real = arcade.check_for_collision
+    checks: list[int] = []
+    monkeypatch.setattr(arcade, "check_for_collision", lambda a, b: checks.append(1) or real(a, b))
+    wall = _sprite(5000.0, 2.0, "terrain")
+    wall.center_x = 100.0  # (in reach of the frame's flight, so it is a candidate)
+    shot = _sprite(0.0, 6.0)
+    room = SimpleNamespace(scene_controller=SimpleNamespace(all_sprites=[wall, shot]), input_controller=SimpleNamespace())
+    behaviour = Projectile(shot, room, target_tag="player", speed=300.0, lifetime=5.0)
+    for _ in range(10):
+        behaviour.update(1.0 / 59.0)  # (a real clock's 1.7 % over: no second step)
+        shot.update()
+    assert len(checks) == 10
