@@ -1573,6 +1573,15 @@ class Hd2dRenderer:
                 for st in self.settings.structures}
         return self._authored_boxes
 
+    def _standing_in_view(self, vp: list[list[float]]) -> list[tuple[Any, Any, tuple[float, ...]]]:
+        """The static batches with a structure in the picture ``vp`` draws. (For the picture only: a lamp or the sun sees others.)
+        Unbatched, all of them: that renderer is what the batches' picture is compared with."""
+        if not self.batched:
+            return self.static
+        shown = _in_view(vp)
+        seen = {sid for sid, box in self._structure_boxes().items() if shown(*box)}
+        return [draw for draw in self.static if any(sid in seen for sid, _first, _count in self.static_spans[id(draw)])]
+
     def _boxes_now(self, ids: Iterable[str]) -> list[Box]:
         """The boxes (m) of these structures where they are now: a live one's, where it was moved."""
         placed = self._structure_boxes()
@@ -1817,8 +1826,8 @@ class Hd2dRenderer:
         if self.terrain is not None:  # sculpted ground: its own program (its materials)
             self._draw_terrain(ground_draws, vp)
             ground_draws = []
-        statics = ground_draws + self.static + live + (self.scatter.statics(self.last_vp, _in_view)
-                                                         if self.scatter is not None else [])
+        statics = ground_draws + self._standing_in_view(self.last_vp) + live + (
+            self.scatter.statics(self.last_vp, _in_view) if self.scatter is not None else [])
         self._bind_cutaway(mp, cam if camera is None else None)
         mp["u_emissive"], mp["u_emissive_tex"], mp["u_emissive_map"] = (0.0, 0.0, 0.0), 0, EMISSIVE_UNIT
         mp["u_glow"] = (0.0, 0.0, 0.0)
