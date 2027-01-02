@@ -111,3 +111,48 @@ def test_an_ai_proposal_changes_structures_through_the_review(run: dict) -> None
 def test_the_view_is_responsive(run: dict) -> None:
     perf = run["performance"]
     assert perf["draw_ms_median"] < 16 and perf["pick_ms_median"] < 5
+
+
+@pytest.mark.parametrize("what", ["a structure", "a character"])
+def test_esc_in_the_middle_of_a_drag_puts_it_back_where_it_was(tmp_path: Path, monkeypatch_module: None, what: str) -> None:
+    """On the picture too, and the mouse, still held, moves nothing any more."""
+    from hd2d_studio_demo import StudioDriver
+
+    from engine.project_scaffold import create_project
+
+    create_project(tmp_path / "game", "Esc", "hd2d_rpg")
+    d = StudioDriver(tmp_path / "game")
+    try:
+        d.hold_clock()
+        view, project, send = d.studio.hd2d, d.studio.project, d.window.dispatch_event
+        view.zoom(1)  # (the person's own view, kept)
+        if what == "a structure":
+            st = next(st for st in view.structures() if "cottage" in st.model)
+            x, y = d.screen((st.x / 32, st.y / 32, st.elevation / 32 + 1.0))
+        else:
+            elder = next(s for s in d.window.scene_controller.all_sprites if s.mesh_name == "Elder")
+            x, y = d.screen((elder.center_x / 32, elder.center_y / 32, elder.mesh_entity_data.get("elevation", 0.0) / 32 + 0.3))
+        d.click(x, y)
+        d.key(d.arcade.key.ESCAPE)
+        send("on_mouse_motion", 5, 5, 0, 0)
+        before, revision = d.frame(2), project.revision
+        send("on_mouse_motion", x, y, 0, 0)
+        send("on_mouse_press", x, y, d.arcade.MOUSE_BUTTON_LEFT, 0)
+        assert view.drag is not None and view.drag["kind"] == ("structure" if what == "a structure" else "entity")
+        for step in range(1, 4):
+            send("on_mouse_drag", x + 30 * step, y, 30, 0, d.arcade.MOUSE_BUTTON_LEFT, 0)
+            d.advance()
+        assert view.drag["moved"]
+        d.key(d.arcade.key.ESCAPE)
+        send("on_mouse_drag", x + 120, y, 30, 0, d.arcade.MOUSE_BUTTON_LEFT, 0)
+        send("on_mouse_release", x + 120, y, d.arcade.MOUSE_BUTTON_LEFT, 0)
+        d.advance()
+        d.key(d.arcade.key.ESCAPE)  # (let go of it)
+        send("on_mouse_motion", 5, 5, 0, 0)
+        after = d.frame(2)
+        assert project.revision == revision and not project.is_dirty
+        left, right, bottom, top = (int(v) for v in view._rect())
+        box = (left, after.height - top, right, after.height - bottom)  # (the 3D view, without the panels)
+        assert after.crop(box).tobytes() == before.crop(box).tobytes()
+    finally:
+        d.close()
