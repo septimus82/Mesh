@@ -429,7 +429,7 @@ def test_four_hopeless_searches_do_not_hold_up_an_ordinary_one_for_long() -> Non
 
 @pytest.mark.parametrize("dt", [1 / 60, 1 / 20])
 def test_a_long_way_starts_at_the_same_game_time_at_60_and_at_20_hz(dt: float) -> None:
-    """A way of about 58,000 checks across the 64 x 48 m room: its walker starts when the store has paid for it, at the same game
+    """A way of about 36,600 checks across the 64 x 48 m room: its walker starts when the store has paid for it, at the same game
     time (within one update of 20 Hz) whatever the update rate."""
     world, who = _big_room(), _walker(1.0, 2.0)
     route = FloorRoute([(60.0 * PX, 44.0 * PX, 0.0)], speed=60.0, wait=0.0)
@@ -439,7 +439,7 @@ def test_a_long_way_starts_at_the_same_game_time_at_60_and_at_20_hz(dt: float) -
         updates += 1
     assert route.path
     seconds = updates * dt
-    assert abs(seconds - 1.7) <= 0.2, f"{seconds:.2f} s at {1 / dt:.0f} Hz"
+    assert abs(seconds - 1.05) <= 0.1, f"{seconds:.2f} s at {1 / dt:.0f} Hz"
 
 
 def test_a_search_whose_walker_is_removed_is_dropped_by_the_room() -> None:

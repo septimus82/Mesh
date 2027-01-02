@@ -47,7 +47,9 @@ class Search:
         """Expand nodes until about ``budget`` evaluations are spent; how many were (an expansion may go over by its own)."""
         spent = 0
         while self._open and spent < budget and self.expanded < self.max_nodes and self.state == "searching":
-            _f, _n, node = heapq.heappop(self._open)
+            f, _n, node = heapq.heappop(self._open)
+            if f - self._heuristic(node) > self._cost[node] + 1e-9:
+                continue  # (a worse way to a node that has a better one: popped before it, it has nothing to add)
             if self._is_goal(node):
                 path: list[Node] = []
                 at: Node | None = node
