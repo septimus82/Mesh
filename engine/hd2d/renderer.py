@@ -486,7 +486,8 @@ class _Baked:
 
 # The static batches of the rooms played last (the data, never a GPU object), least recently used out first: at most
 # this much, the models they were made from included; a room over half of it isn't kept.
-BAKED_BYTES = 64 * 1024 * 1024
+# (The largest known room, of 563 structures, is 40.2 MB and took 1.4 s to bake: half of this has to hold one like it.)
+BAKED_BYTES = 96 * 1024 * 1024
 _baked_rooms: OrderedDict[str, tuple[tuple[Model, ...], _Baked, int]] = OrderedDict()
 
 

@@ -294,6 +294,17 @@ def test_what_the_models_hold_counts_and_is_let_go(monkeypatch: pytest.MonkeyPat
     assert list(R._baked_rooms) == kept
 
 
+def test_a_room_as_large_as_the_largest_known_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """563 structures, 40.2 MB with the sun's joined buffer: baked at its first visit only."""
+    part = Part("n", Material("m", None), array("f", bytes(32 * 1480)), array("I", bytes(4 * 1308)))
+    room = Hd2dSettings(structures=tuple(Structure("big", 40.0 * i, 0.0, id=f"s{i}") for i in range(563)))
+    made, models = _count(monkeypatch), {"big": Model(Path("big"), [part])}
+    for _ in range(3):
+        RENDERER._build_batches(Stub(room, models), None)
+    (_models, _baked, size), = R._baked_rooms.values()
+    assert len(made) == 1 and 40.2 * 1024 ** 2 < size < 42 * 1024 ** 2
+
+
 def test_a_rooms_size_is_its_key_its_batches_and_its_models() -> None:
     model = _floor(7)
     build(Hd2dSettings(structures=(*_floor_room(1.0).structures, Structure("floor", 3.0, 2.0, id="t"))), {"floor": model})
