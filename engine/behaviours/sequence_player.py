@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
     from engine.behaviour_window import BehaviourWindow
 
+from engine.entity_naming import shown_of
 from engine.hd2d.world import put_down, walk, world_of
 from engine.log_utils import get_logger
 from engine.swallowed_exceptions import _log_swallow
@@ -114,6 +115,7 @@ class SequencePlayer(Behaviour):
         super().__init__(entity, window, **merged)
 
         self.entity_name = getattr(entity, "mesh_name", "<unnamed>")
+        self.shown_name = shown_of(entity, "<unnamed>")
         steps_source = merged.get("steps") or merged.get("sequence") or []
         self.steps = self._normalize_steps(steps_source)
         self.auto_start = bool(merged.get("auto_start", False))
@@ -455,7 +457,7 @@ class SequencePlayer(Behaviour):
 
     def _build_dialogue_entries(self, step: dict[str, Any]) -> list[dict[str, str]]:
         entries: list[dict[str, str]] = []
-        default_speaker = str(step.get("speaker") or self.entity_name)
+        default_speaker = str(step.get("speaker") or self.shown_name)
         raw_lines = step.get("lines") or step.get("entries")
         if isinstance(raw_lines, dict):
             raw_lines = [raw_lines]

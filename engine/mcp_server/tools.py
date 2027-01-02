@@ -1005,6 +1005,7 @@ def read_project(root: str = ".") -> dict[str, Any]:
     number within this Studio session, for showing only). Place a model with
     {"op": "place_structure", "model": "<its id>", "x": ..., "y": ...}; models are imported by the person. A structure
     can rise or slide with a flag: set_structure/place_structure take move={"to": {"up": metres}, "seconds": s, "when": {...}}.
+    An object with a ``mesh_name`` is found by that name (a quest, a follower, an arrival spot names it); ``name`` is what people see.
     """
     from engine import authoring_session
 

@@ -249,14 +249,17 @@ without a line here.
   floor's height, as a click does (`paste_entity` takes an `elevation`, `link_rooms` an `elevation_a`). In Studio a door on a floor
   brings whoever comes back onto that floor. Right-click opens the menu of what a left click picks, and also reaches an object without a picture (a trigger
   zone, an arrival spot, a light) at the floor point under the mouse, even on a path, a terrace or a deck.
-- **Renaming an object** - `rename_entity` changes the name shown (Studio's lists, a conversation's speaker, a door's or switch's
-  label). What the game finds the object by (its `mesh_name`: quests, conversations, saves, arrival spots, `main.py`) changes
-  with it **unless something uses the old name**: then the old name is kept as `mesh_name` (said: "Now called 'Mira'. Quest 'Wolf
-  Hunt' and main.py still call it 'Person'; that goes on working. New quests name it 'Person'."). A room or file that can't be read
-  counts as a use. Used = a whole string of a JSON file or a quoted string of a `.py` file in the project (saves are never read);
-  shown words (a speaker, a line, a title) and the objects' own names are not. A renamed one stays kept; its old name again drops
-  it. A name another object is still found by is refused. Limit: a save from before ids, taken by name, of an object nothing uses, is
-  not found after a rename.
+- **Renaming an object** - `rename_entity` changes the name shown (Studio's lists, a conversation's speaker, door, switch and chest
+  labels, boss names). What the game finds the object by (its `mesh_name`: quests, followers, arrival spots, `main.py`) changes
+  with it **unless something uses the old name, or the new name already means something** (another object, a quest, a file):
+  then the old name is kept as `mesh_name` and the answer says so ("Renamed. Players see 'Mira'. Your quest 'Wolf Hunt' and main.py
+  go on finding it as 'Person', so nothing breaks."). A room or file that can't be read counts as a use. Used = a string of a
+  project JSON file (a value, a key, or one of a list in one text) or a quoted string of a `.py` file (its words anywhere), compared
+  without spaces around and in any case; saves are never read; shown words (a speaker, a line, a title) and the objects' own names
+  are not uses. What writes a name somebody is found by ("Who has to be defeated?", `set_step_done`) writes the game's name and shows
+  the visible one. A renamed one stays kept; its old name again drops it (always allowed). A copy is found by its own name. Limits:
+  a name the game's code builds or reads from elsewhere can't be seen (both names change); a save from before ids, taken by name,
+  of an object nothing uses, is not found after a rename.
 - **Renaming a room** - `rename_room` (`key`, `label`, `doors` on by default) changes the name Studio shows: the world's label and the room file's
   `name` (unless that was set to something else). The room's key, its file and saves don't change. With `doors` on (the default)
   the doors that lead to it and the arrival spots named after it ("Door to <old>", "Arrival from <old>", in every room) are
