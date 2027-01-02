@@ -606,7 +606,8 @@ class PatternAttacker(Behaviour):
         if not self.hostile():
             return
         if self.target is not None and not (self._valid(self.target) and self._within_leash(centre_m(self.target))):
-            if alive(self.target) and self._within_leash(centre_m(self.target)) and (self._unseen < ticks(REMEMBER_S) or self._round.route or self._round.search is not None):
+            on_a_way = self._round.route or self._round.search is not None  # (a way round: not let go for lost sight alone)
+            if alive(self.target) and self._within_leash(centre_m(self.target)) and (self._unseen < ticks(REMEMBER_S) or on_a_way):
                 self._unseen += 1  # (only its sight is lost: it goes on after them, beginning no blow)
                 return
             self._emit("enemy_disengaged")
