@@ -33,7 +33,7 @@ def inspect(out: Doc, studio: Any, window: GameWindow, project: Any, entity_id: 
     sprite = _find_sprite(window, entity_id)
     if sprite is None:
         observed, causes, _flags = _not_in_room(project, window, entity_id, window.get_flag)
-        return {**out, "in_room": False, "why": observed[0]["message"], "possible_causes": causes}
+        return {**out, "in_room": False, "why": observed[0]["message"], "observed": observed, "possible_causes": causes}
     player = window.scene_controller._find_player_sprite()
     waits = ("it is hidden" if not getattr(sprite, "visible", True) else
              "it is frozen: none of its behaviours runs" if getattr(sprite, "frozen", False) else "")

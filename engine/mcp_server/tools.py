@@ -1161,7 +1161,7 @@ def debug_inspect(entity_id: str, root: str = ".") -> dict[str, Any]:
     and its numbers: PatternAttacker and AutoAttack (target, whether it is seen, the blow under way and its time left, rests and
     cooldowns, route, the last blow and who it missed and why), Health (protections, the last 5 blows taken: ``came``,
     ``after_defence``, ``guard``, ``took``; ``at_s`` against the answer's ``now_s``, the game's own clock) and FloorRoute. Any
-    other, a game's own too, shows its plain ``fields``. Not in the room: ``in_room`` false and ``why``. At most 20 KB. Reading
+    other, a game's own too, shows its plain ``fields``. Not in the room: ``in_room`` false, ``why`` and what was ``observed``. At most 20 KB. Reading
     changes nothing and needs no permission.
     """
     from engine import runtime_diagnose

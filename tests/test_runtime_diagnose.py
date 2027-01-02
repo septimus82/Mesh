@@ -367,11 +367,11 @@ def test_over_mcp_editing_playing_no_studio_and_no_token(made: Any, tmp_path: Pa
         out = tools.debug_interaction("door", root=root)
         assert out["status"] == "playing" and out["blocking"]["code"] == "in_room" and out["flags"] == {"has_key": False}
         assert tools.debug_interaction("", root=root)["reason"] == "invalid_request"
-        seen = tools.debug_inspect("door", root=root)  # (engine.runtime_inspect, the same way)
-        assert seen["status"] == "playing" and seen["in_room"] is True and seen["entity"]["id"] == "door", seen
+        seen = tools.debug_inspect("hero", root=root)  # (engine.runtime_inspect, the same way)
+        assert seen["in_room"] is True and "fields" in next(b for b in seen["behaviours"] if b["type"] == "PlayerController"), seen
+        gone = tools.debug_inspect("door", root=root)
+        assert gone["status"] == "playing" and gone["in_room"] is False and "has_key" in str(gone["observed"]), gone
         assert tools.debug_inspect("", root=root)["reason"] == "invalid_request"
-        gone = tools.debug_inspect("no_such_thing", root=root)
-        assert gone["in_room"] is False and gone["why"] and "behaviours" not in gone
         info = read_live_session_file(root)
         assert info is not None
         req = request.Request(f"http://127.0.0.1:{info['port']}/live/debug/interaction?entity=door",
