@@ -22,7 +22,7 @@ from tests import test_pattern_attacker_pack as pack
 from tests.test_pattern_attacker_pack import Room
 from tests.test_pattern_attacker_way_home import PATTERN
 
-pytestmark = pytest.mark.fast
+pytestmark = pytest.mark.integration  # (lets rooms run for seconds of game time: about 7 s)
 PX = 32.0
 
 
