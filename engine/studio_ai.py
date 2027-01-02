@@ -358,6 +358,12 @@ class StudioAIHost:
 
         return runtime_diagnose.diagnose(self.studio, entity_id)
 
+    def debug_inspect(self, entity_id: str) -> Doc:
+        """What ``entity_id`` is doing now, and why (``engine.runtime_inspect``): read only, like a snapshot."""
+        from engine import runtime_diagnose, runtime_inspect  # noqa: PLC0415
+
+        return runtime_diagnose.diagnose(self.studio, entity_id, runtime_inspect.inspect)
+
     def may_look(self) -> Doc | None:
         """Whether an AI may have a picture of this game, running or edited: None, it may. The one place that says so; a
         refusal (``{"ok": False, "reason", "message"}``) goes back to the AI as it is."""

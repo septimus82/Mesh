@@ -438,6 +438,8 @@ You can use the `Mesh Scene Spec` (`docs/mesh_scene_spec.md`) for reference.
 2.  Define a class inheriting from `Behaviour`.
 3.  Decorate it with `@register_behaviour("MyBehaviour")`.
 4.  Implement `on_update`, `on_event`, etc.
+5.  Optional: `explain()` returns what it is doing now as a dict (`{"doing": "sniffs: 2 s left", ...}`, only reading) for the MCP tool
+    `debug_inspect`; without it the tool shows the behaviour's plain fields.
 
 ### Changing Many at Once
 In Mesh Studio, make one wolf out of a **Person** (picture, health, what it drops), then **Made from Person** > **Make a template of its

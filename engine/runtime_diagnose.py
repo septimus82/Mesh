@@ -35,7 +35,7 @@ It only reads. No frame advances, no key is pressed, and nothing is set, saved o
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -329,8 +329,9 @@ def _touch(sprite: Any, actor: Any, transition: Any, flag: Any) -> Doc:
               "A menu or load change is fading out: walking into the door does nothing until it is done.")]}
 
 
-def diagnose(studio: Any, entity_id: str) -> Doc:
-    """Whether the player can use ``entity_id`` in the running play-test, and why (see the module's docstring)."""
+def diagnose(studio: Any, entity_id: str, playing: Callable[..., Doc] | None = None) -> Doc:
+    """Whether the player can use ``entity_id`` in the running play-test, and why (see the module's docstring). ``playing``:
+    what answers in its place, for another question about one object (``engine.runtime_inspect``)."""
     project = studio.project
     entity_id = str(entity_id or "").strip()
     out: Doc = {"ok": True, "mode": "live_studio", "entity_id": entity_id, "searched": list(SEARCHED)}
@@ -338,15 +339,16 @@ def diagnose(studio: Any, entity_id: str) -> Doc:
     playtest = getattr(studio, "playtest", None)
     if not entity_id:
         return {"ok": False, "mode": "live_studio", "reason": "invalid_request",
-                "message": "debug_interaction needs an entity_id (the id a snapshot's `nearby` lists)."}
+                "message": "It needs an entity_id (the id a snapshot's `nearby` lists)."}
     try:
-        return _diagnose(out, studio, window, project, entity_id, playtest)
+        return _diagnose(out, studio, window, project, entity_id, playtest, playing or _diagnose_playing)
     except OpError as err:  # (the reference means several objects: refused, with them named)
         return {"ok": False, "mode": "live_studio", "reason": "ambiguous_reference", "entity_id": entity_id,
                 "message": str(err)}
 
 
-def _diagnose(out: Doc, studio: Any, window: "GameWindow", project: Any, entity_id: str, playtest: Any) -> Doc:
+def _diagnose(out: Doc, studio: Any, window: "GameWindow", project: Any, entity_id: str, playtest: Any,
+              playing: Callable[..., Doc]) -> Doc:
     if studio.mode != "play" or not isinstance(playtest, dict):
         authored = _authored(project, entity_id)
         return {**out, "status": "not_playing", "authored_in": [{"room": k, "label": label} for k, label, _ in authored],
@@ -355,7 +357,7 @@ def _diagnose(out: Doc, studio: Any, window: "GameWindow", project: Any, entity_
     root = getattr(project, "root", None)
     token = _ROOTS.set((str(Path(root).resolve()), str(root)) if root else ())
     try:
-        return _diagnose_playing(out, studio, window, project, entity_id, playtest)
+        return playing(out, studio, window, project, entity_id, playtest)
     finally:
         _ROOTS.reset(token)
 
@@ -511,11 +513,11 @@ def _reach_and_selection(window: Any, sprite: Any, actor: Any) -> list[Doc]:
 
 # --------------------------------------------------------------------- from outside (the MCP tool)
 
-def request(root: str | Path, entity_id: str) -> Doc:
+def request(root: str | Path, entity_id: str, what: str = "interaction") -> Doc:
     from urllib import parse  # noqa: PLC0415
 
     from engine import authoring_session  # noqa: PLC0415
 
     info, failure = authoring_session._studio(root)
     query = parse.urlencode({"entity": str(entity_id or "")})
-    return failure or authoring_session._call(info, "GET", f"/live/debug/interaction?{query}")
+    return failure or authoring_session._call(info, "GET", f"/live/debug/{what}?{query}")

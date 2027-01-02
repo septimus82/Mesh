@@ -53,6 +53,15 @@ says so on the screen. A paused game is never held: it stands still by itself, a
 The code is in `engine/runtime_play.py` (`PlayDriver`, `request_action`). Studio's side is `StudioAIHost.debug_act*`
 in `engine/studio_ai.py`, and `Studio.on_update` / `stop` / `toggle_ai_gameplay_control` in `engine/studio.py`.
 
+## Why did that happen? `debug_inspect`
+
+`debug_inspect(entity_id)` tells what one character, or the player, is doing and why: "was held up on its way to Hero: goes round",
+"winds up bite: lands in 0.2 s", "has nobody engaged: Wolf can not be (something is between them)", and what each of the last blows
+came to. It reads and changes nothing, so it fits between two steps of a held game.
+
+An AI with this tool sees more than a player does: good for finding out why, wrong for judging how hard a fight is. To judge a
+fight, play it with `debug_look` and the actions alone.
+
 ## The person decides
 
 Playing is a **separate permission**, off until the person turns it on, and only for that Studio session.

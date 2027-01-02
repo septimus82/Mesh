@@ -56,10 +56,10 @@ from engine.physics_model import entity_aabb
 from engine.swallowed_exceptions import _log_swallow
 
 from ..log_utils import get_logger
-from .auto_attack import PX, alive, behaviour_named, centre_m, line_clear, pad_m
+from .auto_attack import PX, alive, away_m, behaviour_named, called, centre_m, line_clear, named, nearest_tagged, pad_m, why_not
 from .base import Behaviour, ParamDef
 from .registry import register_behaviour
-from .utils import play_blocked
+from .utils import game_clock, play_blocked, why_blocked
 from .way_home import BLOCKED_S, REACHED, STAND_S, TRIES, WayHome, plan, poll
 
 ROUND_MOVED = 2.0  # m: the target has moved this far from where a way round was made for it: it is asked for again
@@ -159,6 +159,7 @@ class PatternAttacker(Behaviour):
         self.tick_count = 0
         self._acc = 0.0
         self._flash = 0
+        self._last_blow: dict[str, Any] | None = None  # (for ``explain``: names and numbers, never saved)
         self._hp: float | None = None  # (read on the first update: a loaded save may restore a lower one first)
         body: Any = entity  # (the entity, for its runtime attributes: mesh_telegraph, mesh_velocity_*)
         self.body = body
@@ -196,9 +197,10 @@ class PatternAttacker(Behaviour):
         return bool(get_flag(self.require_flag)) if callable(get_flag) else False
 
     def _valid(self, target: Any) -> bool:
-        if target is None or not alive(target):
-            return False
-        return self._same_level(target) and line_clear(self.window, self.entity, target)
+        return not self._why_not(target)
+
+    def _why_not(self, target: Any) -> str:
+        return why_not(self.window, self.entity, target, level=self._same_level)
 
     def _same_level(self, target: Any) -> bool:
         return same_level(getattr(self.window, "hd2d_world", None), self.entity, target)
@@ -297,6 +299,56 @@ class PatternAttacker(Behaviour):
         elif (kind == EVENT_COMBAT_DEATH and target_id and target_id in (self._mate_ids or ())
               and self._hit_by is None):  # (its own hit, pending, comes first: that provokes it)
             self._hit_by, self._hit_mate = str(payload.get("attacker") or ""), target_id
+
+    # ------------------------------------------------------------------ told in words
+    def explain(self) -> dict[str, Any]:
+        me, run, now = centre_m(self.entity), self.run, self.target
+        target = now if now is not None else nearest_tagged(self.window, self.entity, self.target_tag)
+        return {"doing": self._doing(target), "target": target, "engaged": now is not None,
+                "target_m": None if target is None else away_m(self.entity, target),
+                "sees_target": target is not None and not self._why_not(target),
+                "attack": None if run is None else {
+                    "pattern": run.pattern.name, "phase": run.phase, "damage": run.pattern.damage, "aim_locked": run.locked,
+                    "target_in_area": target is not None and run.hits(centre_m(target), pad_m(target))},
+                "blows_start_within_m": {p.name: p.start_range for p in self.patterns}, "notices_within_m": self.aggro_range,
+                "rests_s": self.resting.remaining / TICK_HZ, "last_blow": self._last_blow,
+                "cooldowns_s": {name: c.remaining / TICK_HZ for name, c in self.cooldowns.items()},
+                "route": self._round.route or self._way.route, "home_m": round(math.dist(me, self.home), 2), "leash_m": self.leash_range}
+
+    def _doing(self, target: Any | None) -> str:
+        """In words, the first that holds, in the order ``update``, ``step`` and ``_walk`` decide."""
+        run, who, way = self.run, called(target), self._round
+        if why_blocked(self.window):
+            return f"waits: {why_blocked(self.window)}"
+        if run is not None:
+            left = ((run.pattern.windup if run.phase == "windup" else run.pattern.length - 1) - run.tick) / TICK_HZ
+            return f"winds up {run.pattern.name}: lands in {left:g} s" if run.phase == "windup" else f"recovers from {run.pattern.name}: {left:g} s more"
+        if not self.hostile():
+            return f"isn't hostile: the flag {self.require_flag} isn't set and nothing has hurt it"
+        if self.target is None:
+            return self._why_no_target(target) + ("" if math.dist(centre_m(self.entity), self.home) <= 0.1 else "; no way home found: stands"
+                                                  if self._way.standing is not None else "; on its way home")
+        if self._why_not(self.target):
+            return f"has lost {who} ({self._why_not(self.target)}): goes on a moment without a blow, then lets go"
+        if not self.resting.ready:
+            return f"rests {self.resting.remaining / TICK_HZ:g} s" + (
+                ", set from outside its own attacks (a stun)" if self.resting.remaining > self._own_rest else "")
+        if way.search is not None or way.standing is not None or way.route or way.held >= BLOCKED_S:
+            return f"was held up on its way to {who}: " + (
+                "goes round" if way.route else "stands while a way round is looked for" if way.search is not None else
+                "stands, no way round found; tries again soon" if way.standing is not None else "stands, and doesn't go round")
+        near = [self.cooldowns[p.name].remaining / TICK_HZ for p in self.patterns
+                if in_reach(centre_m(self.entity), centre_m(self.target), p.start_range, pad_m(self.target))]
+        return (f"in reach of {who}: the next blow begins in {min(near):g} s" if near else "has no attack pattern" if not self.patterns else
+                f"{'can not walk (speed 0)' if self.speed <= 0 else 'walks'} to {who}: too far for a blow")
+
+    def _why_no_target(self, target: Any | None) -> str:
+        if target is None:
+            return f"nobody tagged '{self.target_tag}' is in the room"
+        why = ("too far to be noticed" if alive(target) and away_m(self.entity, target) > self.aggro_range else
+               "outside its leash" if alive(target) and not self._within_leash(centre_m(target)) else
+               self._why_not(target))
+        return f"doesn't engage {called(target)}: {why}" if why else f"is about to engage {called(target)}"
 
     # ------------------------------------------------------------------ per frame
     def blocked(self) -> bool:
@@ -794,18 +846,23 @@ class PatternAttacker(Behaviour):
         controller = self.window.scene_controller
         world = getattr(self.window, "hd2d_world", None)
         hits = []
+        missed: list[dict[str, str]] = []
         for s in list(getattr(controller, "all_sprites", None) or ()):
             if s is self.entity or getattr(s, "mesh_tag", None) != self.target_tag or not alive(s):
                 continue
-            if not run.hits(centre_m(s), pad_m(s)) or not same_level(world, self.entity, s):
-                continue
-            if not line_clear(self.window, self.entity, s):  # (behind a wall in the area: sheltered)
+            inside = run.hits(centre_m(s), pad_m(s))
+            if not inside or not same_level(world, self.entity, s) or not line_clear(self.window, self.entity, s):
+                # (the last: behind a wall in the area, sheltered)
+                if len(missed) < 5:
+                    missed.append({**named(s), "why": self._why_not(s) if inside else
+                                   f"outside its area, {away_m(self.entity, s):g} m away"})
                 continue
             health = behaviour_named(s, "Health")
             if health is not None:
                 health.apply_damage(run.pattern.damage, source_entity=str(getattr(self.entity, "mesh_name", "") or ""),
                                     source_behaviour="PatternAttacker", attack_tags=(run.pattern.name,))
             hits.append(str(getattr(s, "mesh_name", "") or ""))
+        self._last_blow = {"at_s": game_clock(self.window), "pattern": run.pattern.name, "hit": hits[:5], "missed": missed}
         return hits
 
     def _telegraph(self, run: AttackRun, *, landed: bool) -> None:

@@ -416,9 +416,9 @@ class EditorLiveSessionBridge:
                     action_id = parse_qs(parsed.query).get("id", [""])[0]
                     self._run(lambda: bridge.editor.debug_act_status(action_id))
                     return
-                if path == "/live/debug/interaction" and hasattr(bridge.editor, "debug_interaction"):  # (D3A)
-                    entity_id = parse_qs(parsed.query).get("entity", [""])[0][:200]
-                    self._run(lambda: bridge.editor.debug_interaction(entity_id))
+                if path in ("/live/debug/interaction", "/live/debug/inspect") and hasattr(bridge.editor, "debug_inspect"):  # (D3A)
+                    entity_id, editor = parse_qs(parsed.query).get("entity", [""])[0][:200], bridge.editor
+                    self._run(lambda: (editor.debug_inspect if path.endswith("inspect") else editor.debug_interaction)(entity_id))
                     return
                 if path == "/live/debug/snapshot" and hasattr(bridge.editor, "debug_snapshot"):  # (Mesh Studio, D1)
                     events = _count(parse_qs(parsed.query).get("events", [""])[0])

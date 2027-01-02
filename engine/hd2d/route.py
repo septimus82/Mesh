@@ -83,6 +83,17 @@ class FloorRoute:
         return cls(parse_route(config.get("route")), float(config.get("speed", SPEED) or SPEED),
                    float(config.get("wait", WAIT) or 0.0), **hooks)
 
+    def explain(self, body: Any) -> dict[str, Any]:
+        """What the walker does now, in words and numbers (the behaviour's ``explain``); points are counted from 0."""
+        to = f"point {self.index} of {len(self.route)}"
+        doing = ("has no route" if not self.route else
+                 f"is stranded: {body.mesh_hd2d_stranded}" if getattr(body, "mesh_hd2d_stranded", None) else
+                 f"stands {self._waiting:.1f} s, then makes for {to}" if self._waiting > 0.0 else
+                 "walks out of water it can't stand in" if self._ways is not None else
+                 f"walks to {to}" if self.path else f"stands while its way to {to} is looked for")
+        return {"doing": doing, "next_m": self.path[:1], "corners_left": len(self.path), "no_way_to": [
+            {"point": i, "tries": tries, "asked_again_in_s": round(max(0.0, at - self._clock), 1)} for i, (at, tries) in self._unreachable.items()]}
+
     @staticmethod
     def _feet(body: Any) -> tuple[float, float]:
         box = entity_aabb(body)

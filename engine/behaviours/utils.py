@@ -193,15 +193,29 @@ def try_rumble(window: BehaviourWindow, intensity: float, duration_s: float) -> 
 
 
 def play_blocked(window: BehaviourWindow) -> bool:
-    """Whether combat waits: paused, game over, a conversation showing or input locked (a cutscene: SequencePlayer locks
-    input by default)."""
+    """Whether combat waits (``why_blocked``)."""
+    return why_blocked(window) != ""
+
+
+def why_blocked(window: BehaviourWindow) -> str:
+    """Why combat waits, "" if it doesn't: paused, game over, a conversation showing or input locked (a cutscene:
+    SequencePlayer locks input by default)."""
     if window.paused or window.game_over:
-        return True
+        return "the game is paused" if window.paused else "the game is over"
     is_dialogue = window.is_dialogue_active
     if callable(is_dialogue) and is_dialogue():
-        return True
+        return "a conversation shows"
     locked = window.is_input_locked
-    return bool(callable(locked) and locked() is True)
+    return "input is locked (a cutscene)" if callable(locked) and locked() is True else ""
+
+
+def game_clock(window: BehaviourWindow) -> float | None:
+    """The game's own time (s played), None in a window without a game: when a blow was, for ``Behaviour.explain``."""
+    try:
+        now = window.game_state_controller.state.playtime_seconds
+    except AttributeError:
+        return None
+    return round(now, 2) if isinstance(now, float) else None
 
 
 def scene_sprites(window: BehaviourWindow) -> list[Any]:
