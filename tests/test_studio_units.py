@@ -60,9 +60,8 @@ UNITS: dict[str, tuple[str, tuple[str, str], dict[str, frozenset[str]]]] = {
                              "panel", "panel_scroll", "project", "select", "selected", "switch_room", "tab", "why_refused"}),
     }),
     "engine/studio_templates.py": ("TemplateForms", ("engine/studio.py", "Studio"), {
-        "studio": frozenset({"_after_change", "_button", "_field", "_focus_after_build", "_label", "_rebuild", "_say", "_scroll_to", "_thumbs",
-                             "arm_place", "item_forms", "panel", "panel_scroll", "prefabs", "project", "select", "selected", "switch_room", "why_refused",
-                             "window"}),
+        "studio": frozenset({"_after_change", "_button", "_field", "_focus_after_build", "_label", "_one_moment", "_rebuild", "_say", "_scroll_to", "_thumbs",
+                             "arm_place", "item_forms", "panel", "panel_scroll", "prefabs", "project", "select", "selected", "switch_room", "why_refused"}),
     }),
     "engine/studio_lighting.py": ("LightingEditor", ("engine/studio.py", "Studio"), {
         "studio": frozenset({"_button", "_edit", "_field", "_flush_fields", "_label", "_labeled", "_rebuild", "_say",

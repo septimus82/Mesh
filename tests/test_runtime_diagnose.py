@@ -220,6 +220,22 @@ def test_a_choice_in_a_later_node_has_its_conditions_met_but_cant_be_picked_yet(
 
 # --------------------------------------------------------------------- reach and selection
 
+def test_a_renamed_one_is_named_as_it_is_seen_and_as_the_game_finds_it(made: Any) -> None:
+    from engine import runtime_debug
+
+    studio = made(HERO, DOOR, {"id": "sign", "name": "Notice", "mesh_name": "Sign", "x": 130, "y": 100, "sprite": PICTURE,
+                               "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {
+                                   "once": False, "dialogue": {"start": "a", "nodes": {"a": {"text": "Hi.", "choices": [
+                                       {"text": "Open it", "set_flags": {"open": True}}]}}}}}})
+    _place(studio, 100, 100, facing="right")
+    selection = _observed(_diag(studio, "door"), "selection")
+    assert "uses 'Notice (found as Sign)' instead" in selection["message"]
+    assert [(c["name"], c.get("shown_name")) for c in selection["detail"]["candidates"]] == [("Sign", "Notice"), ("Door", None)]
+    assert {k: v for k, v in _diag(studio, "sign")["entity"].items() if "name" in k} == {"name": "Sign", "shown_name": "Notice"}
+    near = {e["id"]: (e["name"], e.get("shown_name")) for e in runtime_debug._nearby(studio.window)["entities"]}
+    assert near == {"sign": ("Sign", "Notice"), "door": ("Door", None)}
+
+
 def test_too_far_behind_the_player_another_chosen_then_available_as_the_game_picks(made: Any) -> None:
     studio = made(HERO, DOOR, {"id": "sign", "name": "Sign", "x": 130, "y": 100, "sprite": PICTURE,
                                "behaviours": ["Dialogue"], "behaviour_config": {"Dialogue": {

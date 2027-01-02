@@ -30,6 +30,7 @@ from engine.action_runtime.registry import dispatch_action
 from engine.diagnostics import error as diag_error
 from engine.player_identity import find_player_sprite, is_player_payload
 from engine.prefabs import get_prefab_manager, with_prefab
+from engine.project_name_uses import NAME_SETTINGS
 from engine.scene_entity_gating import runtime_entity_passes_flag_gates
 from engine.scene_lifecycle_controller import leave_room
 from engine.scene_loader import document_key
@@ -43,14 +44,13 @@ from engine.studio_project import Project
 from engine.studio_quests import QuestForms
 from engine.studio_routes import RouteEditor
 from engine.studio_sound import SOUND_BUILT_IN, SoundMixin
-from engine.studio_templates import TemplateForms
+from engine.studio_templates import MANY, TemplateForms
 from engine.studio_ui import (
     C_ACCENT,
     C_BG,
     C_CANVAS,
     C_ERROR,
     C_FIELD,
-    C_FIELD_EDGE,
     C_LINE,
     C_MAP_EDGE,
     C_MUTED,
@@ -174,6 +174,7 @@ class Studio(InspectorMixin, SoundMixin):
         self.quest_forms = QuestForms(self)  # the Quests panel, an answer's Quest row (engine.studio_quests)
         self.template_forms = TemplateForms(self)  # what an object was made from, the templates (engine.studio_templates)
         self.pending_door_at: tuple[float, ...] | None = None  # (x, y px, and the floor's height if above the ground)
+        self.rename_doors = True  # the tick beside the room's name: the doors that lead to it are renamed too
         self.new_room_form: dict[str, Any] = {}  # the New room panel's choices (Milestone 22A: 2D or HD-2D, its size)
         self.place_prefab: dict[str, Any] | None = None
         self.drag: dict[str, Any] | None = None
@@ -658,6 +659,12 @@ class Studio(InspectorMixin, SoundMixin):
         self.message, self.message_ok, self.message_at = text, ok, time.perf_counter()
         self._rebuild_status()
 
+    def _one_moment(self) -> None:
+        """Said on the screen before something that takes seconds."""
+        self._say("One moment...")
+        self.window.dispatch_event("on_draw")
+        self.window.flip()
+
     def select(self, entity_id: str | None) -> None:
         if not self._settle_fields():
             return
@@ -674,6 +681,37 @@ class Studio(InspectorMixin, SoundMixin):
             self.hd2d.structure = None
         self.panel = "inspect"
         self._rebuild()
+
+    def _room_name_rows(self, box: Any, width: int) -> None:
+        """What the room being edited is called, and whether the doors that lead to it follow (``Project.rename_room``)."""
+        box.add(gui.UISpace(height=6))
+        box.add(self._label("Rename this room", bold=True))
+        tick = self._button(f"[{'x' if self.rename_doors else '  '}] Doors that lead here too", self._tick_doors, width=width)
+        tick.on_click = lambda _event: self._tick_doors()  # (a name typed and not yet taken stays so: the tick is about it)
+        box.add(tick)  # (above the box: read before the name is typed, and nobody scrolls past the box to it)
+        box.add(self._field(self.project.label(self.project.current), self.rename_room, width=width, key="room_label"))
+        why = self.why_refused("room_label")
+        if why:
+            box.add(self._label(why, color=C_ERROR, size=9, width=width))
+
+    def _tick_doors(self) -> None:
+        self.rename_doors, self.menu = not self.rename_doors, None
+        self._focus_after_build = "room_label"
+        self._rebuild_keeping_typed()
+
+    def rename_room(self, label: str) -> None:
+        """The room being edited is called ``label``, one undo step; what the operation says of it is said."""
+        self.project.take_notices()
+        if self.rename_doors and len(self.project.rooms()) >= MANY:  # (every room is looked through)
+            self._one_moment()
+        try:
+            self.project.rename_room(self.project.current, label, self.rename_doors)
+        except ops.OpError as err:
+            self._say(str(err), ok=False)
+            return
+        said = list(dict.fromkeys(self.project.take_notices()))
+        self.rename_doors = True
+        self._after_change(" ".join([*said[-1:], *said[:-1]]))  # (what was asked for first, then what the doors say)
 
     def _start_room_rows(self, box: Any, width: int, start: str | None) -> None:
         """Where a new game starts (Milestone 23D): marked in the list (its icon), said in words, and Set as starting
@@ -1504,7 +1542,7 @@ class Studio(InspectorMixin, SoundMixin):
         held = self._held.get(key) if key else None
         shown = held[1] if held is not None and held[0] == self._field_context() else text
         field = TextField(text=shown, width=width, height=26, font_size=11, font_name=FONT, text_color=C_TEXT,
-                          caret_color=C_TEXT, border_color=C_FIELD_EDGE, border_width=1)
+                          caret_color=C_TEXT)
         field.with_background(color=C_FIELD)
         self._fields.append((field, text, commit))  # (a held text differs from it: still to commit)
         if key:
@@ -1808,6 +1846,7 @@ class Studio(InspectorMixin, SoundMixin):
                 box.add(self._button(label, partial(self.switch_room, key), width=width, style=style,
                                      icon="play" if key == first else "map"))
             box.add(self._button("+ New room", self._open_new_room, width=width))
+            self._room_name_rows(box, width)
             self._start_room_rows(box, width, first)
             if hd2d:
                 box.add(gui.UISpace(height=10))
@@ -2237,6 +2276,9 @@ class Studio(InspectorMixin, SoundMixin):
         box.add(row)
         if note:
             box.add(self._label(note, color=C_MUTED, size=9, width=width))
+        seen = self.project.shown_as().get(value, "") if name in NAME_SETTINGS and isinstance(value, str) else ""
+        if seen:  # (the box holds the name the game finds somebody by)
+            box.add(self._label(f"That is {ops.both(seen, str(value))}.", color=C_MUTED, size=9, width=width))
 
     def _set_structured(self, target: str, behaviour: str, name: str, text: str) -> None:
         try:
