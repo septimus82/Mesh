@@ -84,3 +84,48 @@ def test_a_saved_new_room_undone_saves_redoes_and_reopens_in_studio(driver: Any,
     again = Project(studio.project.root, studio.project.world_file)
     assert again.scene(key)["name"] == studio.project.scene(key)["name"]
     assert again.map_path(key) and (again.root / str(again.map_path(key))).is_file()
+
+
+@pytest.mark.parametrize("what", ["an object", "its collider's handle"])
+def test_esc_in_the_middle_of_a_drag_leaves_the_room_and_its_undo_steps_as_they_were(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                                     what: str) -> None:
+    """In a 2D room; the mouse, still held, moves nothing any more. (In the 3D view: test_hd2d_studio_gpu.)"""
+    from hd2d_studio_demo import StudioDriver
+
+    from engine import project_ops as ops
+    from engine.project_scaffold import create_project
+
+    monkeypatch.setenv("MESH_STUDIO_NO_AI_BRIDGE", "1")
+    create_project(tmp_path / "game", "Esc", "starter")
+    d = StudioDriver(tmp_path / "game")
+    try:
+        k, studio, send = d.arcade.key, d.studio, d.window.dispatch_event
+        entity = next(e for e in studio.project.scene()["entities"] if "player" in e["id"])
+        studio._edit(lambda s: ops.set_collider(s, entity["id"], "box", w=40, h=40))
+        studio._edit(lambda s: ops.move_entity(s, entity["id"], entity["x"] + 64, entity["y"]))
+        d.key(k.Z, k.MOD_CTRL)  # (one step to undo and one to redo)
+        studio.select(entity["id"])
+        studio.tab = "collision" if "handle" in what else "look"
+        d.advance(2)
+        corner = (entity["x"] + 20, entity["y"] - 20)
+        at = corner if "handle" in what else (entity["x"], entity["y"])
+        x, y = d.window.camera.project(at)[:2]
+        before, picture = json.dumps(studio.project.scene(), sort_keys=True), d.frame()
+        send("on_mouse_motion", x, y, 0, 0)
+        send("on_mouse_press", x, y, d.arcade.MOUSE_BUTTON_LEFT, 0)
+        for step in range(1, 4):
+            send("on_mouse_drag", x + 30 * step, y, 30, 0, d.arcade.MOUSE_BUTTON_LEFT, 0)
+        assert (studio.handle_drag if "handle" in what else studio.drag)["moved"]
+        d.key(k.ESCAPE)
+        send("on_mouse_drag", x + 120, y, 30, 0, d.arcade.MOUSE_BUTTON_LEFT, 0)
+        send("on_mouse_release", x + 120, y, d.arcade.MOUSE_BUTTON_LEFT, 0)
+        d.advance()
+        assert json.dumps(studio.project.scene(), sort_keys=True) == before and studio.selected == entity["id"]
+        left, right, bottom, top = (int(v) for v in studio._map_rect())
+        box = (left, picture.height - top, right, picture.height - bottom)
+        assert d.frame().crop(box).tobytes() == picture.crop(box).tobytes()
+        d.key(k.Y, k.MOD_CTRL)
+        moved = next(e for e in studio.project.scene()["entities"] if e["id"] == entity["id"])
+        assert moved["x"] == entity["x"] + 64  # (the step that waited to be redone is still there)
+    finally:
+        d.close()

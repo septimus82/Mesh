@@ -3159,6 +3159,10 @@ class Studio(InspectorMixin, SoundMixin):
             self._close_choice("cancel")
         elif symbol == k.ESCAPE and self.panel == "route":
             self.routes.finish_route()
+        elif symbol == k.ESCAPE and (self.drag or self.handle_drag) is not None:  # (in the middle of one: as in the 3D view)
+            self.drag = self.handle_drag = None
+            self._reload()  # (the room as it is: what was dragged is drawn at its place again)
+            self._say("Cancelled: it is as it was.")
         elif symbol == k.ESCAPE and self._stop_placing_item():
             self._rebuild()
         elif symbol == k.ESCAPE and self.panel in ("pick_item", "item"):
