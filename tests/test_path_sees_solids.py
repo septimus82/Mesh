@@ -17,7 +17,7 @@ from engine.hd2d.world import World
 from engine.physics_model import entity_aabb
 from mesh_net.scene_room import move
 
-pytestmark = pytest.mark.fast
+pytestmark = pytest.mark.integration  # (walks rooms for minutes of game time: ~35 s)
 
 PX = 32.0
 
