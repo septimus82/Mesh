@@ -1,5 +1,6 @@
-"""An HD-2D room's standing structures are drawn only where they are in the picture: it and both shadow maps are, byte
-for byte, those with every batch drawn, as before (the old way is kept here, as the oracle). Round a village with houses that open, structures that come, go
+"""An HD-2D room's standing structures are drawn only where they are in the picture, and into the sun's shadow map in one
+draw: the picture and both shadow maps are, byte for byte, those with every batch drawn, one by one, as before (the old way
+is kept here, as the oracle; each change alone and both). Round a village with houses that open, structures that come, go
 and move, tall and turned ones at the picture's edge, shadows from outside it, and in Mesh Studio's own view. Hidden
 windows only. GL-gated: set MESH_GL_SMOKE=1."""
 
@@ -38,13 +39,17 @@ def _structure(sid: str, kind: str, x: float, y: float, **more: Any) -> dict[str
 
 
 @contextlib.contextmanager
-def _as_before(*, scene: bool) -> Iterator[None]:
-    """``scene``: every batch drawn into the picture."""
+def _as_before(*, scene: bool, sun: bool) -> Iterator[None]:
+    """``scene``: every batch drawn into the picture; ``sun``: each on its own into the sun's shadow map."""
+    from engine.hd2d.lighting import Lighting
     from engine.hd2d.renderer import Hd2dRenderer
 
+    render = Lighting.render_shadows
     with pytest.MonkeyPatch.context() as patch:
         if scene:
             patch.setattr(Hd2dRenderer, "_standing_in_view", lambda self, _vp: list(self.static))
+        if sun:
+            patch.setattr(Lighting, "render_shadows", lambda self, *a, **k: render(self, *a, **{**k, "standing": None}))
         yield
 
 
@@ -60,18 +65,21 @@ def _depths(texture: Any) -> bytes:
 
 
 def _same(hd: Any, draw: Callable[[], Any]) -> tuple[Any, int]:
-    """``draw()``, the same as before (the lamps' maps drawn again each time). And how many batches were left out of it."""
-    def drawn(before: bool) -> Any:
-        with _as_before(scene=before):
+    """``draw()``, the same with either change, both and none (the lamps' maps drawn again each time). And how many
+    batches were left out of it."""
+    def drawn(**before: bool) -> Any:
+        with _as_before(**before):
             hd.lighting.invalidate()
             picture = draw()
-            return picture, _depths(hd.lighting.sun_map), _depths(hd.lighting.point_map), hd.draw_calls
+            return picture, _depths(hd.lighting.sun_map), _depths(hd.lighting.point_map), hd.draw_calls, hd.lighting.shadow_draws
 
-    old, new = drawn(True), drawn(False)
-    assert new[0] == old[0], "the picture"
-    assert new[1] == old[1], "the sun's shadow map"
-    assert new[2] == old[2], "the lamps' shadow maps"
-    return new[0], old[3] - new[3]
+    old, both = drawn(scene=True, sun=True), drawn(scene=False, sun=False)
+    for name, one in (("both", both), ("in view", drawn(scene=False, sun=True)), ("one shadow draw", drawn(scene=True, sun=False))):
+        assert one[0] == old[0], f"{name}: the picture"
+        assert one[1] == old[1], f"{name}: the sun's shadow map"
+        assert one[2] == old[2], f"{name}: the lamps' shadow maps"
+    assert old[4] - both[4] == max(0, len(hd.static) - 1)
+    return both[0], old[3] - both[3]
 
 
 class Village:
@@ -228,7 +236,22 @@ def test_a_room_with_everything_in_the_picture_and_one_with_nothing(village: Vil
     camera.target = (500.0, 20.0, 0.0)
     assert _same(hd, lambda: hd.draw(camera=camera, read_final=True))[1] == len(hd.static)
     hd = village.load(empty=True)
-    assert not hd.static and village.look(hd)[1] == 0
+    assert hd.standing is None and not hd.static and village.look(hd)[1] == 0
+
+
+def test_leaving_and_making_the_batches_again_free_the_one_buffer(village: Village) -> None:
+    hd = village.load()
+    first = hd.standing[0]
+    stats = village.window.ctx.stats
+    hd.draw()
+    village.window.ctx.gc()
+    before = stats.buffer[0] - stats.buffer[1]  # (made, freed)
+    for _ in range(3):
+        hd.set_hidden_ids(frozenset({hd.settings.structures[0].id}))
+        hd.set_hidden_ids(frozenset())
+        hd.draw()
+        village.window.ctx.gc()
+    assert hd.standing[0] is not first and stats.buffer[0] - stats.buffer[1] == before
 
 
 @pytest.fixture
@@ -282,7 +305,7 @@ def test_mesh_studios_view_and_look_at_room_show_what_they_did(studio: Any) -> N
     hd.set_live_ids(())
     looks = []
     for before in (True, False):
-        with _as_before(scene=before):
+        with _as_before(scene=before, sun=before):
             answer = pack(studio.studio.ai.look_at_room("", "player_start", True), width=640)
         assert answer["ok"] is True, answer
         looks.append(base64.b64decode(answer["picture"]["data"]))

@@ -481,6 +481,7 @@ class _Baked:
     materials: tuple[tuple[str, int], ...]  # (model, part) of each texture, in the order they are first needed
     batches: tuple[_Batch, ...]
     triangles: int
+    standing: tuple[bytes, bytes]  # every batch in one: its points (x, y, z) and indices, for the sun's shadow map
 
 
 # The static batches of the rooms played last (the data, never a GPU object), least recently used out first: at most
@@ -503,7 +504,7 @@ def _baked_batches(structures: tuple[Any, ...], models: dict[str, Model],
         return kept[1]
     baked = _bake(structures, models, heads)
     size = (len(key) + sum(map(model_bytes, used))  # (and what Python adds for each batch and span)
-            + sum(len(b.vertices) + len(b.indices) + 512 + 160 * len(b.spans) for b in baked.batches))
+            + sum(len(b.vertices) + len(b.indices) + 512 + 160 * len(b.spans) for b in baked.batches) + sum(map(len, baked.standing)))
     if size <= BAKED_BYTES // 2:
         _baked_rooms[key] = (used, baked, size)
         while sum(entry[2] for entry in _baked_rooms.values()) > BAKED_BYTES:
@@ -548,9 +549,17 @@ def _bake(structures: tuple[Any, ...], models: dict[str, Model],
             verts.extend(vertices)
             idx.extend([j + base for j in part.indices])
             triangles += len(part.indices) // 3
+    points, order = array("f"), array("I")
+    for verts, idx, _spans in merged.values():
+        base = len(points) // 3
+        own = array("f", bytes(len(verts) // 8 * 12))
+        for k in range(3):
+            own[k::3] = verts[k::8]
+        points.extend(own)
+        order.extend([j + base for j in idx])
     return _Baked(tuple(materials.values()),
                   tuple(_Batch(key[0], key[1], verts.tobytes(), idx.tobytes(), tuple(spans), glows.get(key))
-                        for key, (verts, idx, spans) in merged.items()), triangles)
+                        for key, (verts, idx, spans) in merged.items()), triangles, (points.tobytes(), order.tobytes()))
 
 
 def _turned(v: array, m: list[list[float]]) -> tuple[list[list[float]], array]:
@@ -705,6 +714,7 @@ class Hd2dRenderer:
         # id(static draw) -> its structures' index spans (structure id, first, count), in index order: what lets a
         # lamp's shadow map leave out that lamp's own fixture (engine.hd2d.lighting.lamp_fixtures)
         self.static_spans: dict[int, list[tuple[str, int, int]]] = {}
+        self.standing: tuple[Any, Any, tuple[float, ...]] | None = None  # all the batches in one draw, for the sun's shadow map
         self._cutaway: set[int] = set()  # ids of the static draws drawn with the cutaway (_build_batches)
         self._parts: dict[tuple[str, int], Any] = {}  # (model, part) -> its geometry in its own space (live drawing)
         self._materials: dict[tuple[str, str], Any] = {}
@@ -921,6 +931,7 @@ class Hd2dRenderer:
         structures = [st for st in self.settings.structures if st.id not in (skip or set())]
         self._cutaway = set()
         self._glow = {}
+        self.standing = None
         heads = self._lamp_heads()
         if not self.batched:  # one shared buffer per model part, drawn once per instance with its placement
             shared = self._parts
@@ -951,6 +962,8 @@ class Hd2dRenderer:
                 self._cutaway.add(id(self.static[-1]))
             if batch.glow is not None:
                 self._glow[id(self.static[-1])] = batch.glow
+        if baked.batches:
+            self.standing = (self._geometry(baked.standing[0], "3f", ["in_pos"], baked.standing[1]), None, IDENTITY)
         self.triangles += baked.triangles
 
     def _build_ground(self, resolve: Callable[[str], Path]) -> tuple[Any, Any]:
@@ -1224,7 +1237,7 @@ class Hd2dRenderer:
             texture.delete()
         for buffer in self._buffers:
             buffer.delete()
-        self._buffers, self._textures, self.static = [], [], []
+        self._buffers, self._textures, self.static, self.standing = [], [], [], None
         self._sprite_textures = weakref.WeakKeyDictionary()
         self.static_spans, self._emission, self._glow = {}, {}, {}
         for key in list(self._terrain_draws):
@@ -1805,7 +1818,7 @@ class Hd2dRenderer:
             extra = (None if scatter is None or not scatter.cast_quads else  # (trees' canopies, as they sway)
                      lambda sun_vp: scatter.draw_casters(sun_vp, self.motion_time, cam.right(), stretch))
             lighting.render_shadows(casters, geometry_sprites, casting, extra=extra, spans=self.static_spans,
-                                    boxes=lambda: self._caster_boxes(live, strewn))
+                                    boxes=lambda: self._caster_boxes(live, strewn), standing=self.standing)
         weather = self.particles is not None and solid is None and (camera is None or self.weather_preview)
         maps = self.precipitation_maps() if weather else []  # before the frame's target is in use: cached, mostly
         bloom = self._bloom_frame() if solid is None else None  # (off: anything it held is freed)
