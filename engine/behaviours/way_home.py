@@ -68,7 +68,7 @@ def _sig(window: BehaviourWindow) -> Any:
     """What a room's searches are made for: another one (walls, floors or grid changed) and they are thrown away."""
     world = world_of(window)
     if world is not None:
-        return ("3d", id(world), len(world.walls), id(world.terrain), len(world.surfaces), world.layout)
+        return world.plan_sig()  # (the planner is shared with FloorRoute: another name for the same room would drop its searches)
     return ("2d", id(path_grid(window)))
 
 
