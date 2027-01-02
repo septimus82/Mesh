@@ -1271,7 +1271,7 @@ class World:
         return self.bounds[0] + (i + 0.5) * NAV_CELL, self.bounds[1] + (j + 0.5) * NAV_CELL
 
     def solid_blocker(self, solids: Iterable[Any] | None, skip: Iterable[Any] = (),
-                      half: tuple[float, float] = NAV_HALF) -> Callable[[float, float, float, float, float], bool]:
+                      half: tuple[float, float] = NAV_HALF) -> Callable[..., bool]:
         """What ``_step`` adds to ``stand`` (the scene's 2D solids), as a test: whether a character whose feet box (half
         size ``half`` m) is centred anywhere on the segment (ax, ay) to (bx, by) m, on a floor at z, would overlap one, as
         the solids stand now (a point is a segment of no length). Every solid on
