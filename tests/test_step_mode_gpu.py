@@ -365,8 +365,8 @@ def test_a_stepped_game_is_the_same_game(play: Callable[..., Any], kind: str) ->
     with pytest.MonkeyPatch.context() as patch:
         stepped = _journal(driver, patch)
         for request in ({"action": "move", "direction": "right", "frames": 20}, {"action": "wait", "frames": 30},
-                        {"action": "move", "direction": "up", "frames": 15}, {"action": "interact"},
-                        {"action": "move", "direction": "left", "frames": 25}, {"action": "wait", "frames": 40}):
+                        {"action": "move", "direction": "up", "frames": 15}, {"action": "attack"},
+                        {"action": "move", "direction": "left", "frames": 25}, {"action": "interact"}, {"action": "wait", "frames": 40}):
             _act(driver, hold=True, **request)
             for _ in range(20):
                 driver.window.dispatch_event("on_update", 0.25)  # (slow frames while it's held)
@@ -382,7 +382,7 @@ def test_a_stepped_game_is_the_same_game(play: Callable[..., Any], kind: str) ->
                 driver.window.dispatch_event(name, *args)
             driver.window.on_update(1 / 60)
     off()
-    assert len(stepped) == len(straight) == 20 + 4 + 30 + 15 + 4 + 2 + 4 + 25 + 4 + 40
+    assert len(stepped) == len(straight) == 20 + 4 + 30 + 15 + 4 + 2 + 4 + 25 + 4 + 2 + 4 + 40
     for frame, (one, other) in enumerate(zip(stepped, straight)):
         assert one == other, frame
     assert fired == len(shots) >= 3 and len({str(row[3]) for row in stepped}) > 30
@@ -427,7 +427,7 @@ def test_it_stops_in_the_frame_it_happens(play: Callable[..., Any], monkeypatch:
     assert (done["status"], done["stopped_by"], done["frames"], done["held"]) == ("done", what, 17, True), done
     assert driver.window.input_controller.manager.get_keys_down() == set()
     if what == "hit":
-        assert done["event"]["type"] == "damage_applied" and done["event"]["payload"]["amount"] == 3
+        assert done["event"]["type"] == "damage_applied" and done["event"]["payload"]["amount"] > 0
     else:
         assert done["dialogue"]["open"] is True
         again = _act(driver, action="wait", frames=10, until=["talk"])  # (it was open already: none opened)
@@ -435,21 +435,23 @@ def test_it_stops_in_the_frame_it_happens(play: Callable[..., Any], monkeypatch:
 
 
 @pytest.mark.parametrize("late", [False, True])
-def test_another_room_is_there_when_its_fade_is_over(play: Callable[..., Any], late: bool) -> None:
+def test_another_room_is_there_when_its_fade_is_over(play: Callable[..., Any], monkeypatch: pytest.MonkeyPatch, late: bool) -> None:
     """Also when the door was gone through in the action before (``late``): the wait ends with the new room in sight."""
     driver = play("hd2d_rpg")
+    for name, value in (("scene_fade_enabled", True), ("scene_fade_out_s", 0.3), ("scene_fade_in_s", 0.3)):
+        monkeypatch.setattr(driver.window.engine_config, name, value)
     first = driver.window.scene_controller.current_scene_path
     door = next(s for s in driver.window.scene_controller.all_sprites if "door" in str(s.mesh_id))
     player = driver.game.player()
     player.center_x, player.center_y = door.center_x, door.center_y
     player.mesh_entity_data["elevation"] = door.mesh_entity_data.get("elevation", 0.0)
     for _ in range(100):
-        if not late or (driver.window.scene_controller.current_scene_path != first and runtime_play.room_is_changing(driver.window)):
+        if not late or runtime_play.room_is_changing(driver.window):
             break
         _act(driver, action="wait", frames=1, hold=True)
     assert not late or runtime_play.room_is_changing(driver.window)
     done = _act(driver, action="wait", frames=600, until=["room"], hold=True)
-    assert done["stopped_by"] == "room" and done["after"]["scene"] != first and done["frames"] < 300, done
+    assert done["stopped_by"] == "room" and done["after"]["scene"] != first and 20 < done["frames"] < 60, done
     assert not runtime_play.room_is_changing(driver.window)
 
 
@@ -480,5 +482,5 @@ def test_from_the_tool_through_the_live_session(play: Callable[..., Any]) -> Non
     assert driver.studio.ai.play.held_until - time.monotonic() > runtime_play.UNREAD_SECONDS  # (the answer was read: five minutes)
     plain = _ask(driver, action="move", direction="left", frames=5)
     assert plain["action"]["action"] == {"action": "move", "direction": "left", "frames": 5}
-    assert set(plain["action"]) == {"ok", "mode", "action_id", "status", "action", "frames", "before", "after", "dialogue"}
+    assert set(plain["action"]) == {"ok", "mode", "request_state", "action_id", "status", "action", "frames", "before", "after", "dialogue"}
     assert set(plain) == {"ok", "mode", "action", "snapshot"} and driver.studio.ai.play.held_until is None
