@@ -224,3 +224,22 @@ def test_multiple_invalid_config_values_default_and_emit_one_diagnostic_each(
     assert [call[0][0] for call in diag_calls] == ["config.invalid_value"] * len(payload)
     assert {call[1]["context"]["key"] for call in diag_calls} == set(payload)
     assert capsys.readouterr().out.count("[Mesh][Config] ERROR: Invalid config key") == len(payload)
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(("there", "after"), [
+    ('{"ai_pictures": false}', {"ai_pictures": False}), ('{"ai_pictures": true}', {"ai_pictures": True}), ("{}", {}),
+    ("{damaged", {"ai_pictures": False}), ("[]", {"ai_pictures": False}), (None, {})])
+def test_a_game_that_saves_its_settings_keeps_what_the_file_says_of_pictures_for_an_ai(
+        tmp_path: Path, there: str | None, after: dict[str, bool]) -> None:
+    """The person may have said No since the game read the file, and a game says neither Yes nor No for them."""
+    path = tmp_path / "config.json"
+    path.write_text("{}", encoding="utf-8")
+    cfg = config.load_config(str(path))
+    path.unlink() if there is None else path.write_text(there, encoding="utf-8")
+    config.save_config(cfg, str(path))
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert {key: saved[key] for key in saved if key == "ai_pictures"} == after and saved["width"] == cfg.width
+    cfg.ai_pictures = False
+    config.save_config(cfg, str(tmp_path / "new.json"))
+    assert json.loads((tmp_path / "new.json").read_text(encoding="utf-8"))["ai_pictures"] is False

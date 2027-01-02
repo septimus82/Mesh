@@ -126,7 +126,7 @@ class DayNightCycle:
         """The next room is entered as a new game's first (``enter_room``); then the clock, its hold and the light are again
         as they were (a room shown in between: engine.studio_look)."""
         kept, ambient = dict(vars(self)), self.lighting.ambient_color
-        self._session, self._restored = object(), False
+        self._session = object()
         try:
             yield
         finally:

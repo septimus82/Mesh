@@ -369,8 +369,11 @@ class StudioAIHost:
 
     def pictures_allowed(self) -> bool:
         """The project's ``ai_pictures`` (config.json; on unless it says otherwise): as it was when Studio opened it or the
-        person last clicked it (``Studio.toggle_ai_pictures``). The file changed by anyone else since can only take it away."""
-        return self.window.engine_config.ai_pictures is True and self.studio._project_config().get("ai_pictures", True) is True
+        person last clicked it (``Studio.toggle_ai_pictures``). The file changed since can only take it away: a No met there
+        stays until the person clicks."""
+        if self.studio._project_config().get("ai_pictures", True) is not True:
+            self.window.engine_config.ai_pictures = False
+        return self.window.engine_config.ai_pictures is True
 
     def debug_look(self, picture: bool) -> Doc:
         """The running play-test as the player sees it, and in words (``engine.runtime_look``). It changes nothing."""

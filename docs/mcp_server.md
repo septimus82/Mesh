@@ -244,7 +244,8 @@ enemies_targeting_player}}` where `ok` is simply "no warnings" (not an error).
 **Pictures are the person's choice, for each project.** Studio's AI panel has "AI helpers may see pictures of this game", on
 unless someone turns it off; it is kept as `ai_pictures` in the project's `config.json`. Off, `debug_look` and `look_at_room`
 answer `pictures_off` and still tell everything in words with `picture=False`. No tool or operation changes it, and while Studio
-is open a changed file can only turn it off, never on. (An AI that may write any file on the computer can edit `config.json`
+is open a changed file can only turn it off, never on: a No that Studio has met there stays until the person clicks. Turned on
+again, the key is gone from the file; while it says No, a Mesh from before this setting doesn't open the project. (An AI that may write any file on the computer can edit `config.json`
 like any other; that is its own client's permission.)
 
 Runtime debugging: `debug_look`, `look_at_room` (a room being edited), `debug_runtime_snapshot`, `debug_interaction`, `debug_start_playtest`, `debug_stop_playtest`

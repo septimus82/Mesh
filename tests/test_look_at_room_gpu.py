@@ -156,6 +156,18 @@ def test_the_camera_goes_where_it_is_told(studio: Callable[[str], Any]) -> None:
         driver.close()
 
 
+def test_a_spot_far_from_the_player_is_in_the_middle(studio: Callable[[str], Any]) -> None:
+    driver = studio("starter")
+    room = driver.studio.project._room(driver.studio.project.current)
+    room["settings"] = {**room.get("settings", {}), "camera": {"bounds": {"left": 0, "right": 9000, "bottom": 0, "top": 9000}}}
+    room["entities"][-1].update(x=5000, y=4000)
+    driver.studio.project._views.clear()
+    for at in ("blue_1", "5000,4000"):
+        answer = _look(driver, at=at)
+        box = next(row["box"] for row in answer["on_screen"] if row["id"] == "blue_1")
+        assert abs(box[0] + box[2] - answer["size"][0]) <= 3 and abs(box[1] + box[3] - answer["size"][1]) <= 3, at
+
+
 def test_a_structure_moved_and_not_saved_is_seen_where_it_is_now(studio: Callable[[str], Any]) -> None:
     driver = studio("hd2d_rpg")
     project = driver.studio.project
@@ -266,6 +278,12 @@ def test_the_persons_day_and_night_is_not_moved(studio: Callable[[str], Any]) ->
 @pytest.mark.parametrize("kind", ["starter", "hd2d_rpg"])
 def test_the_words_alone_are_those_beside_the_picture(studio: Callable[[str], Any], kind: str) -> None:
     driver = studio(kind)
+    if kind == "hd2d_rpg":  # (a window taller than 720 shows more of such a room: another lens)
+        driver.studio.project._room(driver.studio.project.current)["settings"]["hd2d"]["camera"]["view_scale"] = "window"
+        driver.studio.project._views.clear()
+        driver.window.set_size(1280, 900)
+        driver.advance(2)
+        assert driver.window.ctx.screen.size[1] == 900
     both = _look(driver)
     words = pack(driver.studio.ai.look_at_room("", "", False))
     assert both.pop("picture") and "picture" not in words
@@ -307,6 +325,12 @@ def test_the_places_it_can_look_at(studio: Callable[[str], Any]) -> None:
             assert place(nowhere)[0]["reason"] == "unknown_place", nowhere
         def floor(spot: tuple[int, int]) -> float:
             return window.hd2d_renderer.floor_at(spot[0] / PIXELS_PER_METRE, spot[1] / PIXELS_PER_METRE, 0.0) * PIXELS_PER_METRE
+
+        cyan["elevation"] = 64
+        shop = next(s for s in room["settings"]["hd2d"]["structures"] if s["id"] == "shop")
+        shop["elevation"] = 48
+        project._views.clear()
+        assert place("cyan_1")[1][2] == 64 and place("shop")[1][2] == 48, "as high as it stands"
 
         high = max(((x, y) for x in range(100, 1200, 25) for y in range(100, 900, 25)), key=floor)
         assert floor(high) > 1, "a template with something raised"
@@ -466,11 +490,26 @@ def test_a_project_can_say_no_and_only_a_person_can_take_it_back(studio: Callabl
     driver.studio.stop()
     host._look_again = 0.0
     driver.button("AI helpers may see pictures of this game: Off")
-    assert json.loads(config.read_text(encoding="utf-8"))["ai_pictures"] is True and _look(driver)["ok"] is True
-    _configure(driver.project, ai_pictures=False)  # (the person, by hand)
-    assert _look(driver)["reason"] == "pictures_off"
-    config.unlink()
-    driver.studio.toggle_ai_pictures()
-    assert not driver.studio.message_ok
+    assert json.loads(config.read_text(encoding="utf-8")) == before and _look(driver)["ok"] is True, "as an older Mesh knows it"
+    for no in (False, "no", 0, None):  # (the person, by hand)
+        _configure(driver.project, ai_pictures=no)
+        assert _look(driver)["reason"] == "pictures_off", no
+        for text in (json.dumps({**before, "ai_pictures": True}), json.dumps(before), None):  # (and someone else after them)
+            config.unlink() if text is None else config.write_text(text, encoding="utf-8")
+            assert _look(driver)["reason"] == "pictures_off", (no, text)
+        config.write_text(json.dumps(before), encoding="utf-8")
+        driver.studio.toggle_ai_pictures()
+        assert _look(driver)["ok"] is True, "a click takes it back"
+
+    def locked(*_a: Any, **_k: Any) -> None:
+        raise PermissionError("the file is read-only")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("engine.studio.json_io.write_json_atomic", locked)
+        driver.studio.toggle_ai_pictures()
+        assert "read-only" in driver.studio.message and "until Mesh Studio closes" in driver.studio.message
+        assert _look(driver)["reason"] == "pictures_off", "No counts, kept or not"
+        driver.studio.toggle_ai_pictures()
+        assert not driver.studio.message_ok and _look(driver)["reason"] == "pictures_off", "a Yes only if it is kept"
     driver.close()
     assert studio("starter", ai_pictures=False).studio.ai.may_look()["reason"] == "pictures_off", "kept with the project"

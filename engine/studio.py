@@ -1441,7 +1441,8 @@ class Studio(InspectorMixin, SoundMixin):
         try:
             if not config:
                 raise ValueError("config.json can't be read")
-            json_io.write_json_atomic(self.project.root / "config.json", {**config, "ai_pictures": allowed})
+            config.pop("ai_pictures", None)  # (on is the default: nothing said, as an older Mesh knows the file)
+            json_io.write_json_atomic(self.project.root / "config.json", config if allowed else {**config, "ai_pictures": False})
         except (OSError, ValueError) as err:
             kept = False
             self._say(f"This can't be kept with the project ({err})." + (

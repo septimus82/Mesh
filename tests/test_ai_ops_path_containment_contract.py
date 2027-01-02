@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -98,11 +99,12 @@ def test_ai_ops_allow_normal_relative_paths_inside_workspace(tmp_path: Path) -> 
 
 
 @pytest.mark.fast
-@pytest.mark.parametrize("named", ["config.json", "./scenes/../config.json"])
+@pytest.mark.parametrize("named", ["config.json", "./scenes/../config.json", "scenes/room.json"])
 def test_an_ai_changes_nothing_in_the_projects_settings(tmp_path: Path, named: str) -> None:
     """Among them whether AI helpers may see pictures of the game (``ai_pictures``): that is a person's choice."""
     _write_json(tmp_path / "config.json", {"ai_pictures": False, "entities": [], "scenes": {}, "quests": [], "cutscenes": []})
     (tmp_path / "scenes").mkdir()
+    os.link(tmp_path / "config.json", tmp_path / "scenes" / "room.json")
     before = (tmp_path / "config.json").read_bytes()
     operations = [
         {"type": "create_scene", "name": named},

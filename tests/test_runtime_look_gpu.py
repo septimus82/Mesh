@@ -238,6 +238,7 @@ def test_the_refusals_and_the_one_place_that_says_whether_it_may(studio: Callabl
     monkeypatch.undo()
     monkeypatch.setattr(studio_ai, "LOOK_EVERY", 60.0)
     host._look_again = 0.0
+    assert _ask(driver, picture=False)["ok"] is True, "(words alone cost no wait)"
     assert _ask(driver)["ok"] is True and _ask(driver)["reason"] == "too_soon"
     driver.studio.stop()
     assert _ask(driver)["reason"] == "not_playing"
