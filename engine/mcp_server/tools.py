@@ -1218,7 +1218,7 @@ def debug_stop_playtest(root: str = ".", request_id: str = "") -> dict[str, Any]
     """Stop Mesh Studio's play-test (as its Stop button): back to editing, the project as the person left it.
 
     Needs the same permission as debug_start_playtest. Not playing: ``status: "not_playing"``. Refused with ``person_playing``
-    once the person plays in a play-test you started: they stop it, or click "Let the AI go on".
+    once the person plays in a play-test you started and may play: they stop it, or click "Let the AI go on".
     ``request_id`` (optional; 1-64 letters, digits, ``-``, ``_``): send the same one again to retry safely, e.g. after
     ``outcome_unknown``: it is done at most once (#462 S3).
     """

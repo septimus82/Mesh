@@ -1401,10 +1401,11 @@ class Studio(InspectorMixin, SoundMixin):
         """D1: an AI asks to stop the play-test: Stop (F4), back to the edited rooms as they were."""
         if self.mode != "play":
             return {"ok": True, "status": "not_playing", "last_playtest": runtime_debug.playtest_view(self.last_playtest)}
-        if self.ai.play.persons and (self.playtest or {}).get("started_by") == "ai":  # (else it got the game back by starting a new one)
+        # (An AI that may play would get the game back by starting a new one; one that may not has no hold to get.)
+        if self.ai.gameplay_control and self.ai.play.persons and (self.playtest or {}).get("started_by") == "ai":
             return {"ok": False, "reason": "person_playing", "message": (
                 "The person plays this play-test now (they pressed a key in it, clicked in it or used the gamepad), so it wasn't "
-                "stopped. They can stop it themselves (F4) or, where you may play, click \"Let the AI go on\" on the play bar.")}
+                "stopped. They can stop it themselves (F4) or click \"Let the AI go on\" on the play bar.")}
         self.stop()
         return {"ok": True, "status": "stopped", "playtest": runtime_debug.playtest_view(self.last_playtest),
                 "editing": {"room": self.project.current, "unsaved_changes": self.project.is_dirty,

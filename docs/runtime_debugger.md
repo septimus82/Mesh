@@ -13,7 +13,7 @@ person is writing in Studio is reported separately and is never mixed with what 
 | `debug_runtime_snapshot(events=20, root=".")` | Reads the running game. `status` is `"playing"` or `"not_playing"`. Needs no permission and changes nothing. |
 | `debug_look(width=960, box=None, picture=True, root=".")` | A picture of the running game with the objects on it, in words too: [mcp_server.md](mcp_server.md). Changes nothing; allowed unless the person turned pictures off for the project. |
 | `debug_start_playtest(root=".")` | Starts a play-test, as Studio's **Play (F4)** does. Needs the person's permission. |
-| `debug_stop_playtest(root=".")` | Stops it, as **Stop** does, and returns to editing. Needs the same permission. Refused (`person_playing`) once the person plays in a play-test the AI started: they stop it, or click **Let the AI go on**. |
+| `debug_stop_playtest(root=".")` | Stops it, as **Stop** does, and returns to editing. Needs the same permission. Refused (`person_playing`) once the person plays in a play-test the AI started and may play: they stop it, or click **Let the AI go on**. |
 
 The code is in `engine/runtime_debug.py`. Studio's side is `StudioAIHost.debug_*` in `engine/studio_ai.py` and
 `Studio.ai_start_playtest` / `ai_stop_playtest` in `engine/studio.py`.
