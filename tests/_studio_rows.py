@@ -33,11 +33,11 @@ class Panel:
     """Studio's right panel as last built: its words, its buttons, its boxes."""
 
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from engine import studio, studio_inspector, studio_items, studio_lists, studio_quests
+        from engine import studio, studio_inspector, studio_items, studio_lists, studio_quests, studio_templates
         from engine.studio_project import Project
 
         gui = SimpleNamespace(UIBoxLayout=Box, UISpace=Box)
-        for module in (studio, studio_inspector, studio_items, studio_lists, studio_quests):
+        for module in (studio, studio_inspector, studio_items, studio_lists, studio_quests, studio_templates):
             monkeypatch.setattr(module, "gui", gui)
         project = Project.open(root, WORLD)
         assert project is not None
@@ -53,6 +53,7 @@ class Panel:
         s._init_inspector()
         s.item_forms = studio_items.ItemForms(s)
         s.quest_forms = studio_quests.QuestForms(s)
+        s.template_forms = studio_templates.TemplateForms(s)
         vars(s).update(_label=lambda text, **_how: self._keep(SimpleNamespace(text=str(text))), _rebuild=self.build,
                        _rebuild_status=lambda: None, _rewindow=lambda side: False, _after_change=self._after_change,
                        _button=self._button, _field=self._field, _scrolled=lambda rows, **_how: rows, _image=lambda path: None)

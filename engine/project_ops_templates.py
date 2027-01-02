@@ -41,6 +41,12 @@ from engine.project_ops_base import PLAYER_PREFAB, Doc, OpError, entities, slug
 from engine.project_ops_quests import answers_of, free_id
 
 SPEC = project_data.DATA_FILES[project_data.PREFABS]
+
+
+class NothingToTake(OpError):
+    """The object has its template's settings already."""
+
+
 MISSING: Any = object()  # (a setting the object doesn't have)
 
 NEVER = frozenset({"id", "name", "x", "y", "elevation", "patrol_points", "patrol_speed", "placed_from", "prefab_id",
@@ -191,16 +197,14 @@ def add_template_to(doc: Doc, name: Any, source: Doc, packs: Mapping[str, str] |
     """``doc`` with a new template (last) made from the object ``source``: its settings but for who and where it is and what
     belongs to its place. Returns ``(document, id)``; the id is made from the name once and never changes, and isn't one
     an object's note still names (``named``: a template that was removed leaves copies that name it). ``heard``: answer ids
-    a quest listens to: the template's conversation doesn't take them (that quest stays with the original)."""
+    a quest listens to: the template's conversation doesn't take them (that quest stays with the original). A copy of another
+    template may become one of its own (whatever Studio places is a copy: a wolf begins as a Person); a tied object may not."""
     no_twins(doc)
     no_params(source)
     title = _name(name)
     if source.get("prefab_id"):
         raise OpError(f"This object already follows the template '{source.get('prefab_id')}': change that one, or place "
                       "an object from it.")
-    if source.get("placed_from"):
-        raise OpError(f"This object was made from the template '{source.get('placed_from')}' (update_template changes it "
-                      "from this object); a new template is made from an object that has none.")
     if title.lower() in _taken_names(doc):
         raise OpError(f"There is a template called '{title}' already: give the new one another name.")
     taken = {i for i, _e in templates_of(doc)} | set(packs or {}) | set(named)
@@ -341,10 +345,11 @@ def _bname(item: Any) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
-def settings_of(entity: Doc, *, room_bound: bool = False) -> dict[str, Any]:
+def settings_of(entity: Doc, *, room_bound: bool = False, names: Collection[str] = ()) -> dict[str, Any]:
     """The settings of an object as ``{label: value}``: ``scale``; ``Health.max_hp``; ``+Loot`` (the behaviour itself, as the
     list has it). ``room_bound``: the ones that belong to the room (``follow_target``, ``Hurts.target_name``, a flag it
-    shows when) instead of the ones that travel."""
+    shows when) instead of the ones that travel. ``names``: what the objects made from its template are called
+    (``_names_of``): one of them as the speaker of its talk is no setting, it is somebody's own name."""
     out: dict[str, Any] = {}
     for key, value in entity.items():
         if key in NEVER or key in ("behaviours", "behaviour_config"):
@@ -362,11 +367,29 @@ def settings_of(entity: Doc, *, room_bound: bool = False) -> dict[str, Any]:
             for key, value in cfg.items():
                 if _bound(str(name), str(key)) is room_bound:
                     out[f"{name}.{key}"] = copy.deepcopy(value)
+    talk = out.get("Dialogue.dialogue")
+    if isinstance(talk, dict) and _own_speaker(entity, talk, names):
+        del talk["speaker"]  # (the object speaks for itself, as when nothing is said about it)
     return out
 
 
-def apply_settings(entity: Doc, settings: Iterable[tuple[str, Any]]) -> None:
-    """Set each ``(label, value)`` on ``entity`` (``MISSING`` takes it away), in place. What a behaviour taken away leaves
+def _names_of(tid: str, entry: Doc, rooms: Iterable[Doc]) -> frozenset[str]:
+    """What the template's object and every object made from it are called."""
+    held = entry.get("entity")
+    every = [held if isinstance(held, dict) else {}, *(e for room in rooms for e in entities(room) if tid in (e.get("prefab_id"), e.get("placed_from")))]
+    return frozenset(e["name"] for e in every if isinstance(e.get("name"), str))
+
+
+def _own_speaker(entity: Doc, talk: Doc, names: Collection[str]) -> bool:
+    """Whether the speaker of this conversation is the object's own name, or that of another one made from the same template (a copy that was
+    pasted, or placed as the second of its name, may still speak under that)."""
+    speaker = talk.get("speaker")
+    return isinstance(speaker, str) and (speaker == entity.get("name") or speaker in names)
+
+
+def apply_settings(entity: Doc, settings: Iterable[tuple[str, Any]], names: Collection[str] = ()) -> None:
+    """Set each ``(label, value)`` on ``entity`` (``MISSING`` takes it away), in place. A conversation that says no speaker leaves the one the
+    object speaks under (``names``: see ``settings_of``). What a behaviour taken away leaves
     empty (its settings, the whole ``behaviour_config``) is tidied away; everything else stays as it is."""
     touched: set[str] = set()
     for label, value in settings:
@@ -393,7 +416,10 @@ def apply_settings(entity: Doc, settings: Iterable[tuple[str, Any]]) -> None:
             if value is MISSING:
                 cfg.pop(key, None)
             else:
-                cfg[key] = copy.deepcopy(value)
+                held, cfg[key] = cfg.get(key), copy.deepcopy(value)
+                if label == "Dialogue.dialogue" and isinstance(value, dict) and "speaker" not in value and isinstance(held, dict) \
+                        and _own_speaker(entity, held, names):
+                    cfg[key] = {"speaker": held["speaker"], **cfg[key]}
             config[name] = cfg
             entity["behaviour_config"] = config
             touched.add(name)
@@ -469,6 +495,7 @@ class Plan:
     variants: list[tuple[str, str, str]] = field(default_factory=list)  # (room, object, variant) tied or copied, with a variant
     unlinked: int = 0  # answers a quest listens to, left out of the conversation the template takes
     inheritors: list[tuple[str, int]] = field(default_factory=list)  # (template that builds on this one, objects that follow it)
+    names: frozenset[str] = frozenset()  # what the template's object and everything made from it are called (``_names_of``)
 
     def notices(self) -> list[str]:
         """What is said besides the changes, in plain words (the same for a preview and for the change itself)."""
@@ -499,9 +526,9 @@ class Plan:
         return list(dict.fromkeys(s.room for s in self.changes))
 
 
-def differences(old: Doc, new: Doc) -> list[Setting]:
-    """The settings that differ between two objects' settings, in the order of the old one then the new one's."""
-    a, b = settings_of(old), settings_of(new)
+def differences(old: Doc, new: Doc, names: Collection[str] = ()) -> list[Setting]:
+    """The settings that differ between a template's object and another, in the order of the old one then the new one's."""
+    a, b = settings_of(old, names=names), settings_of(new, names=names)
     labels = [*a, *(k for k in b if k not in a)]
     return [Setting(k, a.get(k, MISSING), b.get(k, MISSING), changed_rows(a.get(k), b.get(k)))
             for k in labels if not _same(a.get(k, MISSING), b.get(k, MISSING))]
@@ -531,7 +558,8 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
     no_params(seen)
     held_links = copy.deepcopy(seen)
     seen, _dropped = without_links(seen, heard)
-    found = differences(old, seen)
+    names = _names_of(tid, entry, rooms.values())
+    found = differences(old, seen, names)
     asked = list(chosen) if chosen is not None else None
     if asked is not None:
         unknown = [c for c in asked if c not in {s.label for s in found}]
@@ -541,11 +569,12 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
         found = [s for s in found if s.label in asked]
     left = [Setting(k, a, b) for k, a, b in _room_differences(old, seen)]
     probe: Doc = {}  # (only said when the conversation is among the settings it takes)
-    apply_settings(probe, [(s.label, settings_of(held_links).get(s.label, MISSING)) for s in found])
-    plan = Plan(tid, str(entry.get("display_name") or tid), found, left, unlinked=without_links(probe, heard)[1])
+    apply_settings(probe, [(s.label, settings_of(held_links, names=names).get(s.label, MISSING)) for s in found])
+    plan = Plan(tid, str(entry.get("display_name") or tid), found, left, unlinked=without_links(probe, heard)[1], names=names)
     if not found and not left:
-        raise OpError(f"There is nothing to take: this object has the template '{plan.title}'s settings already.")
+        raise NothingToTake(f"There is nothing to take: this object has the template '{plan.title}'s settings already.")
     builds = [i for i, e in templates if any(e.get(k) == tid for k in _INHERITS)]
+    was = settings_of(old, names=names)
     for key, scene in rooms.items():
         every = entities(scene) if found else []
         for entity in every:
@@ -562,7 +591,8 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
             name = str(entity.get("name") or entity.get("id"))
             if entity.get("variant_id"):
                 plan.variants.append((key, name, str(entity["variant_id"])))
-            have = settings_of(entity) if not tied else {}
+            have = settings_of(entity, names=names) if not tied else {}
+            own = set() if tied else _own_behaviours(found, was, have)
             for s in found:
                 spot = Spot(key, str(entity.get("id")), name, s.label, s.old, s.new)
                 if tied:
@@ -571,7 +601,7 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
                         plan.keeps.append(spot)
                     else:
                         plan.follows.append(spot)
-                elif _same(have.get(s.label, MISSING), s.old):
+                elif _behaviour(s.label) not in own and _same(have.get(s.label, MISSING), s.old):
                     plan.changes.append(spot)
                 else:
                     spot.own = have.get(s.label, MISSING)
@@ -580,6 +610,18 @@ def plan_update(tid: str, entry: Doc, source: Doc, source_at: tuple[str, str], r
         n = sum(1 for scene in rooms.values() for e in entities(scene) if e.get("prefab_id") == other)
         plan.inheritors.append((other, n))
     return plan
+
+
+def _behaviour(label: str) -> str:
+    """The behaviour a setting is of (``Health`` of ``+Health`` and ``Health.max_hp``); a field of the object: itself."""
+    return label.lstrip("+").partition(".")[0]
+
+
+def _own_behaviours(found: Iterable[Setting], was: Mapping[str, Any], have: Mapping[str, Any]) -> set[str]:
+    """The behaviours that come or go as a whole, where a copy (``have``) has something of its own in them that the template hadn't (``was``):
+    it keeps all of it. (Its health taken away, its own number left behind, would be no health of its own.)"""
+    return {name for name in (s.label[1:] for s in found if s.label.startswith("+"))
+            if any(_behaviour(k) == name and not _same(have.get(k, MISSING), was.get(k, MISSING)) for k in {*have, *was} if "." in k or k == f"+{name}")}
 
 
 def _own_value(entity: Doc, label: str) -> Any:
@@ -602,11 +644,11 @@ def _room_differences(old: Doc, new: Doc) -> list[tuple[str, Any, Any]]:
 def template_entity_after(entry: Doc, plan: Plan) -> Doc:
     """The template's object with the plan's settings taken (everything else of it, and of the entry, as it is)."""
     entity = copy.deepcopy(_entity(entry, plan.template))
-    apply_settings(entity, [(s.label, s.new) for s in plan.settings])
+    apply_settings(entity, [(s.label, s.new) for s in plan.settings], plan.names)
     return entity
 
 
-def _apply_to_scene(scene: Doc, spots: list[Spot]) -> Doc:
+def _apply_to_scene(scene: Doc, spots: list[Spot], names: Collection[str] = ()) -> Doc:
     """``scene`` with the plan's changes made on its copies (nothing else of it changes)."""
     out = copy.deepcopy(scene)
     by_id: dict[str, list[Spot]] = {}
@@ -615,7 +657,7 @@ def _apply_to_scene(scene: Doc, spots: list[Spot]) -> Doc:
     for entity in entities(out):
         mine = by_id.get(str(entity.get("id")))
         if mine:
-            apply_settings(entity, [(s.setting, s.new) for s in mine])
+            apply_settings(entity, [(s.setting, s.new) for s in mine], names)
     return out
 
 
@@ -668,7 +710,8 @@ def template_summary(before: Doc, after: Doc, rooms_before: Mapping[str, Doc], r
     for tid, entry in new.items():
         if tid not in old or not isinstance(entry.get("entity"), dict) or not isinstance(old[tid].get("entity"), dict):
             continue
-        settings = differences(old[tid]["entity"], entry["entity"])
+        names = _names_of(tid, old[tid], [*rooms_before.values(), *rooms_after.values()])
+        settings = differences(old[tid]["entity"], entry["entity"], names)
         if not settings:
             continue
         title = str(entry.get("display_name") or tid)
@@ -683,7 +726,8 @@ def template_summary(before: Doc, after: Doc, rooms_before: Mapping[str, Doc], r
                     continue
                 before_e = was[entity.get("id")]
                 name = str(entity.get("name") or entity.get("id"))
-                a_have, b_have = settings_of(before_e), settings_of(entity)
+                a_have, b_have = settings_of(before_e, names=names), settings_of(entity, names=names)
+                own = set() if tied else _own_behaviours(settings, settings_of(old[tid]["entity"], names=names), a_have)
                 moves: list[tuple[str, Any, Any]] = []
                 for s in settings:
                     if tied:
@@ -699,12 +743,12 @@ def template_summary(before: Doc, after: Doc, rooms_before: Mapping[str, Doc], r
                     was_v, now_v = a_have.get(s.label, MISSING), b_have.get(s.label, MISSING)
                     if not _same(was_v, now_v):
                         moves.append((s.label, was_v, now_v))
-                    elif not _same(now_v, s.new) and not _same(was_v, s.old):
+                    elif not _same(now_v, s.new) and (not _same(was_v, s.old) or _behaviour(s.label) in own):
                         keeps.append(f"{label}: '{name}' keeps its own {_friendly(s.label)} ({_show(now_v)}) instead of {_show(s.new)}")
                         n_keep.add((key, entity.get("id")))
                 if moves:
                     rebuilt = copy.deepcopy(before_e)
-                    apply_settings(rebuilt, [(k, b) for k, _a, b in moves])
+                    apply_settings(rebuilt, [(k, b) for k, _a, b in moves], names)
                     if _same(rebuilt, entity):  # (these lines say all of it: the generic ones would repeat them)
                         explained.add((key, entity.get("id")))
                     changed += [f"{label}: '{name}' (made from '{title}') {_friendly(k)}: {_show(a)} -> {_show(b)}"

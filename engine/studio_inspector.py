@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from engine.studio_items import ItemForms
     from engine.studio_project import Project
     from engine.studio_quests import QuestForms
+    from engine.studio_templates import TemplateForms
 
 TABS = (("look", "Look"), ("animation", "Animation"), ("collision", "Collision"),
         ("dialogue", "Dialogue"), ("conditions", "Conditions"), ("behaviours", "Behaviours"))
@@ -152,7 +153,7 @@ def _on_screen(widget: Any) -> bool:
 
 
 # Panels whose pictures (``_thumbs``) are drawn: the inspector, the picture picker and the 3D model panels.
-_PICTURE_PANELS = ("inspect", "pick_image", "pick_item", "item", "structures", "import_model", "reimport_model")
+_PICTURE_PANELS = ("inspect", "pick_image", "pick_item", "item", "template_pick", "template_all", "structures", "import_model", "reimport_model")
 
 
 def _short(text: str, limit: int) -> str:
@@ -168,6 +169,7 @@ class InspectorMixin:
         ai: StudioAIHost
         item_forms: ItemForms
         quest_forms: QuestForms
+        template_forms: TemplateForms
         expanded: str | None
         mouse: tuple[float, float]
         _images: dict[str, Any]
@@ -277,6 +279,7 @@ class InspectorMixin:
         rows.add(self._field(str(entity.get("name") or ""), lambda v: self._rename(target, v),
                              width=width, key="name"))
         rows.add(self._label(f"Position  {entity.get('x', 0):.0f}, {entity.get('y', 0):.0f}", color=C_MUTED, size=10))
+        self.template_forms.object_row(rows, entity, width)
         if self.project.is_shared_player(target):
             rows.add(self._label("The game's player: picture, size, collision and behaviours are the same in every "
                                  "room. Only where it starts belongs to this room.", color=C_OK, size=9, width=width))
