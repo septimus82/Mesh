@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import time
 from typing import TYPE_CHECKING, Any
 
 from engine.behaviours.base import Behaviour, ParamDef
@@ -58,10 +57,11 @@ class RangedAttackAI(Behaviour):
         self.attack_range = float(config.get("attack_range", 200.0))
         self.attack_cooldown = float(config.get("attack_cooldown", 2.0))
         self.projectile_speed = float(config.get("projectile_speed", 300.0))
-        self.last_attack_time = 0.0
+        self._since_attack = math.inf  # seconds of the game's time (none pass while it is paused); none yet: it may shoot at once
         self.player: object | None = None
 
     def update(self, dt: float) -> None:
+        self._since_attack += dt
         if not self.player:
             self.player = self._find_player()
             if not self.player:
@@ -72,11 +72,9 @@ class RangedAttackAI(Behaviour):
         dy = self._sprite_y(self.player) - self._sprite_y(self.entity)
         dist_sq = dx * dx + dy * dy
 
-        if dist_sq <= self.attack_range * self.attack_range:
-            current_time = time.time()
-            if current_time - self.last_attack_time >= self.attack_cooldown:
-                self._attack(dx, dy)
-                self.last_attack_time = current_time
+        if dist_sq <= self.attack_range * self.attack_range and self._since_attack >= self.attack_cooldown:
+            self._attack(dx, dy)
+            self._since_attack = 0.0
 
     def _find_player(self) -> object | None:
         finder = getattr(self.window.scene_controller, "_find_player_sprite", None)
