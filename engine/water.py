@@ -240,16 +240,10 @@ def _radius(c0: float, amp: tuple[float, ...], phase: tuple[float, ...], th: flo
     return c0 + sum(a * math.cos((k + 2) * th + p) for k, (a, p) in enumerate(zip(amp, phase)))
 
 
-@functools.lru_cache(maxsize=256)
-def _turn(rotation: float) -> tuple[float, float]:
-    """The cosine and sine of a rotation (degrees): worked out once, not for every point asked about."""
-    a = math.radians(rotation)
-    return math.cos(a), math.sin(a)
-
-
 def _local(water: Water, centre: tuple[float, float], point: tuple[float, float]) -> tuple[float, float]:
     """``point`` (px) in the water's own frame: about its centre, its rotation undone."""
-    cos, sin = _turn(water.rotation)
+    a = math.radians(water.rotation)
+    cos, sin = (1.0, 0.0) if a == 0.0 else (math.cos(a), math.sin(a))  # (an unturned water: what cos and sin of 0 are, to the bit)
     dx, dy = point[0] - centre[0], point[1] - centre[1]
     return dx * cos + dy * sin, -dx * sin + dy * cos
 
