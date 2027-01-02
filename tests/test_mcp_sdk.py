@@ -209,6 +209,38 @@ def test_round_trip_of_a_picture_reaches_the_client_as_an_image(monkeypatch: pyt
     assert json.loads(words.text) == {"ok": True, "size": [1, 1], "room": "Shop", "at": "door"} and image.type == "image"
 
 
+@pytest.mark.filterwarnings("ignore:Field 'lifespan' has an incomplete definition")  # (the oldest SDK's own settings)
+def test_round_trip_of_an_action_with_look_has_the_picture_and_one_without_is_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    if not server.HAS_MCP:
+        if os.environ.get("MESH_REQUIRE_MCP") == "1":
+            pytest.fail(server.SDK_PROBLEM)
+        pytest.skip("optional mcp SDK not installed")
+
+    def debug_play_action(action: str, look: bool = False) -> dict[str, Any]:
+        return {"ok": True, "action": {"action": action},
+                **({"look": {"size": [1, 1]}, "picture": {"mime_type": "image/png", "data": "iVBORw0KGgo="}} if look else {})}
+
+    monkeypatch.setattr(server.tools, "debug_play_action", debug_play_action)
+    built = server.build_server()
+    plain = server.FastMCP("plain")
+    plain.tool()(debug_play_action)
+
+    def call(at: Any, **arguments: Any) -> tuple[list[dict[str, Any]], Any]:
+        answer = asyncio.run(at.call_tool("debug_play_action", arguments))
+        content = getattr(answer, "content", answer[0] if isinstance(answer, tuple) else answer)
+        structured = answer[1] if isinstance(answer, tuple) else getattr(answer, "structuredContent", getattr(answer, "structured_content", None))
+        return [part.model_dump(by_alias=True) for part in content], structured
+
+    def listed(at: Any) -> dict[str, Any]:
+        return next(t.model_dump(by_alias=True) for t in asyncio.run(at.list_tools()) if t.name == "debug_play_action")
+
+    assert call(built, action="wait") == call(plain, action="wait") and listed(built) == listed(plain)
+    (words, image), structured = call(built, action="wait", look=True)
+    want = {"ok": True, "action": {"action": "wait"}, "look": {"size": [1, 1]}}
+    assert json.loads(words["text"]) == want == structured
+    assert (image["type"], image["mimeType"], image["data"]) == ("image", "image/png", "iVBORw0KGgo=")
+
+
 def test_round_trip_with_the_real_sdk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The configured command, started as a client starts it: list its tools, call one that only reads."""
     if not server.HAS_MCP:

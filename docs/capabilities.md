@@ -10,6 +10,9 @@ How to turn things on:
 - **Studio:** Mesh Studio (`mesh edit`), the editor. Panels named below.
 - **Look at the running game:** the MCP tool `debug_look` gives an AI a picture of Studio's play-test as the player sees it, 2D
   or HD-2D, with each object's id and box in it ([mcp_server.md](mcp_server.md)).
+- **Let an AI play-test:** the MCP tool `debug_play_action` plays Studio's play-test with the player's controls. With `hold` a
+  play-test the AI started stands still while it thinks, `until` ends an action when someone is hit, a conversation opens or a
+  room changes, and `look` adds the picture. Any key of the person's lets the game run on ([ai_playtesting.md](ai_playtesting.md)).
 - **Look at a room being built:** `look_at_room` shows a room as it is being edited in Studio, unsaved changes included,
   through the game's camera at the player's start, an object, a structure or a spot; the same room gives the same picture.
   The person can turn both off for a project (Studio's AI panel, `ai_pictures` in `config.json`); the words still work.
@@ -62,7 +65,9 @@ without a line here.
   (`id`, `to`) and `structure_move_finished` (`id`, `at`: "home", "moved" or "place") go to the event bus, one pair for each
   movement (finished is sent a frame after it is there, late while somebody is in the way, and not at all when the room is
   left meanwhile); a cutscene can `wait` the move's seconds. Away from its place a structure is drawn on its own (a few draw
-  calls: keep the number that stay moved small), at its place it is batched with the rest. Limits: no turning and nobody is
+  calls: keep the number that stay moved small), at its place it is batched with the rest; starting and stopping cost
+  nothing, by a flag or a call. (`show_when` does: the first time each mix of shown and hidden structures comes up, the
+  room's batches are made again, about a quarter of a second with a hundred structures; change it behind a fade.) Limits: no turning and nobody is
   carried (a lift or cart under someone holds once it has risen a step, so it never carries them off); a solid floor stays solid down to the ground
   when it rises (use an open deck, kind floor); a lamp (an entry of the scene's `lights`) never moves with it: a lantern that rises leaves its light where it was, and a lamp post's own lantern still lets its light out while it is drawn on its own; two structures pass through each
   other; not run online (a shared room with a `move` is refused); no Studio form yet; a malformed `move` fails the room's 3D like `show_when`.

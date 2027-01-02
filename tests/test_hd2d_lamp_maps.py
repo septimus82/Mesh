@@ -103,17 +103,20 @@ class Street:
         hd._parts = {("cart", 0): _Geometry("cart", self.ctx)}
         hd._material_texture = lambda *_a: None
         hd._build_structures = self.batches
+        hd.static, hd.static_spans, hd.standing, hd._left_out = [], {}, None, {}
         hd.precipitation = SimpleNamespace(invalidate=lambda: None)
         hd.lighting = L.Lighting(self.ctx, None, self.settings, (0.0, -10.0, 0.0), (80.0, 10.0, 5.0))
         self.hd = hd
+        self.batches(frozenset())
         hd.set_live_ids(["cart"])
         self.first = self.frame()
 
-    def batches(self, skip: set[str]) -> None:
-        """A batch per house, as a street of different ones is (the kit's materials would do; no pictures here)."""
+    def batches(self, skip: frozenset[str]) -> None:
+        """A batch per house, as a street of different ones is (the kit's materials would do; no pictures here). The cart
+        is live throughout: in a batch its indices would be 0."""
         hd = self.hd
         for st in self.settings.structures:
-            if st.id not in skip:
+            if st.id not in skip and st.id != "cart":
                 hd.static.append((_Geometry(st.id, self.ctx), None, R.IDENTITY))
                 hd.static_spans[id(hd.static[-1])] = [(st.id, 0, 6)]
 
@@ -182,6 +185,17 @@ def test_a_structure_no_longer_moved_by_hand_is_drawn_again_where_it_was_too() -
     street.cart(14.0)
     street.hd.set_live_ids(["house"])  # (the cart back in the batches, where the room has it: far from both lamps)
     assert street.hd.lighting._stale_faces == {(0, FACES["east"])}
+
+
+def test_a_structure_given_back_while_it_is_away_casts_its_shadow_at_its_place_again() -> None:
+    street = Street()
+    street.hd._parts["west_house", 0] = _Geometry("west_house", street.ctx)
+    street.hd.set_live_ids(["west_house"])
+    street.hd.set_live("west_house", 35 * PX, 0.0, 0.0, 0.0, 1.0)  # (out of both lamps' reach)
+    street.frame()
+    assert street.frame() == {}
+    street.hd.set_live_ids([])
+    assert street.hd.lighting._stale_faces == {cell for cell, names in street.first.items() if "west_house" in names}
 
 
 def test_a_model_being_placed_draws_only_the_lamps_that_reach_it() -> None:
