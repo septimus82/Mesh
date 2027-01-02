@@ -256,7 +256,12 @@ class InspectorMixin:
     def _rename(self, target: str, name: str) -> None:
         """The name box: what uses the old name keeps it (``Project.rename_users``), and it says so."""
         self.project.take_notices()
-        if self._edit(lambda s: ops.rename_entity(s, target, name, self.project.rename_users(s, target, name)), "Renamed."):
+        try:
+            used = self.project.rename_users(self.project.scene(), target, name)  # (worked out before the edit: it is handed in)
+        except ops.OpError as err:
+            self._say(str(err), ok=False)
+            return
+        if self._edit(lambda s: ops.rename_entity(s, target, name, used), "Renamed."):
             said = " ".join(dict.fromkeys(self.project.take_notices()))
             if said:
                 self._say(f"Renamed. {said}")
