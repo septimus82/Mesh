@@ -354,6 +354,7 @@ without a line here.
 
 - **Combat** - `Combat`, `Health`, `Hitbox`, `DamageOnTouch`, `Projectile`, `Shooter`, `EnemyAI`, `RangedEnemyAI`,
   `RangedAttackAI`, `DropTable`, `GrantExperience`, `OfferPerkChoice`, `EncounterCleared`.
+  `RangedAttackAI` shoots through a `Shooter` on the same object (its projectile, damage, range and cooldown; each event once); without one it only announces the shot.
   A new project's player has `Health` (30 of 30, shown as a health bar; the bar, the level and the experience bar are hidden during a monster battle; defeat is the
   game-over screen unless `defeat_mode` says respawn). `DamageOnTouch`'s `target_name` and `Collectible`'s
   `collect_by_name` (both default `player`): "player" in any case means whoever is the player (`engine/player_identity.py`),

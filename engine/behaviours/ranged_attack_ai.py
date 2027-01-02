@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
+from engine.behaviours.auto_attack import behaviour_named
 from engine.behaviours.base import Behaviour, ParamDef
 from engine.behaviours.registry import register_behaviour
 from engine.combat_constants import (
@@ -21,7 +22,11 @@ if TYPE_CHECKING:
 
 @register_behaviour(
     "RangedAttackAI",
-    description="Attacks the player from a distance.",
+    description=(
+        "Attacks the player from a distance. With a Shooter on the same object it fires that Shooter's projectile "
+        "(its damage, speed, range and own cooldown apply; projectile_speed here is not used). "
+        "Without a Shooter it only announces the shot (events projectile_fired and combat_attack) and nothing flies."
+    ),
     config_fields=[
         {
             "name": "attack_range",
@@ -37,7 +42,7 @@ if TYPE_CHECKING:
         },
         {
             "name": "projectile_speed",
-            "description": "Speed of the projectile",
+            "description": "Speed named in the announcement (a Shooter on the object sets the real one)",
             "type": "float",
             "default": 300.0,
         },
@@ -49,7 +54,7 @@ class RangedAttackAI(Behaviour):
     PARAM_DEFS = {
         "attack_range": ParamDef(float, default=200.0, description="Maximum distance to attack from"),
         "attack_cooldown": ParamDef(float, default=2.0, description="Time between attacks in seconds"),
-        "projectile_speed": ParamDef(float, default=300.0, description="Speed of the projectile"),
+        "projectile_speed": ParamDef(float, default=300.0, description="Speed named in the announcement (a Shooter on the object sets the real one)"),
     }
 
     def __init__(self, entity: "Sprite", window: BehaviourWindow, **config: Any) -> None:
@@ -73,8 +78,8 @@ class RangedAttackAI(Behaviour):
         dist_sq = dx * dx + dy * dy
 
         if dist_sq <= self.attack_range * self.attack_range and self._since_attack >= self.attack_cooldown:
-            self._attack(dx, dy)
-            self._since_attack = 0.0
+            if self._attack(dx, dy):
+                self._since_attack = 0.0
 
     def _find_player(self) -> object | None:
         finder = getattr(self.window.scene_controller, "_find_player_sprite", None)
@@ -103,7 +108,10 @@ class RangedAttackAI(Behaviour):
                     return name
         return "<unnamed>"
 
-    def _attack(self, dx: float, dy: float) -> None:
+    def _attack(self, dx: float, dy: float) -> bool:
+        shooter = behaviour_named(self.entity, "Shooter")
+        if shooter is not None:  # the Shooter fires, and sends both events itself
+            return bool(shooter.shoot_at(self._sprite_x(self.player), self._sprite_y(self.player)))
         # Normalize direction
         dist = math.sqrt(dx * dx + dy * dy)
         if dist > 0:
@@ -139,4 +147,4 @@ class RangedAttackAI(Behaviour):
             source_entity_id=str(getattr(self.entity, "mesh_id", "") or ""),
             source_behaviour="RangedAttackAI",
         )
-
+        return True
