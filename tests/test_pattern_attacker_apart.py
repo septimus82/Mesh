@@ -14,8 +14,6 @@ import pytest
 from engine.behaviours.pattern_attacker import PatternAttacker
 from tests.test_pattern_attacker_pack import Room
 
-pytestmark = pytest.mark.fast
-
 PX = 32.0
 BITE = {"name": "bite", "windup_s": 0.3, "recovery_s": 0.4, "damage": 1.0, "start_range": 1.0,
         "area": {"shape": "circle", "reach": 1.0, "radius": 0.75}}
@@ -129,7 +127,11 @@ def _hits(run: Run) -> int:
     return sum(run.hits.values())
 
 
-@pytest.mark.parametrize(("name", "n", "walls"), [("bunch", 5, ()), ("open", 12, ()), ("corridor", 5, _CORRIDOR)])
+@pytest.mark.parametrize(("name", "n", "walls"), [
+    pytest.param("bunch", 5, (), marks=pytest.mark.fast),
+    pytest.param("open", 12, (), marks=pytest.mark.integration),  # (a dozen enemies: 1 s)
+    pytest.param("corridor", 5, _CORRIDOR, marks=pytest.mark.integration),
+])
 def test_nobody_is_cut_and_the_hits_stay_as_without_it(name: str, n: int, walls: tuple[Wall, ...], monkeypatch: pytest.MonkeyPatch) -> None:
     for seed in range(3):
         starts = {"bunch": _bunch, "open": _open, "corridor": _line}[name](n, seed)
@@ -146,7 +148,8 @@ def test_nobody_is_cut_and_the_hits_stay_as_without_it(name: str, n: int, walls:
             assert after.covered * 4 < before.covered, f"covered {before.covered} -> {after.covered} (frames x pairs)"
 
 
-@pytest.mark.parametrize("fps", [20, 60, 144])
+@pytest.mark.parametrize("fps", [pytest.param(20, marks=pytest.mark.fast), pytest.param(60, marks=pytest.mark.integration),
+                                 pytest.param(144, marks=pytest.mark.integration)])
 def test_it_never_shakes_at_any_frame_rate(fps: int, monkeypatch: pytest.MonkeyPatch) -> None:
     for starts, walls in ((_bunch(5, 1), ()), (_line(5, 1), _CORRIDOR), (_line(12, 2), _CORRIDOR)):
         run = _simulate(starts, walls=walls, fps=fps, monkeypatch=monkeypatch)
@@ -154,6 +157,7 @@ def test_it_never_shakes_at_any_frame_rate(fps: int, monkeypatch: pytest.MonkeyP
         monkeypatch.undo()
 
 
+@pytest.mark.integration  # (random rooms of many enemies: 1 s)
 def test_walls_and_the_leash_hold_in_random_rooms(monkeypatch: pytest.MonkeyPatch) -> None:
     gained = [0, 0]
     for seed in range(12):
@@ -175,6 +179,7 @@ def test_walls_and_the_leash_hold_in_random_rooms(monkeypatch: pytest.MonkeyPatc
     assert gained[1] <= gained[0], "and it never covers more"
 
 
+@pytest.mark.fast
 def test_a_blow_with_travel_and_the_pack_rules_are_as_without_it(monkeypatch: pytest.MonkeyPatch) -> None:
     lunge = {**BITE, "name": "leap", "start_range": 3.0, "telegraph": True, "lock_s": 0.15, "active_s": 0.05,
              "area": {"shape": "circle", "reach": 2.0, "radius": 0.75}, "travel": {"distance": 2.0, "short": 0.2}}
@@ -189,6 +194,7 @@ def test_a_blow_with_travel_and_the_pack_rules_are_as_without_it(monkeypatch: py
     assert _hits(after) == _hits(before)
 
 
+@pytest.mark.fast
 def test_the_target_is_never_a_mate_so_a_brawl_still_reaches(monkeypatch: pytest.MonkeyPatch) -> None:
     """Enemies whose tag is their own ``target_tag`` (a brawl) hit each other as without it, however bodies are sized."""
     seen = []
@@ -213,6 +219,7 @@ def test_the_target_is_never_a_mate_so_a_brawl_still_reaches(monkeypatch: pytest
 NARROW = {**BITE, "start_range": 1.4, "area": {"shape": "circle", "reach": 1.0, "radius": 0.3}}
 
 
+@pytest.mark.fast
 def test_a_step_is_taken_only_where_the_blow_still_hits(monkeypatch: pytest.MonkeyPatch) -> None:
     """A narrow blow hits from a few spots only: the step stops where the next would miss, so hits stay as they were."""
     for seed in range(3):
@@ -222,6 +229,7 @@ def test_a_step_is_taken_only_where_the_blow_still_hits(monkeypatch: pytest.Monk
         after = _simulate(starts, patterns=(NARROW,), monkeypatch=monkeypatch)
         monkeypatch.undo()
         assert abs(_hits(after) - _hits(before)) <= 0.1 * _hits(before) and set(after.hits) == set(before.hits)
+@pytest.mark.fast
 def test_a_step_never_takes_it_past_its_leash() -> None:
     """Covered by a mate it would step; with its leash used up it stands, and the speed reported is nothing."""
     for leash, moves in ((2000.0, True), (0.01, False)):
@@ -234,6 +242,7 @@ def test_a_step_never_takes_it_past_its_leash() -> None:
         assert (velocity != (0.0, 0.0)) is moves and ((late.entity.center_x, late.entity.center_y) != before) is moves
 
 
+@pytest.mark.fast
 def test_in_hd2d_a_step_never_leaves_the_floor(monkeypatch: pytest.MonkeyPatch) -> None:
     """On the edge of the ground, covered by a mate, an enemy whose way round the target leads off the floor stands."""
     from engine.behaviours.auto_attack import centre_m
@@ -284,6 +293,7 @@ def _covered(*, b_x: float = 40.0, width: float = 32.0, side: int = 1) -> tuple[
     return room, a, b
 
 
+@pytest.mark.fast
 def test_it_reports_the_speed_it_really_moved(monkeypatch: pytest.MonkeyPatch) -> None:
     room, _a, b = _covered()
 
@@ -297,6 +307,7 @@ def test_it_reports_the_speed_it_really_moved(monkeypatch: pytest.MonkeyPatch) -
     assert math.hypot(vx, vy) == pytest.approx(moved, rel=1e-6) and math.hypot(vx, vy) == pytest.approx(0.99 * 96.0, rel=0.01)
 
 
+@pytest.mark.fast
 def test_the_target_itself_is_never_a_mate() -> None:
     """Brawl: B's target is A, its own tag; wide bodies overlap, and it does not step away from the one it is after."""
     room, a, b = _covered(width=80.0)
@@ -305,6 +316,7 @@ def test_the_target_itself_is_never_a_mate() -> None:
     assert b._apart(1 / 60) == (0.0, 0.0) and b.entity.center_x == 40.0
 
 
+@pytest.mark.fast
 def test_only_a_mate_of_its_own_tag_pushes_and_only_a_living_one() -> None:
     for change, steps in ((lambda a: None, True), (lambda a: setattr(a.entity, "mesh_tag", "other"), False),
                           (lambda a: setattr(a.entity, "visible", False), False)):
@@ -313,6 +325,7 @@ def test_only_a_mate_of_its_own_tag_pushes_and_only_a_living_one() -> None:
         assert (b._apart(1 / 60) != (0.0, 0.0)) is steps
 
 
+@pytest.mark.fast
 def test_a_mate_on_another_level_does_not_push() -> None:
     room, a, b = _covered()
     a.entity.mesh_entity_data = {"elevation": 100.0}
@@ -324,6 +337,7 @@ def test_a_mate_on_another_level_does_not_push() -> None:
         assert b._apart(1 / 60) == (0.0, 0.0)
 
 
+@pytest.mark.fast
 def test_a_stunned_enemy_does_not_slide_but_one_resting_after_its_own_blow_does() -> None:
     room, a, b = _covered()
     b.resting.start(44)  # (the game stuns by starting ``resting``: it was not its own rest)
@@ -335,6 +349,7 @@ def test_a_stunned_enemy_does_not_slide_but_one_resting_after_its_own_blow_does(
     assert b._apart(1 / 60) == (0.0, 0.0)
 
 
+@pytest.mark.fast
 def test_it_does_not_step_where_it_would_lose_sight_of_its_target() -> None:
     steps = {}
     for blocker in (False, True):
@@ -348,6 +363,7 @@ def test_it_does_not_step_where_it_would_lose_sight_of_its_target() -> None:
     assert steps[False][0] and not steps[True][0] and steps[True][1:] == (40.0, 0.0), "it goes back to where it saw"
 
 
+@pytest.mark.fast
 def test_a_step_stopped_short_is_undone_whatever_the_mover_says() -> None:
     room, a, b = _covered()
     first = [True]  # (the step is cut short; the way back is free)
@@ -361,6 +377,7 @@ def test_a_step_stopped_short_is_undone_whatever_the_mover_says() -> None:
     assert (b.entity.center_x, b.entity.center_y) == pytest.approx((40.0, 0.0), abs=1e-9)
 
 
+@pytest.mark.fast
 def test_once_stepping_it_goes_on_until_a_fifth_is_covered_and_faces_its_target() -> None:
     room, a, b = _covered()
     a.entity.center_x = 40.0 - 20.0  # (a 20 px wide gap: 37 % covered, between a fifth and a half)
@@ -372,6 +389,7 @@ def test_once_stepping_it_goes_on_until_a_fifth_is_covered_and_faces_its_target(
     assert b._apart(1 / 60) == (0.0, 0.0) and b.facing == "left" and not b._stepping
 
 
+@pytest.mark.fast
 def test_only_bodies_near_enough_are_looked_at(monkeypatch: pytest.MonkeyPatch) -> None:
     import engine.behaviours.pattern_attacker as pa
 
@@ -392,6 +410,7 @@ def test_only_bodies_near_enough_are_looked_at(monkeypatch: pytest.MonkeyPatch) 
     assert len(calls) <= 6, f"{len(calls)} bodies measured"
 
 
+@pytest.mark.fast
 def test_it_looks_round_once_a_tick_but_steps_every_frame(monkeypatch: pytest.MonkeyPatch) -> None:
     import engine.behaviours.pattern_attacker as pa
 
@@ -414,6 +433,7 @@ def test_it_looks_round_once_a_tick_but_steps_every_frame(monkeypatch: pytest.Mo
     assert len(calls) > first, "the next tick: looked at again"
 
 
+@pytest.mark.fast
 def test_an_undone_step_puts_it_back_exactly_even_if_the_mover_throws_it_on_the_way_back() -> None:
     """The room's 2D mover pushes a body out of a wall it touches: asked to go back 0.05 m, a body went 0.38 m on."""
     room, a, b = _covered()
@@ -429,6 +449,7 @@ def test_an_undone_step_puts_it_back_exactly_even_if_the_mover_throws_it_on_the_
     assert (b.entity.center_x, b.entity.center_y) == (40.0, 0.0)
 
 
+@pytest.mark.fast
 def test_the_own_rest_runs_down_with_resting_and_starts_with_its_own_blow() -> None:
     room, a, b = _covered()
     seen = set()

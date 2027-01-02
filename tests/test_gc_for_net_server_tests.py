@@ -9,14 +9,13 @@ import pytest
 
 from tests.net_gc import is_net_test_module, server_safe_gc
 
-pytestmark = pytest.mark.fast
-
 
 def _seen_by_collections(thing: object) -> bool:
     """Whether a full collection would look at ``thing`` (frozen objects are left out of ``gc.get_objects``)."""
     return any(o is thing for o in gc.get_objects())
 
 
+@pytest.mark.integration  # (a full collection of the whole test heap: 2 s)
 def test_it_freezes_what_exists_and_always_unfreezes_also_when_the_test_fails() -> None:
     sentinel = [object()]  # (made before: what a session already holds)
     assert _seen_by_collections(sentinel)
@@ -28,6 +27,7 @@ def test_it_freezes_what_exists_and_always_unfreezes_also_when_the_test_fails() 
     assert _seen_by_collections(sentinel)
 
 
+@pytest.mark.fast
 def test_nested_uses_share_the_outer_freeze() -> None:
     sentinel = [object()]
     with server_safe_gc():
@@ -37,11 +37,13 @@ def test_nested_uses_share_the_outer_freeze() -> None:
     assert _seen_by_collections(sentinel)
 
 
+@pytest.mark.fast
 def test_the_modules_that_host_a_server_are_the_ones_it_applies_to() -> None:
     assert is_net_test_module("tests.test_mesh_net_hd2d_gpu") and is_net_test_module("tests.test_net_delay_proxy")
     assert not is_net_test_module("tests.test_dialogue_items")
 
 
+@pytest.mark.fast
 def test_a_forced_full_collection_while_a_server_runs_looks_at_almost_nothing() -> None:
     """The count a full collection looks at, not seconds: with a big heap in the process, it is the heap's size without
     the helper and a few objects with it."""

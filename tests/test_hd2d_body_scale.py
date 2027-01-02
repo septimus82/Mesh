@@ -32,13 +32,13 @@ from engine.project_scaffold import create_project
 from engine.scene_loader import environment_problems
 from engine.studio_project import Project
 
-pytestmark = pytest.mark.fast
-
 P = 32.0
 FEET = (0.3, 0.19)  # half a character's feet box (m)
 BIG = 1.65
 # elevations (px) a platform stands at: none, a few off any tidy number, and some high ones
 ELEVATIONS = [0.0, 3.2, 17.0, 33.333, 64.0, 100.1, 255.777, 480.0]
+# (the first two heights of each family in the fast lane, the others in CI's shards)
+_HEIGHTS = [pytest.param(e, marks=pytest.mark.fast if i < 2 else pytest.mark.integration) for i, e in enumerate(ELEVATIONS)]
 
 
 def f32(value: float) -> float:
@@ -73,6 +73,7 @@ def stands(world: World, x: float, y: float, z: float) -> tuple[float, str] | No
 # ---------------------------------------------------------------------------------------------- the setting
 
 
+@pytest.mark.fast
 def test_the_size_is_one_by_default_and_a_world_asks_its_own() -> None:
     plain = World(parse_hd2d({"ground": {"from": [0, 0], "to": [64, 64]}}), {})
     assert (plain.scale, plain.step, plain.body, plain.deep) == (1.0, STEP, BODY, DEEP)
@@ -84,6 +85,7 @@ def test_the_size_is_one_by_default_and_a_world_asks_its_own() -> None:
     assert plain.collision_digest() != big.collision_digest(), "a client and a server of another size never match"
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("bad", [0.4999, 3.0001, 0, -1, "2", True, None, float("nan"), float("inf"), [1.0]])
 def test_a_bad_size_is_refused_by_the_room_check_and_plays_as_one_with_its_reason(bad: Any) -> None:
     with pytest.raises(Hd2dSettingsError, match="body_scale"):
@@ -95,6 +97,7 @@ def test_a_bad_size_is_refused_by_the_room_check_and_plays_as_one_with_its_reaso
     assert not environment_problems({**scene, "settings": {**scene["settings"], "hd2d": {"body_scale": 1.65}}})
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("good", [0.5, 1, 1.65, 3, 3.0])
 def test_a_size_from_half_to_three_is_read(good: float) -> None:
     parsed = parse_hd2d({"body_scale": good})
@@ -104,7 +107,7 @@ def test_a_size_from_half_to_three_is_read(good: float) -> None:
 # ---------------------------------------------------------------------------------------------- the metres
 
 
-@pytest.mark.parametrize("e", ELEVATIONS)
+@pytest.mark.parametrize("e", _HEIGHTS)
 def test_a_step_of_0_5775_is_climbed_at_1_65_and_a_ledge_a_hair_over_it_is_not(e: float) -> None:
     """0.5775 m from the platform a character stands on to the next, at many elevations."""
     up = round(e + 0.5775 * P, 3)
@@ -120,6 +123,7 @@ def test_a_step_of_0_5775_is_climbed_at_1_65_and_a_ledge_a_hair_over_it_is_not(e
     assert stands(down, 6.0, 2.0, up / P) is not None, "and 0.5775 m down"
 
 
+@pytest.mark.fast
 def test_at_one_the_same_step_is_a_ledge_as_before() -> None:
     world = room(1.0, ("a", "solid", 0.0, 0, 0.0), ("b", "solid", 0.0, 128, 0.5775 * P))
     assert stands(world, 6.0, 2.0, 0.0) is None
@@ -127,7 +131,7 @@ def test_at_one_the_same_step_is_a_ledge_as_before() -> None:
     assert stands(ok, 6.0, 2.0, 0.0) is not None
 
 
-@pytest.mark.parametrize("e", ELEVATIONS)
+@pytest.mark.parametrize("e", _HEIGHTS)
 def test_a_deck_exactly_a_body_up_fits_at_1_65_and_one_a_millimetre_lower_does_not(e: float) -> None:
     """A deck 2.475 m over the floor (float32: 2.4749999) is high enough to walk under; one 2.474 m up is not."""
     deck = room(BIG, ("a", "solid", 0.0, 0, e), ("d", "floor", 0.0, 0, round(e + 2.475 * P, 3)))
@@ -136,6 +140,7 @@ def test_a_deck_exactly_a_body_up_fits_at_1_65_and_one_a_millimetre_lower_does_n
     assert stands(low, 2.0, 2.0, e / P) is None, "a millimetre too low"
 
 
+@pytest.mark.fast
 def test_the_rounding_is_what_lets_the_exact_deck_fit() -> None:
     """Without it (a body of exactly 1.65 x 1.5) the same float32 decks are refused by the last digit."""
     refused = 0
@@ -153,7 +158,7 @@ def sprite_at(elevation_px: float) -> Any:
                                              "components": {"collider": {"kind": "box", "w": 32, "h": 32}}})
 
 
-@pytest.mark.parametrize("e", ELEVATIONS)
+@pytest.mark.parametrize("e", _HEIGHTS)
 def test_terraces_exactly_a_body_apart_stay_two_levels_and_one_a_hair_nearer_is_one(e: float) -> None:
     world = room(BIG)
     assert same_level(world, sprite_at(e), sprite_at(round(e + 2.475 * P, 3))) is False, "exactly a body: two levels"
@@ -184,12 +189,14 @@ def wades(world: World) -> bool:
     return stands(world, x, y, floor) is not None
 
 
+@pytest.mark.fast
 def test_a_ford_0_8_m_deep_is_waded_at_1_65_and_not_at_one_and_deeper_than_0_825_still_stops_them() -> None:
     assert wades(ford(BIG, 0.8)) and not wades(ford(1.0, 0.8))
     assert not wades(ford(BIG, 0.95)), "0.95 m is over a third of 2.475 m"
     assert wades(ford(1.0, 0.45)) and ford(1.0, 0.45).deep == DEEP
 
 
+@pytest.mark.fast
 def test_line_of_sight_uses_the_rooms_step() -> None:
     world = room(BIG, ("a", "solid", 0.0, 0, 0.0), ("b", "solid", 0.0, 128, 0.5775 * P))
     assert world.line_clear((2.0, 2.0, 0.0), (6.0, 2.0, 0.5775)), "a line over a 0.5775 m step"
@@ -197,6 +204,7 @@ def test_line_of_sight_uses_the_rooms_step() -> None:
     assert not base.line_clear((2.0, 2.0, 0.0), (6.0, 2.0, 0.5775))
 
 
+@pytest.mark.fast
 def test_a_wall_a_sound_cant_pass_is_a_bodys_height_in_the_room() -> None:
     from engine import sound_occlusion
 
@@ -207,6 +215,7 @@ def test_a_wall_a_sound_cant_pass_is_a_bodys_height_in_the_room() -> None:
     assert sound_occlusion.acoustic_walls(("3d", None, [low, tall])) == [low, tall], "no World: as before"
 
 
+@pytest.mark.fast
 def test_the_minimap_draws_the_walls_in_the_way_of_the_rooms_characters() -> None:
     from engine import minimap
 
@@ -224,6 +233,7 @@ def test_the_minimap_draws_the_walls_in_the_way_of_the_rooms_characters() -> Non
         assert (pixel == minimap.WALL) is drawn, f"scale {scale}"
 
 
+@pytest.mark.fast
 def test_surface_effects_follow_the_rooms_body_and_step() -> None:
     from engine import surface_fx
 
@@ -243,6 +253,7 @@ def solid_at(x_m: float, y_m: float, elevation_m: float, size: float = 32.0) -> 
                                              "components": {"collider": {"kind": "box", "w": size, "h": size}}})
 
 
+@pytest.mark.fast
 def test_melee_line_of_sight_skips_only_the_solids_of_another_level_by_the_rooms_body() -> None:
     from engine.behaviours.auto_attack import line_clear
 
@@ -253,6 +264,7 @@ def test_melee_line_of_sight_skips_only_the_solids_of_another_level_by_the_rooms
         assert line_clear(window, a, b) is clear, f"scale {scale}"
 
 
+@pytest.mark.fast
 def test_coins_land_clear_of_the_solids_on_the_rooms_level_by_its_body() -> None:
     import random
 
@@ -277,6 +289,7 @@ def test_coins_land_clear_of_the_solids_on_the_rooms_level_by_its_body() -> None
 # ---------------------------------------------------------------------------------------------- the talk reach
 
 
+@pytest.mark.fast
 def test_the_talk_reach_follows_the_rooms_size_in_one_place() -> None:
     assert reach(None) == 72.0 == DEFAULT_INTERACT_MAX_DIST
     assert reach(room(1.0)) == 72.0
@@ -286,6 +299,7 @@ def test_the_talk_reach_follows_the_rooms_size_in_one_place() -> None:
     assert reach(room(BIG), 100.0) == 100.0 and reach(room(BIG), "90") == 90.0, "a number asked for is kept as it is"
 
 
+@pytest.mark.fast
 def test_a_game_that_set_the_controllers_radius_keeps_it_and_is_never_multiplied() -> None:
     controller = PlayerController.__new__(PlayerController)
     assert controller._interact_reach() is None, "the engine's own: the room's reach"
@@ -304,6 +318,7 @@ def hd2d_room(**extra: Any) -> dict[str, Any]:
                                                       "hd2d": {"ground": {"from": [0, 0], "to": [640, 640]}, **extra}}}
 
 
+@pytest.mark.fast
 def test_set_body_scale_writes_the_key_one_clears_it_and_bad_values_change_nothing() -> None:
     scene = hd2d_room()
     big = ops.set_body_scale(scene, BIG)
@@ -317,6 +332,7 @@ def test_set_body_scale_writes_the_key_one_clears_it_and_bad_values_change_nothi
         ops.set_body_scale({"name": "2d", "entities": [], "settings": {}}, 2)
 
 
+@pytest.mark.fast
 def test_what_a_size_comes_to_in_metres_is_what_the_world_says() -> None:
     info = ops.body_scale_of(hd2d_room(body_scale=BIG))
     assert (info["hd2d"], info["scale"], info["error"]) == (True, BIG, None)
@@ -328,6 +344,7 @@ def test_what_a_size_comes_to_in_metres_is_what_the_world_says() -> None:
     assert ops.body_scale_of({"entities": [], "settings": {}})["hd2d"] is False
 
 
+@pytest.mark.fast
 def test_the_ai_sets_many_rooms_in_one_transaction_one_undo_step(tmp_path: Path) -> None:
     root = tmp_path / "game"
     create_project(root, "Game", template_id="blank")
@@ -381,6 +398,7 @@ def runtime_log(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureF
         logger.removeHandler(caplog.handler)
 
 
+@pytest.mark.fast
 def test_a_saved_player_under_a_deck_now_too_low_is_put_on_free_ground_they_can_walk_away_from() -> None:
     world = under_a_low_deck(BIG)
     hero = player_at(6.0, 2.0)  # under the deck's middle
@@ -394,6 +412,7 @@ def test_a_saved_player_under_a_deck_now_too_low_is_put_on_free_ground_they_can_
     assert world.unstick(hero) == "fits", "and it stays there"
 
 
+@pytest.mark.fast
 def test_a_player_who_fits_is_not_touched_and_neither_is_one_at_size_one() -> None:
     world = under_a_low_deck(BIG)
     hero = player_at(12.0, 2.0, 0.0004)  # beside the deck, a hair off the ground
@@ -405,6 +424,7 @@ def test_a_player_who_fits_is_not_touched_and_neither_is_one_at_size_one() -> No
     assert (one.center_x, one.center_y) == (6.0 * P, 2.0 * P + 18)
 
 
+@pytest.mark.fast
 def test_the_loaded_save_rule_logs_once_moves_only_the_stuck_and_never_at_size_one(runtime_log: pytest.LogCaptureFixture) -> None:
     caplog = runtime_log
     hero = player_at(6.0, 2.0)
@@ -423,6 +443,7 @@ def test_the_loaded_save_rule_logs_once_moves_only_the_stuck_and_never_at_size_o
     assert (inside.center_x, inside.center_y) == (6.0 * P, 2.0 * P + 18) and not caplog.records, "as today"
 
 
+@pytest.mark.fast
 def test_no_free_spot_leaves_the_player_where_they_are_with_a_warning(runtime_log: pytest.LogCaptureFixture) -> None:
     """A ground 3 m square, all of it walled in: nowhere to stand."""
     wall = Collider("w", "wall", [], (0.0, 0.0, 0.0), (3.0, 3.0, 4.0))
@@ -444,6 +465,7 @@ def kerb(scale: float, length: float = 4.0) -> World:
                              "structures": [{"id": "k", "model": "k.glb", "x": 0, "y": 0}]}), {"k.glb": model})
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("length", [2.0, 15.0])
 def test_at_a_size_under_one_a_player_saved_on_a_kerb_is_put_beside_it(length: float) -> None:
     road, hero = kerb(0.5, length), player_at(6.35, 1.0, 0.2)
@@ -458,6 +480,7 @@ def test_at_a_size_under_one_a_player_saved_on_a_kerb_is_put_beside_it(length: f
     assert abs(x - 6.35) <= 1.6 and abs(y - 1.0) <= 1.6, (x, y)
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize("scale", [0.6, 1.0, BIG])
 def test_a_kerb_they_can_step_off_leaves_them_on_it(scale: float) -> None:
     hero = player_at(6.35, 1.0, 0.2)
@@ -466,6 +489,7 @@ def test_a_kerb_they_can_step_off_leaves_them_on_it(scale: float) -> None:
     assert (hero.center_x, hero.center_y, hero.mesh_entity_data) == before
 
 
+@pytest.mark.fast
 def test_at_a_size_under_one_a_rail_they_cant_step_over_keeps_a_loaded_player_in() -> None:
     """0.3 m high round 2.4 x 2.8 m: over their own step (0.175 m), under size 1's."""
     pen = level(0.5, walls=((0.3, 9.8, 10.0, 0.0, 3.0), (0.3, 12.0, 12.2, 0.0, 3.0), (0.3, 9.8, 12.2, 0.0, 0.2),
@@ -475,6 +499,7 @@ def test_at_a_size_under_one_a_rail_they_cant_step_over_keeps_a_loaded_player_in
     assert (hero.center_x, hero.center_y) == (11.0 * P, 1.5 * P + 18)
 
 
+@pytest.mark.fast
 def test_off_a_kerb_goes_by_the_step_of_size_one_and_over_a_rail_by_their_own() -> None:
     """(Both ways a rail is met: standing in it, and stepping over one thinner than the steps between two spots.)"""
     walker = level(0.5, walls=((0.3, 10.0, 10.05, 0.0, 20.0),))
@@ -486,6 +511,7 @@ def test_off_a_kerb_goes_by_the_step_of_size_one_and_over_a_rail_by_their_own() 
     assert walker._walk_clear((9.9, 5.0, 0.0), (10.15, 5.0, 0.0), 0.01, 0.01, []) is True
 
 
+@pytest.mark.fast
 def test_at_a_size_under_one_open_ground_and_a_little_walled_yard_are_no_kerb(runtime_log: pytest.LogCaptureFixture) -> None:
     hero = player_at(12.0, 8.0)
     assert kerb(0.5).unstick(hero) == "fits"
@@ -501,6 +527,7 @@ def test_at_a_size_under_one_open_ground_and_a_little_walled_yard_are_no_kerb(ru
 # ---------------------------------------------------------------------------------------------- Studio
 
 
+@pytest.mark.fast
 def test_studios_character_size_field_shows_the_metres_names_other_rooms_and_is_one_edit(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from engine import studio_hd2d
@@ -549,6 +576,7 @@ def test_studios_character_size_field_shows_the_metres_names_other_rooms_and_is_
     assert fields["body_scale"][1] == "1.65" and said == []
 
 
+@pytest.mark.fast
 def test_the_new_place_is_one_they_can_walk_away_from_not_a_closed_alcove_beside_them() -> None:
     """An alcove, 1 m wide, open to the underside of the deck: the nearest free spot (walkable to) is in it, a pocket they
     would sit in again; the player is put on the open ground a little farther instead."""
@@ -558,7 +586,6 @@ def test_the_new_place_is_one_they_can_walk_away_from_not_a_closed_alcove_beside
     got = rescued(world, hero)
     assert got[0] == "moved" and fits(world, hero)
     assert not (1.8 < got[1] < 3.7 and 1.3 < got[2] < 2.7), f"inside the alcove at ({got[1]:.2f}, {got[2]:.2f})"
-
 
 
 def slab(z: float, x0: float, x1: float, y0: float, y1: float) -> list[Any]:
@@ -597,6 +624,7 @@ def rescued(world: World, hero: Any, *solids: Any) -> tuple[str, float, float, f
 DECK = ((2.0, 4.0, 8.0, 0.0, 4.0),)  # a 2 m deck, x 4..8 m, y 0..4 m
 
 
+@pytest.mark.fast
 def test_the_rescue_never_crosses_a_wall_beside_the_deck() -> None:
     """The reviewer's case: a 4 m wall along y 4.0 to 4.2; the open ground out from under the deck on the player's own side
     is 2.3 m away, the far side of the wall under 1 m."""
@@ -614,6 +642,7 @@ def test_the_rescue_never_crosses_a_wall_beside_the_deck() -> None:
     assert (hero.center_x, hero.center_y) == (6.0 * P, 2.0 * P + 18)
 
 
+@pytest.mark.fast
 def test_a_hall_under_one_deck_leaves_the_player_where_they_are_not_up_on_the_deck() -> None:
     """60 m under one 2 m deck (a roof or an upper floor): the nearest edge is 30 m away; nothing within 10 m."""
     world = level(BIG, decks=((2.0, 0.0, 60.0, 0.0, 20.0),), ground=(2048, 800))
@@ -627,6 +656,7 @@ def corridor(**kw: Any) -> World:
     return level(BIG, decks=((2.0, 4.0, 8.0, 0.0, 4.0),), ground=(1024, 128), **kw)  # a 4 m wide strip, 32 m long
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("barriers", "answer", "side"), [
     ((), "moved", "west"),
     ((bar(3.0, -1.0, 3.6, 5.0),), "moved", "east"),  # a locked door / bars / a person in the way west: the east side
@@ -647,11 +677,13 @@ def test_the_rescue_never_crosses_a_locked_door_bars_or_a_person_in_a_corridor(b
         assert (hero.center_x, hero.center_y) == (6.0 * P, 2.0 * P + 18)
 
 
+@pytest.mark.fast
 def test_a_person_the_player_already_overlaps_is_no_barrier() -> None:
     hero = player_at(6.0, 2.0)
     assert rescued(corridor(), hero, bar(5.5, 1.0, 6.5, 3.0))[0] == "moved"
 
 
+@pytest.mark.fast
 def test_a_low_bridge_beside_them_is_not_stepped_up_onto() -> None:
     """A block 0.5 m high west of the deck is within the 1.65 step (0.5775) of the ground but not within the 0.35 step the
     player had: the player is never put up on it."""
@@ -667,6 +699,7 @@ def test_a_low_bridge_beside_them_is_not_stepped_up_onto() -> None:
     assert got[0] == "moved" and got[3] == 0.0 and not (got[1] < 3.5 and got[2] < 4.2), got
 
 
+@pytest.mark.fast
 def test_a_slope_they_could_walk_is_a_way_out() -> None:
     ramp = Collider("r", "floor", [((0.0, 0.0, 0.0), (3.8, 0.0, 0.3), (3.8, 4.0, 0.3)), ((0.0, 0.0, 0.0), (3.8, 4.0, 0.3), (0.0, 4.0, 0.0))],
                     (0.0, 0.0, 0.0), (3.8, 4.0, 0.3))
@@ -679,6 +712,7 @@ def test_a_slope_they_could_walk_is_a_way_out() -> None:
     assert got[0] == "moved" and got[1] < 3.8 and 0.0 <= got[3] <= 0.31 and fits(world, hero), got
 
 
+@pytest.mark.fast
 def test_the_walk_check_wades_only_what_the_size_it_runs_at_could() -> None:
     """The rescue judges the walk with size 1 (what the player could do when saved): a 0.8 m ford is crossed at 1.65, not at 1."""
     across = ((25.0, 17.0, 0.0), (25.0, 20.6, 0.0))
@@ -686,6 +720,7 @@ def test_the_walk_check_wades_only_what_the_size_it_runs_at_could() -> None:
     assert ford(1.0, 0.8)._walk_clear(*across, 0.3, 0.19, []) is False
 
 
+@pytest.mark.fast
 def test_the_rescue_walks_with_the_smaller_of_size_one_and_the_rooms_size(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[float, float]] = []
     walk = World._walk_clear
@@ -706,6 +741,7 @@ def wall_room(scale: float, z0: float, z1: float, x1: float = 2.4) -> World:
         {"m.glb": Model(Path("m.glb"), [], [Collider("w", "wall", [], (2.0, 0.0, z0), (x1, 20.0, z1))])})
 
 
+@pytest.mark.fast
 def test_a_low_wall_box_is_stepped_over_and_a_high_one_walked_under_by_the_rooms_size() -> None:
     """A box up to 0.5 m is over the 0.5775 m step at 1.65, not over the 0.35 m one at 1; one from 2 m up is over a 1.5 m
     head, not a 2.475 m one."""
@@ -714,6 +750,7 @@ def test_a_low_wall_box_is_stepped_over_and_a_high_one_walked_under_by_the_rooms
             assert (wall_room(scale, z0, z1).stand(2.2, 5.0, 0.0, 0.3, 0.19) is None) is blocks, (z0, z1, scale)
 
 
+@pytest.mark.fast
 def test_the_npcs_route_climbs_a_step_of_the_rooms_size_and_the_walk_planner_follows() -> None:
     block = Collider("b", "solid", slab(0.5, 4.0, 8.0, 0.0, 4.0), (4.0, 0.0, 0.5), (8.0, 4.0, 0.5))
     for scale, route in ((1.0, False), (BIG, True)):
@@ -725,6 +762,7 @@ def test_the_npcs_route_climbs_a_step_of_the_rooms_size_and_the_walk_planner_fol
         assert (world.walkable() > 0) and (world._nav_grid().get(world._cell(6.0, 2.0)) == [0.5] or not route)
 
 
+@pytest.mark.fast
 def test_walking_past_a_2d_solid_two_metres_up_depends_on_the_rooms_body() -> None:
     """A solid at elevation 2 m is another level for a 1.5 m body, in the way of a 2.475 m one (World.move's level)."""
     from engine.hd2d.world import _on_level
@@ -748,6 +786,7 @@ def test_walking_past_a_2d_solid_two_metres_up_depends_on_the_rooms_body() -> No
                          world.body, world.step) is (scale != 1.0), "and a step over it"
 
 
+@pytest.mark.fast
 def test_same_level_looks_for_a_floor_between_over_the_rooms_step() -> None:
     """A deck 0.45 m over the lower one's place is no floor between at 1.65 (a step is 0.5775 m), is at 1."""
     for scale, apart in ((1.0, False), (BIG, True)):
@@ -764,12 +803,14 @@ def pond_room(scale: float) -> World:
     return World(parse_hd2d({**({"body_scale": scale} if scale != 1.0 else {}), "ground": {"from": [0, 0], "to": [320, 320]}}), {}, (sea,))
 
 
+@pytest.mark.fast
 def test_a_pond_sheet_two_metres_over_the_ground_is_water_to_a_tall_body_only() -> None:
     """The sheet's depth window is the body: 2 m over the floor is too far up to wet a 1.5 m character, not a 2.475 m one."""
     assert pond_room(1.0).stand(5.0, 5.0, 0.0, 0.3, 0.19) is not None
     assert pond_room(BIG).stand(5.0, 5.0, 0.0, 0.3, 0.19) is None
 
 
+@pytest.mark.fast
 def test_the_ponds_in_water_test_uses_the_rooms_body() -> None:
     from engine import surface_fx as fx
     from engine import water as water_mod
@@ -784,6 +825,7 @@ def test_the_ponds_in_water_test_uses_the_rooms_body() -> None:
     assert fx.in_water(window(1.0), 320, 320, 0.0) is False and fx.in_water(window(BIG), 320, 320, 0.0) is True
 
 
+@pytest.mark.fast
 def test_export_says_a_room_whose_character_size_the_game_cant_read() -> None:
     from engine.tooling.export_bundle import _GameContent
 
@@ -798,6 +840,7 @@ def test_export_says_a_room_whose_character_size_the_game_cant_read() -> None:
     assert errors == []
 
 
+@pytest.mark.fast
 def test_a_melee_line_of_sight_follows_the_rooms_step_and_body() -> None:
     """A wall box up to 0.5 m is stepped over at 1.65 (not at 1); one from 2 m up is over a 1.5 m head, not a 2.475 m one;
     a target 0.5 m up on level ground is within a 1.65 step of the line's floor."""
@@ -809,6 +852,7 @@ def test_a_melee_line_of_sight_follows_the_rooms_step_and_body() -> None:
     assert room(BIG).line_clear((1.0, 5.0, 0.0), (4.0, 5.0, 0.5)) is True
 
 
+@pytest.mark.fast
 def test_a_railing_thinner_than_the_samples_is_met_by_the_line_of_sight_with_the_rooms_sizes() -> None:
     """A 1 cm railing between two samples of the line: 0.5 m high stops a melee at 1, not at 1.65; 2 to 3 m up the other way."""
     for (z0, z1), at_one in (((0.0, 0.5), False), ((2.0, 3.0), True)):
@@ -816,6 +860,7 @@ def test_a_railing_thinner_than_the_samples_is_met_by_the_line_of_sight_with_the
             assert wall_room(scale, z0, z1, 2.01).line_clear((1.1, 5.0, 0.0), (4.1, 5.0, 0.0)) is clear, (z0, scale)
 
 
+@pytest.mark.fast
 def test_reseat_puts_a_character_a_structure_appeared_over_on_the_nearest_spot_it_fits() -> None:
     """The base's own rescue (a structure shown over a character), at the rooms size: the deck 2 m up is too low for 2.475 m."""
     world = level(BIG, decks=DECK)
@@ -834,6 +879,7 @@ def small_hero(w_px: int, h_px: int, x_m: float = 5.0, y_m: float = 2.0) -> Any:
                            mesh_entity_data={"elevation": 0.0, "components": {"collider": {"kind": "box", "w": w_px, "h": h_px}}})
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("w", "h"), FEET_BOXES)
 @pytest.mark.parametrize("diagonal", [False, True])
 def test_a_2_cm_railing_stops_the_rescues_walk_whatever_the_size_of_the_feet(w: int, h: int, diagonal: bool) -> None:
@@ -845,6 +891,7 @@ def test_a_2_cm_railing_stops_the_rescues_walk_whatever_the_size_of_the_feet(w: 
     assert level(BIG)._walk_clear(start, end, hw, hh, []) is True, "the control: no railing"
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("w", "h"), FEET_BOXES)
 def test_a_turned_2_cm_railing_stops_it_too(w: int, h: int) -> None:
     from engine.hd2d.world import Wall, _swept_hits
@@ -855,6 +902,7 @@ def test_a_turned_2_cm_railing_stops_it_too(w: int, h: int) -> None:
     assert _swept_hits(rail, 4.0, 1.0, 2.0, 3.0, hw, hh) is True and _swept_hits(rail, 5.0, 1.0, 5.5, 1.5, hw, hh) is False
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("w", "h"), FEET_BOXES)
 @pytest.mark.parametrize("what", ["wall", "solid"])
 def test_the_rescue_leaves_a_small_footed_player_when_a_thin_railing_or_solid_is_the_only_way(w: int, h: int, what: str) -> None:
@@ -881,6 +929,7 @@ def touching(kind: str, w: int, h: int, side: str) -> tuple[tuple[Any, ...], tup
     return (), (bar(x0, y0, x1, y1),)
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("w", "h"), FEET_BOXES)
 @pytest.mark.parametrize("kind", ["wall", "door", "crate", "npc"])
 def test_a_player_exactly_against_something_can_walk_straight_away_or_along_it(w: int, h: int, kind: str) -> None:
@@ -894,6 +943,7 @@ def test_a_player_exactly_against_something_can_walk_straight_away_or_along_it(w
         assert want(hero.center_x / P), (kind, side, hero.center_x / P)
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("w", "h"), FEET_BOXES)
 @pytest.mark.parametrize("kind", ["wall", "solid"])
 def test_a_player_boxed_in_by_what_they_touch_is_not_moved_through_it(w: int, h: int, kind: str) -> None:
@@ -904,6 +954,7 @@ def test_a_player_boxed_in_by_what_they_touch_is_not_moved_through_it(w: int, h:
     assert (hero.center_x, hero.center_y) == (5.0 * P, 2.0 * P)
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("w", "h"), FEET_BOXES)
 @pytest.mark.parametrize("turn", [30.0, 45.0, 160.0])
 def test_a_player_exactly_against_a_turned_wall_can_walk_away_or_along_it_but_not_into_it(w: int, h: int, turn: float) -> None:
@@ -921,6 +972,7 @@ def test_a_player_exactly_against_a_turned_wall_can_walk_away_or_along_it_but_no
         assert _swept_hits(fence, x, y, x - nx * 0.001, y - ny * 0.001, hw, hh), "a millimetre into it"
 
 
+@pytest.mark.fast
 @pytest.mark.parametrize(("w", "h"), FEET_BOXES)
 def test_a_gap_a_millimetre_narrower_than_the_feet_is_no_way_out(w: int, h: int) -> None:
     """A 2 cm wall between two samples of the walk with a gap in it: as wide as the feet it lets them by, 1 mm less not."""

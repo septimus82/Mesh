@@ -21,8 +21,6 @@ from engine import project_ops as ops
 from engine.project_scaffold import create_project
 from engine.studio_project import Project
 
-pytestmark = pytest.mark.fast
-
 PREFABS = "assets/prefabs.json"
 
 
@@ -76,12 +74,14 @@ def _tie(root: Path, project: Project, eid: str, room: str | None = None, **own:
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_place_prefab_notes_where_it_came_from(root: Path) -> None:
     project = _open(root)
     (a,) = _place(project, 1)
     assert _entity(project, a)["placed_from"] == "person" and "prefab_id" not in _entity(project, a)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_copy_changes_only_where_it_still_equals_the_template(root: Path) -> None:
     project = _open(root)
     a, b, c = _place(project, 3)
@@ -100,6 +100,7 @@ def test_a_copy_changes_only_where_it_still_equals_the_template(root: Path) -> N
     assert lines[0].startswith("Template 'Person': 1 object changes in its room"), lines
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_tied_objects_follow_by_themselves_and_no_room_is_written_for_them(root: Path) -> None:
     project = _open(root)
     _do(project, {"op": "add_room", "label": "Second"})
@@ -121,6 +122,7 @@ def test_tied_objects_follow_by_themselves_and_no_room_is_written_for_them(root:
     assert next(e for e in saved if e["id"] == "person")["entity"]["scale"] == 2.0
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_lists_are_compared_whole(root: Path) -> None:
     project = _open(root)
     a, b = _place(project, 2)
@@ -131,6 +133,7 @@ def test_lists_are_compared_whole(root: Path) -> None:
     assert any(s.label == "tags" for s in plan.settings) or plan.settings  # (the list is one setting, not per item)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_one_undo_over_every_room_and_a_failed_save_puts_all_back(root: Path) -> None:
     project = _open(root)
     _do(project, {"op": "add_room", "label": "Second"}, {"op": "add_room", "label": "Third"})
@@ -148,6 +151,7 @@ def test_one_undo_over_every_room_and_a_failed_save_puts_all_back(root: Path) ->
     assert _bytes(root, project) == start
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_two_changes_in_a_row_compare_with_the_new_value_and_an_undo_between(root: Path) -> None:
     project = _open(root)
     a, b = _place(project, 2)
@@ -164,6 +168,7 @@ def test_two_changes_in_a_row_compare_with_the_new_value_and_an_undo_between(roo
     assert "scale" not in _template(project)["entity"] and "scale" not in _entity(project, b)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_first_player_save_keeps_every_other_entry_byte_for_byte(root: Path) -> None:
     text = (root / PREFABS).read_text(encoding="utf-8")
     entries = json.loads(text)
@@ -184,6 +189,7 @@ def test_the_first_player_save_keeps_every_other_entry_byte_for_byte(root: Path)
     assert after.startswith(before[:start])  # (the text before the player entry is unchanged)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_save_with_no_change_to_templates_writes_nothing_to_the_file(root: Path) -> None:
     project = _open(root)
     before = (root / PREFABS).read_bytes()
@@ -191,6 +197,7 @@ def test_a_save_with_no_change_to_templates_writes_nothing_to_the_file(root: Pat
     assert PREFABS not in project.save() and (root / PREFABS).read_bytes() == before
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_an_outside_change_to_a_template_and_to_the_player_in_one_save_are_both_kept(root: Path) -> None:
     project = _open(root)
     a, b = _place(project, 2)
@@ -214,6 +221,7 @@ def test_an_outside_change_to_a_template_and_to_the_player_in_one_save_are_both_
     assert (root / "assets/prefabs.json.outside-change.bak").is_file()
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_pack_base_and_missing_templates_are_refused_in_words(root: Path) -> None:
     project = _open(root)
     (a,) = _place(project, 1)
@@ -238,6 +246,7 @@ def test_pack_base_and_missing_templates_are_refused_in_words(root: Path) -> Non
     assert _bytes(root, project) == start
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_damaged_room_stops_the_change_and_is_named(root: Path) -> None:
     project = _open(root)
     _do(project, {"op": "add_room", "label": "Second"})
@@ -256,6 +265,7 @@ def test_a_damaged_room_stops_the_change_and_is_named(root: Path) -> None:
         _do(project, {"op": "remove_template", "template": "person"})
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_damaged_catalogue_and_two_entries_of_one_id_follow_the_item_rules(root: Path) -> None:
     (root / PREFABS).write_text(json.dumps([*json.loads((root / PREFABS).read_text(encoding="utf-8")),
                                             {"id": "person", "display_name": "Twin", "tags": [], "entity": {"name": "Twin"}}]),
@@ -277,6 +287,7 @@ def _without_note(scene: dict, eid: str) -> dict:
     return out
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_make_template_notes_the_object_and_later_copies_follow(root: Path) -> None:
     project = _open(root)
     a, b = _place(project, 2)
@@ -293,6 +304,7 @@ def test_make_template_notes_the_object_and_later_copies_follow(root: Path) -> N
     assert tid in [e["id"] for e in json.loads((root / PREFABS).read_text(encoding="utf-8"))]
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_room_bound_settings_are_not_copied_and_are_said(root: Path) -> None:
     project = _open(root)
     a, b = _place(project, 2)
@@ -305,6 +317,7 @@ def test_room_bound_settings_are_not_copied_and_are_said(root: Path) -> None:
     assert any(w.startswith("Stays with each Person") and "when it shows" in w for w in warnings), warnings
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_preview_is_the_result_over_random_projects(root: Path) -> None:
     rnd = random.Random(7)
     project = _open(root)
@@ -339,6 +352,7 @@ def test_the_preview_is_the_result_over_random_projects(root: Path) -> None:
         assert {x: v for x, v in after[k].items() if x != "entities"} == {x: v for x, v in before[k].items() if x != "entities"}
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_summary_lists_every_object_with_totals_and_keeps_first(root: Path) -> None:
     project = _open(root)
     _do(project, {"op": "add_room", "label": "Second"})
@@ -355,6 +369,7 @@ def test_the_summary_lists_every_object_with_totals_and_keeps_first(root: Path) 
     assert any("keeps its own scale" in x for x in lines[:3]) and lines.index(changed[0]) > 2
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_hundred_rooms_are_each_parsed_checked_and_written_once(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     project = _open(root)
     a, b = _place(project, 2)
@@ -406,6 +421,7 @@ def _put_room(root: Path, project: Project, key: str, edit) -> None:  # noqa: AN
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_two_objects_with_one_id_are_refused_and_nothing_else_changes(root: Path) -> None:  # P1-1
     project = _open(root)
     a, b, c = _place(project, 3)
@@ -425,6 +441,7 @@ def test_two_objects_with_one_id_are_refused_and_nothing_else_changes(root: Path
     assert _bytes(root, project) == start
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 @pytest.mark.parametrize("bad", [{"scale": None}, {"scale": "big"}])
 def test_an_entry_the_game_could_not_load_is_never_written(root: Path, bad: dict) -> None:  # P1-2
     project = _open(root)
@@ -438,6 +455,7 @@ def test_an_entry_the_game_could_not_load_is_never_written(root: Path, bad: dict
     assert _bytes(root, project) == start and not project.is_dirty
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_behaviour_setting_that_is_no_object_is_no_setting(root: Path) -> None:  # P1-2
     project = _open(root)
     (a,) = _place(project, 1)
@@ -462,6 +480,7 @@ def _answer_ids(entity: dict) -> list[object]:
     return [c.get("id") for c in ops.answers_of(entity)]
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_answer_a_quest_listens_to_stays_with_the_original(root: Path) -> None:  # P1-3
     project = _open(root)
     a, b = _linked_person(project)
@@ -474,6 +493,7 @@ def test_the_answer_a_quest_listens_to_stays_with_the_original(root: Path) -> No
     assert any(_answer_ids(_entity(project, a)))  # (the original keeps its own)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_template_made_from_a_linked_person_has_no_link(root: Path) -> None:  # P1-3
     project = _open(root)
     a, _b = _linked_person(project)
@@ -485,6 +505,7 @@ def test_a_template_made_from_a_linked_person_has_no_link(root: Path) -> None:  
     assert any(_answer_ids(_entity(project, a)))
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_route_a_door_and_somebody_of_the_room_are_not_copied_and_are_named_once(root: Path) -> None:  # P1-4
     project = _open(root)
     a, b = _place(project, 2)
@@ -508,6 +529,7 @@ def test_a_route_a_door_and_somebody_of_the_room_are_not_copied_and_are_named_on
     assert "Patrol" in entity.get("behaviours", []) and _entity(project, b).get("behaviour_config", {}).get("FleeFromTarget") == {"speed": 3}
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_game_does_not_warn_about_placed_from(root: Path) -> None:  # P2-1
     from engine.scene_loader import SceneLoader
 
@@ -518,6 +540,7 @@ def test_the_game_does_not_warn_about_placed_from(root: Path) -> None:  # P2-1
     assert not [w for w in report.warnings if "placed_from" in w], report.warnings
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_an_outside_change_to_another_field_of_the_same_template_is_kept(root: Path) -> None:  # P2-2
     project = _open(root)
     a, _b = _place(project, 2)
@@ -534,6 +557,7 @@ def test_an_outside_change_to_another_field_of_the_same_template_is_kept(root: P
     assert entity["scale"] == 2.0 and entity["sprite"] == "assets/sprites/outside.png"
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_ten_and_ten_point_zero_are_one_value_and_true_is_not_one(root: Path) -> None:  # P2-3
     from engine.project_ops_templates import _same
 
@@ -549,6 +573,7 @@ def test_ten_and_ten_point_zero_are_one_value_and_true_is_not_one(root: Path) ->
     assert plan.counts() == {"change": 1, "keep": 0, "follow": 0}  # (b still has the template's value)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_window_uses_the_templates_as_the_game_does(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # P2-4 and the play-test
     from types import SimpleNamespace
 
@@ -586,6 +611,7 @@ def test_the_window_uses_the_templates_as_the_game_does(root: Path, monkeypatch:
     assert "mine" not in manager.held
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_remove_template_refuses_tied_objects_encounter_sets_and_variants(root: Path) -> None:  # P2-5
     project = _open(root)
     _a, _b = _place(project, 2)
@@ -610,6 +636,7 @@ def test_remove_template_refuses_tied_objects_encounter_sets_and_variants(root: 
     assert _bytes(root, project) == start and "person" in [e["id"] for e in json.loads((root / PREFABS).read_text(encoding="utf-8"))]
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_room_files_the_world_does_not_list_are_said(root: Path) -> None:  # P2-5
     project = _open(root)
     a, _b = _place(project, 2)
@@ -621,6 +648,7 @@ def test_room_files_the_world_does_not_list_are_said(root: Path) -> None:  # P2-
     assert any("doesn't list" in w and "orphan.json" in w for w in said), said
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_ids_a_note_still_names_are_not_given_again(root: Path) -> None:  # P2-6
     project = _open(root)
     a, b = _place(project, 2)
@@ -632,6 +660,7 @@ def test_ids_a_note_still_names_are_not_given_again(root: Path) -> None:  # P2-6
     assert _entity(project, b)["placed_from"] == "person"  # (still names the removed one: never joins the new one)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_two_templates_with_one_id_refuse_only_template_edits(root: Path) -> None:  # P3
     entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
     twin = {"id": "person", "display_name": "Twin", "tags": [], "entity": {"name": "Twin"}}
@@ -649,6 +678,7 @@ def test_two_templates_with_one_id_refuse_only_template_edits(root: Path) -> Non
         project.make_template(a, "Mine")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_template_made_from_an_object_gives_new_objects_its_name(root: Path) -> None:
     project = _open(root)
     (a,) = _place(project, 1)
@@ -658,6 +688,7 @@ def test_a_template_made_from_an_object_gives_new_objects_its_name(root: Path) -
     assert _entity(project, out["created"][0])["name"].startswith("Grey Wolf")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_template_that_builds_on_another_is_named(root: Path) -> None:  # P3
     project = _open(root)
     a, _b = _place(project, 2)
@@ -673,6 +704,7 @@ def test_a_template_that_builds_on_another_is_named(root: Path) -> None:  # P3
     assert any("'elder' builds on 'Person'" in w and "its 1 object " in w for w in said), said
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_tied_object_with_an_empty_picture_takes_the_templates(root: Path) -> None:  # P3
     assert ops.owns({"sprite": None}, "sprite") is False and ops.owns({"sprite": "x.png"}, "sprite") is True
     project = _open(root)
@@ -685,6 +717,7 @@ def test_a_tied_object_with_an_empty_picture_takes_the_templates(root: Path) -> 
     assert plan.counts() == {"change": 0, "keep": 0, "follow": 1}
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_making_a_template_with_the_name_of_one_just_removed_is_not_taken_for_an_outside_change(root: Path) -> None:  # P3
     project = _open(root)
     (a,) = _place(project, 1)
@@ -695,6 +728,7 @@ def test_making_a_template_with_the_name_of_one_just_removed_is_not_taken_for_an
     project.save()
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_template_added_outside_with_the_same_id_is_never_written_over(root: Path) -> None:
     project = _open(root)
     (a,) = _place(project, 1)
@@ -707,6 +741,7 @@ def test_a_template_added_outside_with_the_same_id_is_never_written_over(root: P
         project.make_template(a, "Fresh")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_file_is_written_whole_when_it_is_gone_and_the_time_it_was_read_counts(root: Path) -> None:
     project = _open(root)
     a, _b = _place(project, 2)
@@ -732,6 +767,7 @@ def test_the_file_is_written_whole_when_it_is_gone_and_the_time_it_was_read_coun
     assert (root / "assets/prefabs.json.outside-change.bak").is_file()
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_damaged_room_stops_studios_own_call_too(root: Path) -> None:
     project = _open(root)
     _do(project, {"op": "add_room", "label": "Second"})
@@ -748,6 +784,7 @@ def test_a_damaged_room_stops_studios_own_call_too(root: Path) -> None:
     assert _bytes(root, project) == start
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_variant_is_said_and_the_template_view_lists_dead_notes_and_rows(root: Path) -> None:
     project = _open(root)
     a, b = _place(project, 2)
@@ -762,6 +799,7 @@ def test_a_variant_is_said_and_the_template_view_lists_dead_notes_and_rows(root:
 
 
 # --- review r2 of #1113 ----------------------------------------------------------------------------------------------------
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_two_objects_with_one_id_in_another_room_refuse_the_change(root: Path) -> None:  # r2: the selected object isn't the twin
     project = _open(root)
     _do(project, {"op": "add_room", "label": "Second"})
@@ -779,6 +817,7 @@ def test_two_objects_with_one_id_in_another_room_refuse_the_change(root: Path) -
     assert _bytes(root, project) == before and _template(project)["entity"].get("scale") is None
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_two_player_entries_both_get_the_players_change_and_it_is_said_once(root: Path) -> None:  # r2 P1, r3 P2-1
     entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
     twin = copy.deepcopy(entries[0])
@@ -802,6 +841,7 @@ def test_two_player_entries_both_get_the_players_change_and_it_is_said_once(root
         "assets/sprites/other.png"]
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_two_different_player_entries_are_left_alone_until_the_player_changes(root: Path) -> None:
     entries = json.loads((root / PREFABS).read_text(encoding="utf-8"))
     twin = copy.deepcopy(entries[0])
@@ -826,6 +866,7 @@ def test_two_different_player_entries_are_left_alone_until_the_player_changes(ro
     assert len(both) == 2 and all(e["entity"]["sprite"] == "assets/sprites/hero.png" for e in both)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_a_behaviour_with_its_settings_beside_its_name_is_refused_in_words(root: Path) -> None:  # r2 P2-1
     project = _open(root)
     a, _b = _place(project, 2)
@@ -842,6 +883,7 @@ def test_a_behaviour_with_its_settings_beside_its_name_is_refused_in_words(root:
     assert project.make_template(a, "Guard")
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_an_empty_params_is_accepted(root: Path) -> None:  # r3 P2-2
     project = _open(root)
     (a,) = _place(project, 1)
@@ -865,6 +907,7 @@ def _with_params(scene: dict, eid: str, *, plain: bool = False, empty: bool = Fa
     return out
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_make_template_says_what_stays_out(root: Path) -> None:  # r2 P2-2
     project = _open(root)
     (a,) = _place(project, 1)
@@ -884,6 +927,7 @@ def test_make_template_says_what_stays_out(root: Path) -> None:  # r2 P2-2
     assert "walking route" in line and "where its door leads" in line and "when it shows" in line and line.count("door") == 1, said
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_an_outside_change_to_loot_and_a_new_behaviour_is_kept_while_studio_changes_a_setting(root: Path) -> None:  # r2 P2-3
     project = _open(root)
     a, _b = _place(project, 2)
@@ -913,6 +957,7 @@ def test_an_outside_change_to_loot_and_a_new_behaviour_is_kept_while_studio_chan
     assert entity["behaviour_config"]["Dialogue"]["speaker_outside"] == "Anna"  # (inside one behaviour, both stay)
 
 
+@pytest.mark.fast
 def test_more_settings_that_stay_with_the_place() -> None:  # r2 P2-4
     entity = {"mesh_name": "gate", "facing": "up", "encounter_group": "g1", "scale": 2.0,
               "behaviours": ["RewardChest", "SwitchInteract", "QuestGiver", "SetGameStateOnEvent", "MonsterEncounterZone"],
@@ -930,6 +975,7 @@ def test_more_settings_that_stay_with_the_place() -> None:  # r2 P2-4
     assert "which flags it sets" in ops.place_words(stays) and ops.place_words(stays).count("when it shows") == 1
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_messages_are_in_a_newcomers_words(root: Path) -> None:  # r2 words
     project = _open(root)
     (a,) = _place(project, 1)
@@ -941,6 +987,7 @@ def test_the_messages_are_in_a_newcomers_words(root: Path) -> None:  # r2 words
     assert "'scale' has no value (null), and the game needs one there" in str(err.value) and "Schema" not in str(err.value)
 
 
+@pytest.mark.integration  # (a project scaffolded on disk (Studio's template forms))
 def test_the_answer_notice_comes_only_when_the_conversation_is_among_the_settings(root: Path) -> None:
     project = _open(root)
     a, _b = _linked_person(project)

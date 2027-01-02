@@ -67,7 +67,7 @@ class TestCampaignReplayHarness:
         assert script["campaign_id"] == CAMPAIGN_ID
         assert len(script["scenes"]) == 3
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_single_run_produces_result(self, runs: tuple[Any, Any]) -> None:
         """A single replay run returns a CampaignReplayResult with data."""
         result = runs[0]
@@ -83,7 +83,7 @@ class TestCampaignReplayHarness:
         # Must have final flags
         assert len(result.final_flags) > 0
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_determinism_two_runs_identical(self, runs: tuple[Any, Any]) -> None:
         """Two runs with the same script produce identical digest traces."""
         from tooling.campaign_replay import diff_traces
@@ -105,7 +105,7 @@ class TestCampaignReplayHarness:
         assert diff["first_divergence_tick"] is None
         assert len(diff["mismatches"]) == 0
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_determinism_final_flags_match(self, runs: tuple[Any, Any]) -> None:
         """Two runs produce identical final flag snapshots."""
         r1, r2 = runs
@@ -114,7 +114,7 @@ class TestCampaignReplayHarness:
         # Campaign flags should be set
         assert r1.final_flags.get("campaign.started") is True
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_determinism_milestones_match(self, runs: tuple[Any, Any]) -> None:
         """Milestone logs are identical across deterministic runs."""
         r1, r2 = runs
@@ -124,7 +124,7 @@ class TestCampaignReplayHarness:
             assert m1["tick"] == m2["tick"]
             assert m1["digest"] == m2["digest"]
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_checkpoints_contain_quest_state(self, runs: tuple[Any, Any]) -> None:
         """Checkpoint bundles include quest state."""
         result = runs[0]
@@ -191,7 +191,7 @@ class TestCampaignReplayHarness:
         assert "DIVERGENT" in text
         assert "tick 3" in text
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_trace_dict_is_json_serializable(self, runs: tuple[Any, Any]) -> None:
         """CampaignReplayResult.to_trace_dict() is JSON-serializable."""
         result = runs[0]
@@ -211,7 +211,7 @@ class TestCampaignReplayHarness:
 class TestCampaignReplayCheckCLI:
     """Tests for the mesh_cli campaign replay-check command."""
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_cli_smoke_produces_expected_files(self, checked: tuple[int, Path]) -> None:
         """CLI command produces all expected output files."""
         exit_code, out_dir = checked
@@ -230,7 +230,7 @@ class TestCampaignReplayCheckCLI:
             assert fpath.exists(), f"Missing expected output: {fname}"
             assert fpath.stat().st_size > 0, f"Output is empty: {fname}"
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_cli_json_mode(self, tmp_path: Path) -> None:
         """CLI --json flag produces digest_diff.json."""
         assert _replay_check(tmp_path, json_too=True) == 0
@@ -240,7 +240,7 @@ class TestCampaignReplayCheckCLI:
         diff = json.loads(diff_json_path.read_text(encoding="utf-8"))
         assert diff["identical"] is True
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_cli_deterministic_traces(self, checked: tuple[int, Path]) -> None:
         """Both trace files have identical digests."""
         _, out_dir = checked
@@ -249,7 +249,7 @@ class TestCampaignReplayCheckCLI:
         t2 = json.loads((out_dir / "run_2_digest_trace.json").read_text(encoding="utf-8"))
         assert t1["digests"] == t2["digests"]
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_cli_artifact_paths_stable(self, runs: tuple[Any, Any], checked: tuple[int, Path], tmp_path: Path) -> None:
         """Output artifact names are stable across multiple invocations."""
         out_dir = tmp_path / "again"
@@ -265,7 +265,7 @@ class TestCampaignReplayCheckCLI:
         last = json.loads((out_dir / "run_2_digest_trace.json").read_text(encoding="utf-8"))
         assert last["digests"] == runs[0].to_trace_dict()["digests"]
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_cli_checkpoint_content_valid(self, checked: tuple[int, Path]) -> None:
         """Checkpoint debug bundles contain valid state snapshots."""
         _, out_dir = checked
@@ -278,7 +278,7 @@ class TestCampaignReplayCheckCLI:
             assert "quest_state" in cp
             assert isinstance(cp["tick"], int)
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_cli_handles_unknown_campaign(self, tmp_path: Path) -> None:
         """CLI exits with code 2 for unknown campaign id."""
         from mesh_cli.campaign import _handle_replay_check
@@ -299,7 +299,7 @@ class TestCampaignReplayCheckCLI:
         args = argparse.Namespace(campaign_command=None)
         assert handle(args) == 2
 
-    @pytest.mark.fast
+    @pytest.mark.integration  # (runs a campaign replay (twice, and through the command): 3 s)
     def test_diff_text_file_content(self, checked: tuple[int, Path]) -> None:
         """digest_diff.txt contains IDENTICAL for deterministic runs."""
         _, out_dir = checked

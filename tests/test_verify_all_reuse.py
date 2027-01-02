@@ -21,7 +21,6 @@ import pytest
 from mesh_cli import verify_reuse
 from mesh_cli.verify_steps import STEP_ORDER
 
-pytestmark = pytest.mark.fast
 NOW = {"git_commit": "c" * 40, "git_dirty": False, "tool_version": "1.0.0", "python": "3.11.9", "platform": "win32",
        "env": {"MESH_CI_SEED": "123"}}
 PACKAGE_FILES = ("config.json", "scenes/runtime_smoke_scene.json", "engine/game.py")  # (its manifest, nested included)
@@ -95,6 +94,7 @@ def _rewrite_evidence(source: Path, change: Callable[[dict[str, Any]], None]) ->
 
 # --------------------------------------------------------------------- the decision
 
+@pytest.mark.fast
 def test_the_mypy_guard_skip_without_a_merge_base_does_not_refuse_the_reuse(tmp_path: Path, now: dict[str, Any]) -> None:
     # CI's verify jobs have no merge base, so every CI verify-all records this skip, and so would the release check's
     # own run in the same MESH_* environment (#624 B): refusing would cost a whole verify-all for the same result.
@@ -109,6 +109,7 @@ def test_the_mypy_guard_skip_without_a_merge_base_does_not_refuse_the_reuse(tmp_
     assert outputs is not None and outputs["verify_all_ok"] is True
 
 
+@pytest.mark.fast
 def test_a_passing_run_on_this_clean_commit_is_reused_with_a_record(tmp_path: Path, now: dict[str, Any]) -> None:
     source = _ci_verify_all(tmp_path / "artifacts")
     release_dir = tmp_path / "release"
@@ -202,6 +203,7 @@ REFUSALS = {
 }
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 @pytest.mark.parametrize("case", sorted(REFUSALS))
 def test_anything_short_of_proof_is_refused_with_the_reason_and_nothing_copied(tmp_path: Path, now: dict[str, Any],
                                                                                case: str) -> None:
@@ -217,6 +219,7 @@ def test_anything_short_of_proof_is_refused_with_the_reason_and_nothing_copied(t
     assert record == {"reused": False, "source": "artifacts", "reason": why}
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 def test_a_report_changing_while_it_is_copied_is_refused_and_the_copies_removed(
         tmp_path: Path, now: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     source = _ci_verify_all(tmp_path / "artifacts")
@@ -236,6 +239,7 @@ def test_a_report_changing_while_it_is_copied_is_refused_and_the_copies_removed(
     assert "changed while it was being copied" in json.loads((release_dir / verify_reuse.RECORD).read_text())["reason"]
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 def test_the_evidence_records_what_ran_and_never_decides(tmp_path: Path, now: dict[str, Any]) -> None:
     """A failed run's evidence says so (exit code, steps); it isn't turned into a pass anywhere."""
     source = tmp_path / "artifacts"
@@ -264,6 +268,7 @@ def _with_unrelated_files(source: Path) -> None:
     (source / "verify_all_summary.json").write_text('{"ok": false, "stale": true}\n', encoding="utf-8")
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 def test_files_already_in_the_folder_are_never_copied_only_what_the_run_produced(tmp_path: Path,
                                                                                   now: dict[str, Any]) -> None:
     source = tmp_path / "artifacts"
@@ -298,6 +303,7 @@ def _fake_run_also_writing(source: Path, during: dict[str, bytes], *, without: t
                                 args=argparse.Namespace(pytest_args=[], skip_web_smoke=False))
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 @pytest.mark.parametrize("stray", ["notes_from_another_tool.json", "player_pkg/not_in_its_manifest.dll",
                                    "player_pkg/engine/__pycache__/unlisted.cpython-311.pyc",
                                    "verify_demo_pytest/left_here.txt", "web_build/extra.js", "deep/nested/new.txt"])
@@ -316,6 +322,7 @@ def test_an_unrelated_file_created_during_verification_refuses_the_reuse(tmp_pat
     assert [p.name for p in release_dir.iterdir()] == [verify_reuse.RECORD]
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 def test_schema_2_evidence_listing_an_unrelated_file_with_its_true_hash_cannot_package_it(tmp_path: Path,
                                                                                          now: dict[str, Any]) -> None:
     """Valid, current-format evidence naming a file that was only lying in the folder, with its correct SHA-256: the
@@ -334,6 +341,7 @@ def test_schema_2_evidence_listing_an_unrelated_file_with_its_true_hash_cannot_p
     assert not any((release_dir / rel).exists() for rel in UNRELATED)
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 @pytest.mark.parametrize("not_produced", ["doctor_assets.json", "web_build/index.html", NESTED,
                                           "player_pkg/package_check.json"])
 def test_an_incomplete_report_set_refuses_the_reuse(tmp_path: Path, now: dict[str, Any], not_produced: str) -> None:
@@ -345,6 +353,7 @@ def test_an_incomplete_report_set_refuses_the_reuse(tmp_path: Path, now: dict[st
     assert evidence is None and "weren't produced" in why and not_produced in why, why
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 def test_the_package_is_known_only_from_its_own_readable_manifest(tmp_path: Path, now: dict[str, Any]) -> None:
     source = tmp_path / "artifacts"
     _fake_run_also_writing(source, {"player_pkg/manifest.json": b'{"included_files": ["../outside.json"]}\n'})
@@ -369,6 +378,7 @@ def _failing_copy(monkeypatch: pytest.MonkeyPatch, *, at: str) -> None:
     monkeypatch.setattr(verify_reuse.shutil, "copyfile", copy)
 
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 def test_an_interrupted_copy_is_undone_partial_file_and_folders_included(tmp_path: Path, now: dict[str, Any],
                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
     source = _ci_verify_all(tmp_path / "artifacts")
@@ -384,6 +394,7 @@ def test_an_interrupted_copy_is_undone_partial_file_and_folders_included(tmp_pat
 
 # --------------------------------------------------------------------- verify-all writes the evidence
 
+@pytest.mark.integration  # (report folders built on disk: one case per rule stays fast)
 @pytest.mark.parametrize("asked", [False, True])
 def test_verify_all_writes_its_evidence_only_when_asked_and_last(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                                  capsys: pytest.CaptureFixture[str], asked: bool) -> None:
