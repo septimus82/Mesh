@@ -519,15 +519,15 @@ class Project:
                 docs += [(f"quest '{q.get('title') or q.get('id')}'", q) for q in quests if isinstance(q, dict)]
             else:
                 docs.append((rel, doc))
-        hits = [(label, project_name_uses.found_in(doc, frozenset({old, fresh}), mesh_keys=mesh_keys)) for label, doc in docs]
-        files, files_unread = project_name_uses.in_files(self.root, frozenset({old}), skip, frozenset({fresh}), mesh_keys)
+        hits = [(label, project_name_uses.found_in(doc, frozenset({old}), mesh_keys=mesh_keys)) for label, doc in docs]
+        files, files_unread = project_name_uses.in_files(self.root, frozenset({old}), skip, mesh_keys)
         here = self.root.resolve()
         try:
             shared = [r for r in project_content_roots(self.root) if r.resolve() != here and here not in r.resolve().parents]
         except (OSError, ValueError):
             shared = []
         for other in shared:  # (content folders outside the project, shared with others: a use there counts if it can be read)
-            more, bad = project_name_uses.in_files(other, frozenset({old}), set(), frozenset({fresh}), mesh_keys)
+            more, bad = project_name_uses.in_files(other, frozenset({old}), set(), mesh_keys)
             for key, found in more.items():
                 files.setdefault(key, []).extend(f"{other.name}/{rel}" for rel in found)
             files_unread += [f"{other.name}/{rel}" for rel in bad]
@@ -535,7 +535,7 @@ class Project:
         unread += files_unread
         if used or unread:
             self.notices.append(project_name_uses.said(new, name, used, unread))
-        named = [label for label, found in hits if fresh in found and label not in ("world file",)] + files.get(fresh, [])
+        named = [label for label, doc in docs if project_name_uses.names_target(doc, fresh)]
         if named:
             self.notices.append(project_name_uses.counts(named))
         return used + unread

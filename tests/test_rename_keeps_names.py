@@ -304,21 +304,31 @@ def test_a_use_in_a_content_folder_outside_the_project_counts(root: Path, tmp_pa
 
 
 def test_cut_and_paste_keeps_the_kept_name_but_a_copy_drops_it(root: Path) -> None:
+    """Through the AI's operation and Studio's Ctrl+V: only the room pasted into is asked."""
+    from types import SimpleNamespace
+
     from engine import project_ops as ops
+    from engine.studio import Studio
     from engine.studio_project import Project
 
     pid, old = _placed(root)
     (root / "main.py").write_text(f"find('{old}')\n", encoding="utf-8")
     assert _rename(root, pid, "Bear")["ok"]
+    done = authoring_session.apply(root, [{"op": "paste_entity", "entity": pid, "x": 90, "y": 90}])  # (the original is here)
+    assert done["ok"], done
+    assert all("mesh_name" not in e for e in json.loads((root / ROOM).read_text(encoding="utf-8"))["entities"] if e.get("name") == "Bear 2")
     project = Project.open(root, json.loads((root / "config.json").read_text(encoding="utf-8"))["world_file"])
     assert project is not None
-    scene = project.scene()
-    clip = ops.find_entity(scene, pid)
-    copy, copy_id = ops.paste_entity(scene, project.current, clip, 50, 50, held=project.game_names())
-    assert "mesh_name" not in ops.find_entity(copy, copy_id)  # (somebody still has it: the original)
-    cut = ops.remove_entity(scene, pid)
-    moved, moved_id = ops.paste_entity(cut, project.current, clip, 50, 50, held=project.game_names() - {old})
-    assert ops.find_entity(moved, moved_id)["mesh_name"] == old  # (nobody has it now: it is the same person)
+    clip = ops.find_entity(project.scene(), pid)
+    project.edit_scene(lambda s: ops.remove_entity(s, pid))  # (cut ...)
+    said: list[str] = []
+    host = SimpleNamespace(clipboard=clip, project=project, _say=lambda text, ok=True: said.append(text),
+                           _edit=lambda change, ok="": (project.edit_scene(change), True)[1], select=lambda _id: None)
+    cast(Any, Studio).paste_at(host, (50, 50))  # (... and paste: nobody in this room has the kept name)
+    moved = next(e for e in project.scene()["entities"] if e.get("name") == "Bear")
+    assert moved["mesh_name"] == old
+    project.edit_scene(lambda s: ops.paste_entity(s, project.current, moved, 70, 70)[0])  # (a copy while he is here)
+    assert sum(1 for e in project.scene()["entities"] if e.get("mesh_name") == old) == 1
 
 
 def test_a_player_is_pinned_like_anybody_when_python_names_it(root: Path) -> None:
@@ -378,3 +388,20 @@ def test_studios_setting_box_writes_the_games_name_and_says_so(root: Path) -> No
     cast(Any, studio_inspector.InspectorMixin)._set_typed(host, second, "FollowTarget", "follow_target", "Beast")
     config = next(e for e in project.scene()["entities"] if e["id"] == second)["behaviour_config"]["FollowTarget"]
     assert config["follow_target"] == old and said and f"Written as '{old}'" in said[0]
+
+
+def test_only_a_defeat_or_a_setting_that_names_somebody_is_said_to_count_the_new_name(root: Path) -> None:
+    pid, _ = _placed(root)
+    (root / "main.py").write_text("x = 'Gem'\n", encoding="utf-8")  # (a file's name starts with its own letter, never a capital)
+    assert authoring_session.apply(root, [{"op": "add_quest", "title": "Find the gem", "steps": ["Find"], "start": "game"}])["ok"]
+    done = _rename(root, pid, "Gem")  # (a quest's step or an item that is called so is not somebody)
+    assert not done.get("warnings"), done
+    (root / "main.py").unlink()
+    (root / "assets" / "tilesets").mkdir(parents=True, exist_ok=True)
+    (root / "assets" / "tilesets" / "t.json").write_text(json.dumps({"tiles": ["Tree"]}), encoding="utf-8")
+    again = _rename(root, pid, "Tree")  # (tilesets are not searched)
+    assert not again.get("warnings"), again
+    made = authoring_session.apply(root, [{"op": "set_step_done", "quest": "find_the_gem", "step": "Find", "defeated": "Oak"}])
+    assert made["ok"], made
+    third = _rename(root, pid, "Oak")
+    assert "Quest 'Find the gem' now counts this one too." in " ".join(third["warnings"])

@@ -79,7 +79,7 @@ QUEST_OPS = ("add_quest", "set_quest", "remove_quest", "link_answer", "set_step_
 # project operations that also edit one room (``room``) and its object (``entity_id``)
 ROOM_DATA_OPS = ("link_answer", "add_errand", "make_template", "update_template")
 # Settings the API fills in itself, never the caller.
-_IMPLICIT = {"scene", "scene_key", "self", "listened", "used_by", "held"}
+_IMPLICIT = {"scene", "scene_key", "self", "listened", "used_by"}
 # The room edits: the ONLY ``project_ops`` functions an authoring change can name (A-03). Each is
 # ``(scene, ...) -> scene`` (or ``(scene, ...) -> (scene, id)``) and changes the scene. A new project_ops function is
 # never an edit until it is added here on purpose; tests/test_authoring_read_only_ops.py fails if one is in neither set.
@@ -335,7 +335,6 @@ def _bind(func: Callable[..., Any], args: Doc, scene: Doc, room: str, project: P
         bound["used_by"] = project.rename_users(scene, bound["entity_id"], bound.get("name", "")) if "entity_id" in bound else ()
     if name == "paste_entity" and "listened" in params:
         bound["listened"] = project.listened_answers()
-        bound["held"] = project.game_names()
     if name == "set_behaviour_param" and isinstance(bound.get("value"), str):  # (a name somebody is found by: the game's)
         bound["value"] = project.found_by(str(bound.get("param")), bound["value"])
     if name == "set_behaviour_params" and isinstance(bound.get("params"), dict):
