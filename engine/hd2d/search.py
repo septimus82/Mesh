@@ -126,7 +126,7 @@ class Planner:
             if search.state != "searching":
                 self.queue.pop(0)
                 self.turn = 0
-            elif len(self.queue) > 1 and self.turn >= TURN:
+            elif len(self.queue) > 1 and self.turn >= TURN and limit is None:  # (one with a limit, the way home's 80 a frame, is served one after the other)
                 self.queue.append(self.queue.pop(0))
                 self.turn = 0
         return search.state
